@@ -1,0 +1,362 @@
+import { DETAIL } from "./cityLayer";
+import { BAKE, CITY, FULLSCREEN, TURF } from "./shaders";
+
+export type Rgb = readonly [number, number, number];
+
+/** Seconds a captured block stays bright. */
+const HEAT_STEP = 26;
+
+export class CityRenderer {
+  readonly cam = { x: 600, y: 450, scale: 2 };
+  me = 0;
+  /** 0 to 1: how far the terrain view covers the city. */
+  survey = 0;
+  private gl: WebGL2RenderingContext;
+  private bake: WebGLProgram;
+  private turf: WebGLProgram;
+  private city: WebGLProgram;
+  private uniforms = new Map<string, WebGLUniformLocation | null>();
+  private tex: Record<
+    "baked" | "owner" | "palette" | "turf" | "heat" | "terrain",
+    WebGLTexture
+  >;
+  private fbo: WebGLFramebuffer;
+  private palette = new Uint8Array(4096 * 4);
+  private heat = new Uint8Array(0);
+  private hot = new Set<number>();
+  private pickPixel = new Uint8Array(4);
+  private w = 0;
+  private h = 0;
+
+  constructor(private canvas: HTMLCanvasElement) {
+    const gl = canvas.getContext("webgl2", {
+      antialias: false,
+      alpha: false,
+      powerPreference: "high-performance",
+    });
+    if (gl === null)
+      throw new Error(
+        "Frontz needs WebGL 2, which this browser has turned off or doesn't support.",
+      );
+    this.gl = gl;
+    this.bake = this.program(BAKE);
+    this.turf = this.program(TURF);
+    this.city = this.program(CITY);
+    this.fbo = gl.createFramebuffer();
+    gl.bindVertexArray(gl.createVertexArray());
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    this.tex = {
+      baked: gl.createTexture(),
+      owner: gl.createTexture(),
+      palette: gl.createTexture(),
+      turf: gl.createTexture(),
+      heat: gl.createTexture(),
+      terrain: gl.createTexture(),
+    };
+  }
+
+  private program(fragment: string): WebGLProgram {
+    const gl = this.gl;
+    const p = gl.createProgram();
+    for (const [type, src] of [
+      [gl.VERTEX_SHADER, FULLSCREEN],
+      [gl.FRAGMENT_SHADER, fragment],
+    ] as const) {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+        throw new Error(gl.getShaderInfoLog(s) ?? "shader");
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+      throw new Error(gl.getProgramInfoLog(p) ?? "link");
+    return p;
+  }
+
+  private u(p: WebGLProgram, name: string): WebGLUniformLocation | null {
+    const key = `${p === this.city ? "c" : p === this.turf ? "t" : "b"}${name}`;
+    let loc = this.uniforms.get(key);
+    if (loc === undefined)
+      this.uniforms.set(key, (loc = this.gl.getUniformLocation(p, name)));
+    return loc;
+  }
+
+  private bind(p: WebGLProgram, unit: number, name: string, t: WebGLTexture) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.uniform1i(this.u(p, name), unit);
+  }
+
+  private filter(min: number, mag: number) {
+    const gl = this.gl;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  setCity(image: ImageBitmap) {
+    const gl = this.gl;
+    const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    if (image.width > max)
+      throw new Error(
+        `This device can't draw a map this large (${max}px limit).`,
+      );
+    this.w = image.width / DETAIL;
+    this.h = image.height / DETAIL;
+    const src = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, src);
+    this.filter(gl.NEAREST, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.baked);
+    this.filter(gl.NEAREST, gl.NEAREST);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      image.width,
+      image.height,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      null,
+    );
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.turf);
+    this.filter(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      this.w / 4,
+      this.h / 4,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      null,
+    );
+    this.heat = new Uint8Array(this.w * this.h);
+    this.hot.clear();
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.heat);
+    this.filter(gl.LINEAR, gl.LINEAR);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R8,
+      this.w,
+      this.h,
+      0,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      this.heat,
+    );
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      this.tex.baked,
+      0,
+    );
+    gl.viewport(0, 0, image.width, image.height);
+    gl.useProgram(this.bake);
+    this.bind(this.bake, 0, "uCity", src);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteTexture(src);
+    this.setTerrain(new Uint8Array(this.w * this.h));
+    this.setOwners(new Uint16Array(this.w * this.h));
+  }
+
+  /** Per tile: 0 water, then 1 to 3 from quick to slow to take. */
+  setTerrain(classes: Uint8Array) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.terrain);
+    this.filter(gl.NEAREST, gl.NEAREST);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R8,
+      this.w,
+      this.h,
+      0,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      classes,
+    );
+  }
+
+  setColor(id: number, c: Rgb) {
+    this.palette.set([...c, 255], id * 4);
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.palette);
+    this.filter(gl.NEAREST, gl.NEAREST);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA8,
+      4096,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      this.palette,
+    );
+  }
+
+  /** The engine's tile state: the owner is the low 12 bits. */
+  setOwners(state: Uint16Array, changed: readonly number[] = []) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.owner);
+    this.filter(gl.NEAREST, gl.NEAREST);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R16UI,
+      this.w,
+      this.h,
+      0,
+      gl.RED_INTEGER,
+      gl.UNSIGNED_SHORT,
+      state,
+    );
+
+    for (const t of this.hot) {
+      this.heat[t] = Math.max(0, this.heat[t] - HEAT_STEP);
+      if (this.heat[t] === 0) this.hot.delete(t);
+    }
+    for (const t of changed) {
+      if ((state[t] & 0xfff) === 0) continue;
+      this.heat[t] = 255;
+      this.hot.add(t);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.heat);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      this.w,
+      this.h,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      this.heat,
+    );
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      this.tex.turf,
+      0,
+    );
+    gl.viewport(0, 0, this.w / 4, this.h / 4);
+    gl.useProgram(this.turf);
+    this.bind(this.turf, 0, "uOwner", this.tex.owner);
+    this.bind(this.turf, 1, "uPalette", this.tex.palette);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.turf);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  /** Zoomed all the way out, the whole city fits with a margin. */
+  minScale(): number {
+    return (
+      0.9 *
+      Math.min(
+        this.canvas.clientWidth / this.w,
+        this.canvas.clientHeight / this.h,
+      )
+    );
+  }
+
+  clampCam() {
+    const c = this.cam;
+    c.scale = Math.min(16, Math.max(this.minScale(), c.scale));
+    // Any point of the map, corners included, can sit mid-screen.
+    c.x = Math.min(this.w, Math.max(0, c.x));
+    c.y = Math.min(this.h, Math.max(0, c.y));
+  }
+
+  toScreen(x: number, y: number): [number, number] {
+    return [
+      (x - this.cam.x) * this.cam.scale + this.canvas.clientWidth / 2,
+      (y - this.cam.y) * this.cam.scale + this.canvas.clientHeight / 2,
+    ];
+  }
+
+  toWorld(sx: number, sy: number): [number, number] {
+    return [
+      (sx - this.canvas.clientWidth / 2) / this.cam.scale + this.cam.x,
+      (sy - this.canvas.clientHeight / 2) / this.cam.scale + this.cam.y,
+    ];
+  }
+
+  /** The tile drawn at a screen point: a roof belongs to the ground under it. */
+  pick(sx: number, sy: number): [number, number] | null {
+    const [x, y] = this.toWorld(sx, sy);
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return null;
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      this.tex.baked,
+      0,
+    );
+    gl.readPixels(
+      Math.floor(x * DETAIL),
+      Math.floor(y * DETAIL),
+      1,
+      1,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      this.pickPixel,
+    );
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return [
+      Math.floor(x),
+      Math.min(this.h - 1, Math.floor(y + this.pickPixel[1] / DETAIL)),
+    ];
+  }
+
+  draw(time: number) {
+    const gl = this.gl;
+    const dpr = Math.min(devicePixelRatio, 2);
+    const w = Math.round(this.canvas.clientWidth * dpr);
+    const h = Math.round(this.canvas.clientHeight * dpr);
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    if (this.w === 0) return;
+    this.clampCam();
+    gl.viewport(0, 0, w, h);
+    const p = this.city;
+    gl.useProgram(p);
+    this.bind(p, 0, "uBaked", this.tex.baked);
+    this.bind(p, 1, "uOwner", this.tex.owner);
+    this.bind(p, 2, "uPalette", this.tex.palette);
+    this.bind(p, 3, "uTurf", this.tex.turf);
+    this.bind(p, 4, "uHeat", this.tex.heat);
+    this.bind(p, 5, "uTerrain", this.tex.terrain);
+    gl.uniform1f(this.u(p, "uSurvey"), this.survey);
+    gl.uniform2f(this.u(p, "uCam"), this.cam.x, this.cam.y);
+    gl.uniform1f(this.u(p, "uScale"), this.cam.scale * dpr);
+    gl.uniform2f(this.u(p, "uRes"), w, h);
+    gl.uniform1f(this.u(p, "uTime"), time);
+    gl.uniform1i(this.u(p, "uMe"), this.me);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+}

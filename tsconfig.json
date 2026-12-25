@@ -1,0 +1,20 @@
+// https://www.typescriptlang.org/tsconfig/
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "resources/*": ["./resources/*"],
+      "src/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "src",
+    "packages",
+    "resources",
+    "tests",
+    "scripts",
+    "vite.config.ts"
+  ],
+  // Only the engine packages' own projects read globals.d.ts, without the DOM lib.
+  "exclude": ["node_modules", "packages/engine-api/globals.d.ts"]
+}

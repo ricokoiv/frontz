@@ -1,0 +1,57 @@
+{
+  "name": "Pärnu",
+  "country": "Estonia",
+  "blurb": "The whole town, beach to bog, split by one river. Hold the bridges and you hold summer.",
+  "places": [
+    {
+      "name": "Vana-Pärnu",
+      "x": 234,
+      "y": 373
+    },
+    {
+      "name": "Rannarajoon",
+      "x": 423,
+      "y": 480
+    },
+    {
+      "name": "Kesklinn",
+      "x": 435,
+      "y": 383
+    },
+    {
+      "name": "Eeslinn",
+      "x": 555,
+      "y": 420
+    },
+    {
+      "name": "Rääma",
+      "x": 600,
+      "y": 259
+    },
+    {
+      "name": "Ülejõe",
+      "x": 333,
+      "y": 191
+    },
+    {
+      "name": "Raeküla",
+      "x": 820,
+      "y": 711
+    },
+    {
+      "name": "Lodja",
+      "x": 994,
+      "y": 653
+    },
+    {
+      "name": "Mai",
+      "x": 685,
+      "y": 541
+    },
+    {
+      "name": "Tammiste",
+      "x": 824,
+      "y": 385
+    }
+  ]
+}

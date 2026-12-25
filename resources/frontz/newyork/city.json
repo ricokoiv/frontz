@@ -1,0 +1,97 @@
+{
+  "name": "New York",
+  "country": "United States",
+  "blurb": "Two boroughs, three bridges. Whoever holds the crossings holds the city.",
+  "places": [
+    {
+      "name": "Brooklyn Navy Yard",
+      "x": 1000,
+      "y": 817
+    },
+    {
+      "name": "Battery Park City",
+      "x": 127,
+      "y": 491
+    },
+    {
+      "name": "Whitehall",
+      "x": 203,
+      "y": 641
+    },
+    {
+      "name": "Financial District",
+      "x": 288,
+      "y": 584
+    },
+    {
+      "name": "Lower Manhattan",
+      "x": 370,
+      "y": 421
+    },
+    {
+      "name": "Tribeca",
+      "x": 288,
+      "y": 370
+    },
+    {
+      "name": "Hudson Square",
+      "x": 316,
+      "y": 52
+    },
+    {
+      "name": "Seaport",
+      "x": 426,
+      "y": 596
+    },
+    {
+      "name": "Civic Center",
+      "x": 433,
+      "y": 417
+    },
+    {
+      "name": "Two Bridges",
+      "x": 648,
+      "y": 484
+    },
+    {
+      "name": "Dumbo",
+      "x": 692,
+      "y": 717
+    },
+    {
+      "name": "Little Italy",
+      "x": 522,
+      "y": 262
+    },
+    {
+      "name": "Chinatown",
+      "x": 563,
+      "y": 339
+    },
+    {
+      "name": "SoHo",
+      "x": 510,
+      "y": 161
+    },
+    {
+      "name": "University Village",
+      "x": 507,
+      "y": 48
+    },
+    {
+      "name": "NoHo",
+      "x": 611,
+      "y": 78
+    },
+    {
+      "name": "Lower East Side",
+      "x": 762,
+      "y": 354
+    },
+    {
+      "name": "Alphabet City",
+      "x": 915,
+      "y": 99
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Ludlow Boys",
+    "Eldridge Six",
+    "Mott Street Runners",
+    "Pike Slip Crew",
+    "Orchard Lot",
+    "Hudson Nights",
+    "Jay Street Few",
+    "Water Street Set",
+    "Myrtle Line",
+    "Delancey Late",
+    "Grand Street Ten",
+    "Pier 35",
+    "Rivington Row",
+    "Henry Street",
+    "Fulton Hands",
+    "Tillary Crew",
+    "Vandam Heads",
+    "Spring Street",
+    "Gold Street",
+    "Cherry Block"
+  ],
+  "display_name": "New York",
+  "id": "FrontzNewYork",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 709469,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 43458,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 176101,
+    "width": 600
+  },
+  "name": "Frontz New York",
+  "nations": [
+    {
+      "coordinates": [621, 172],
+      "name": "Bowery Saints"
+    },
+    {
+      "coordinates": [410, 255],
+      "name": "Canal Street Union"
+    },
+    {
+      "coordinates": [199, 589],
+      "name": "Battery Park Firm"
+    },
+    {
+      "coordinates": [600, 478],
+      "name": "Two Bridges Set"
+    },
+    {
+      "coordinates": [938, 172],
+      "name": "Avenue C Kings"
+    },
+    {
+      "coordinates": [748, 737],
+      "name": "Dumbo Exchange"
+    },
+    {
+      "coordinates": [1064, 812],
+      "name": "Navy Yard Crew"
+    },
+    {
+      "coordinates": [632, 840],
+      "name": "Court Street Social"
+    }
+  ],
+  "translation_key": "map.frontznewyork"
+}

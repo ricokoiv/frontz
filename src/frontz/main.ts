@@ -1,0 +1,2089 @@
+import {
+  PlayerType,
+  TerrainType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import { html, nothing, render, svg } from "lit";
+import { keyed } from "lit/directives/keyed.js";
+import { frontz as strings } from "../../resources/lang/en.json";
+import { setStandaloneTranslations, translateText } from "../client/Translate";
+import type { PlayerView } from "../client/view";
+import { CITIES, type CityDef } from "./cities";
+import {
+  crew,
+  css,
+  type Ghost,
+  ICONS,
+  setIcons,
+  Labels,
+  type Place,
+  type Reach,
+} from "./labels";
+import {
+  joinLobby,
+  type Lobby,
+  type LobbyEvents,
+  online,
+  openLobby,
+  type Shared,
+} from "./lobby";
+import { Difficulty, Match, newGame, type Staged } from "./match";
+import { CityRenderer, type Rgb } from "./render";
+import * as sound from "./sound";
+import "./style.css";
+import { BOTTLE, URLAS_ICONS } from "./urlas";
+import logo from "./urlas-room.svg";
+
+/** White first: the interface has no colour, so the city's light is yours. */
+const COLORS: Rgb[] = [
+  [240, 240, 240],
+  [214, 62, 58],
+  [222, 160, 52],
+  [70, 160, 112],
+  [70, 126, 214],
+  [134, 100, 208],
+];
+const COLOR_NAMES = ["White", "Red", "Amber", "Green", "Blue", "Violet"];
+/** Rivals draw from these after the players' own are taken out. */
+const RIVALS: Rgb[] = [
+  ...COLORS.slice(1),
+  [212, 112, 48],
+  [64, 170, 178],
+  [204, 98, 158],
+  [150, 172, 66],
+  [176, 146, 110],
+];
+/** All colours a player in a lobby can get. The first ones are the ones to pick. */
+const PALETTE = [COLORS[0], ...RIVALS];
+const LEVELS: [Difficulty, string][] = [
+  [Difficulty.Easy, "Easy"],
+  [Difficulty.Medium, "Fair"],
+  [Difficulty.Hard, "Hard"],
+  [Difficulty.Impossible, "Brutal"],
+];
+/** Buildings first, then the moves aimed at a rival. Keys 1 to 9, in order. */
+const TOOLS = [
+  { key: UnitType.City, text: "safehouse" },
+  { key: UnitType.Factory, text: "garage" },
+  { key: UnitType.Port, text: "docks" },
+  { key: UnitType.DefensePost, text: "lookout" },
+  { key: UnitType.SAMLauncher, text: "lawyer" },
+  { key: UnitType.MissileSilo, text: "insider" },
+  { key: "raid", text: "raid" },
+  { key: "sleepers", text: "sleepers" },
+  { key: "gang_war", text: "gang_war" },
+] as const;
+type Tool = (typeof TOOLS)[number];
+const AIMED = 6;
+const isAimed = (t: Tool) => TOOLS.indexOf(t) >= AIMED;
+/** What the engine builds for a tool; the street moves build nothing. */
+const unitOf = (t: Tool) =>
+  t.key === "raid"
+    ? UnitType.AtomBomb
+    : t.key === "sleepers" || t.key === "gang_war"
+      ? null
+      : t.key;
+/** A text in Urlas Room's words, when that style is on and has them. */
+const say = (key: string, params?: Record<string, string>) => {
+  if (pick.urlas) {
+    const own = translateText(`frontz.urlas_${key}`, params);
+    if (own !== `frontz.urlas_${key}`) return own;
+  }
+  return translateText(`frontz.${key}`, params);
+};
+const nameOf = (t: Tool) => say(`tool_${t.text}`);
+const doesOf = (t: Tool) => say(`tool_${t.text}_does`);
+
+setStandaloneTranslations(
+  Object.fromEntries(
+    Object.entries(strings).map(([k, v]) => [`frontz.${k}`, v]),
+  ),
+);
+
+const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const cityCanvas = $<HTMLCanvasElement>("#city");
+const input = $<HTMLCanvasElement>("#labels");
+const ui = $("#ui");
+const hit = $("#hit");
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Who you are until you type a name. */
+const homeGang = (urlas: boolean) => (urlas ? "Urlas Room" : "Night Shift");
+const saved = JSON.parse(localStorage.getItem("frontz") ?? "{}") as Partial<{
+  name: string;
+  color: number;
+  level: number;
+  city: string;
+  urlas: boolean;
+}>;
+const inUrlas = saved.urlas ?? saved.city === "skrunda";
+const pick = {
+  name: saved.name ?? homeGang(inUrlas),
+  color: COLORS[saved.color ?? 0] === undefined ? 0 : (saved.color ?? 0),
+  level: LEVELS[saved.level ?? 1] === undefined ? 1 : (saved.level ?? 1),
+  city: CITIES.find((c) => c.key === saved.city) ?? CITIES[0],
+  /** The Urlas Room style (urlas.ts). It never touches the rules. */
+  urlas: inUrlas,
+};
+
+let renderer: CityRenderer;
+let labels: Labels;
+let places: Place[] = [];
+let shown: CityDef | null = null;
+let match: Match | null = null;
+let starting = false;
+let problem = "";
+let colors = new Map<number, Rgb>();
+let ratio = 0.25;
+let building: Tool | null = null;
+let ghost: Ghost | null = null;
+let costs = new Map<string, bigint>();
+/** The terrain view: held with Space, or switched on in the clock bar. */
+let surveying = false;
+let surveyOn = false;
+/** The building under the pointer. */
+let hovered = -1;
+/** What a right click opened: a rival, or open land when `id` is 0. */
+let card: {
+  id: number;
+  tile: number;
+  attack: boolean;
+  /** Where a boat would land. */
+  boat: number | null;
+  x: number;
+  y: number;
+  truce: boolean;
+  betray: boolean;
+  gift: boolean;
+} | null = null;
+/** The gang whose truces are shown: under the pointer, on the map or in the standings. */
+let eyed = 0;
+let tip: {
+  /** The gang it describes, to list its truces. */
+  gang?: number;
+  x: number;
+  y: number;
+  name: string;
+  crew: string;
+  color: string;
+} | null = null;
+let glide: {
+  x: number;
+  y: number;
+  scale: number;
+  /** How fast it closes in. The menu takes its time. */
+  rate?: number;
+} | null = null;
+let hasSpawned = false;
+/** A staged match's first tick brings everything at once; none of it just happened. */
+let staging = false;
+let endSeen = false;
+
+const cash = (g: number | bigint) => {
+  const n = Number(g);
+  // Goldmine comes by the litre.
+  if (pick.urlas)
+    return translateText("frontz.litres", {
+      n: Math.floor(n / 1000).toLocaleString("en-US"),
+    });
+  if (n >= 999_500) return `$${(n / 1e6).toFixed(n < 1e7 ? 2 : 1)}M`;
+  return n >= 1000 ? `$${Math.floor(n / 1000)}K` : `$${Math.floor(n)}`;
+};
+const clock = (secs: number) =>
+  `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+const percent = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
+
+/** In a lobby two players can't share a colour, so yours may not be your pick. */
+const myColor = (): Rgb => {
+  const shared = match?.shared;
+  return shared === undefined
+    ? COLORS[pick.color]
+    : PALETTE[shared.colors[shared.clientID]];
+};
+
+/** Small crews are grey, so the big gangs' colours own the map. */
+function colorFor(p: PlayerView): Rgb {
+  let c = colors.get(p.smallID());
+  if (c !== undefined) return c;
+  const players = match?.shared?.colors ?? {};
+  if (p.isMe()) c = myColor();
+  else if (players[p.clientID() ?? ""] !== undefined)
+    c = PALETTE[players[p.clientID() ?? ""]];
+  else if (p.type() === PlayerType.Bot) {
+    const g = 78 + ((p.smallID() * 37) % 44);
+    c = [g, g, g];
+  } else {
+    const used = new Set(
+      [
+        myColor(),
+        ...Object.values(players).map((i) => PALETTE[i]),
+        ...colors.values(),
+      ].map(String),
+    );
+    const free = RIVALS.filter((r) => !used.has(String(r)));
+    c = free[0] ?? RIVALS[p.smallID() % RIVALS.length];
+  }
+  colors.set(p.smallID(), c);
+  renderer.setColor(p.smallID(), c);
+  return c;
+}
+
+// ── City loading ─────────────────────────────────────────────────────────
+
+let loadToken = 0;
+/** While one city replaces another. The frame loop fades it: CSS transitions lag behind it. */
+let dark = true;
+let lit = 0;
+async function showCity(city: CityDef) {
+  const token = ++loadToken;
+  dark = true;
+  const [image, info] = await Promise.all([
+    fetch(`/frontz/${city.key}/city.png`).then(async (r) => {
+      if (!r.ok)
+        throw new Error(
+          `The ${city.name} map didn't download (${r.status}). Reload to try again.`,
+        );
+      return createImageBitmap(await r.blob(), {
+        premultiplyAlpha: "none",
+        colorSpaceConversion: "none",
+      });
+    }),
+    fetch(`/frontz/${city.key}/city.json`).then(
+      (r) => r.json() as Promise<{ places: Place[] }>,
+    ),
+    // Let the last city fade before this one replaces it.
+    new Promise((r) => setTimeout(r, shown === null ? 0 : 260)),
+  ]);
+  if (token !== loadToken) return;
+  renderer.setCity(image);
+  image.close();
+  places = info.places;
+  shown = city;
+  sound.setCity(city.key);
+  restCam(city, !calm);
+  previewTurf();
+  dark = false;
+}
+
+/** Where the menu's camera rests: the view's subject sits above the words. */
+function restCam(city: CityDef, arrive = false) {
+  const scale = Math.max(3.4, renderer.minScale() * 1.9);
+  const x = city.view.x;
+  const y = city.view.y + (innerHeight * 0.13) / scale;
+  Object.assign(renderer.cam, { x, y, scale: arrive ? scale * 1.22 : scale });
+  glide = arrive ? { x, y, scale, rate: 0.9 } : null;
+}
+
+/** The menu's tiles, while it shows. */
+let preview: Uint16Array | null = null;
+let spreading = 0;
+
+/** Behind the menu the city is dark, and the player's turf spreads through it. */
+function previewTurf() {
+  if (match !== null || shown === null) return;
+  const W = 1200;
+  const H = 900;
+  const { x: cx, y: cy } = shown.view;
+  // When each tile falls, from 0 to 1. Past 1 it stays dark.
+  const falls = new Float32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const wx = x - cx + 13 * Math.sin(y / 17) + 6 * Math.sin(y / 6 + x / 21);
+      const wy = y - cy + 13 * Math.sin(x / 19) + 6 * Math.sin(x / 7 + y / 19);
+      falls[y * W + x] = Math.hypot(wx / 165, wy / 96);
+    }
+  const state = (preview = new Uint16Array(W * H));
+  renderer.me = 1;
+  renderer.setColor(1, COLORS[pick.color]);
+  clearInterval(spreading);
+  let reach = 0;
+  const grow = () => {
+    reach = calm ? 1 : Math.min(1, reach + 0.035);
+    const edge = 1 - (1 - reach) ** 3;
+    const taken: number[] = [];
+    for (let t = 0; t < falls.length; t++)
+      if (falls[t] < edge && state[t] === 0) {
+        state[t] = 1;
+        taken.push(t);
+      }
+    renderer.setOwners(state, taken);
+    if (reach === 1 && ++settled > 10) clearInterval(spreading);
+  };
+  // The heat of the last blocks taken needs a few more steps to cool.
+  let settled = 0;
+  grow();
+  spreading = window.setInterval(grow, 50);
+}
+
+// ── Match ────────────────────────────────────────────────────────────────
+
+function start(e: Event) {
+  e.preventDefault();
+  const name = ui.querySelector<HTMLInputElement>(".name input");
+  if (pick.name.trim() !== "" && name?.validity.valid === false) {
+    // The name is in the closed sheet: open it to say what's wrong.
+    ui.querySelector<HTMLElement>("#gang")?.showPopover();
+    name.reportValidity();
+    return;
+  }
+  if (lobby === null) void begin();
+  else if (lobby.host && lobby.seats.length > 1 && !starting)
+    void begin(
+      undefined,
+      lobby.launch((players) =>
+        newGame(
+          { city: pick.city, difficulty: LEVELS[pick.level][0] },
+          players,
+          true,
+        ),
+      ),
+    );
+}
+
+// ── Friends ──────────────────────────────────────────────────────────────
+
+let lobby: Lobby | null = null;
+let invite = "";
+let copied = false;
+/** From the click or the link until the lobby is there. */
+let connecting = false;
+
+const events: LobbyEvents = {
+  change() {
+    if (lobby?.host === false && match === null) {
+      pick.level = LEVELS[lobby.level] === undefined ? 1 : lobby.level;
+      const c = CITIES.find((c) => c.key === lobby!.city);
+      if (c !== undefined) goTo(c);
+    }
+    paint();
+  },
+  start(shared) {
+    if (match !== null) leave();
+    void begin(undefined, shared);
+  },
+  over() {
+    // A finished match can still be looked at.
+    if (match === null || match.result !== null) return;
+    leave();
+    problem = translateText("frontz.lobby_over");
+    paint();
+  },
+  closed(why) {
+    if (match !== null && match.result === null) leave();
+    quitLobby();
+    problem = translateText(
+      why === "full" ? "frontz.lobby_full" : "frontz.lobby_gone",
+    );
+    paint();
+  },
+};
+
+/** Opens a lobby, or joins the one in the page's address. */
+async function enterLobby(link?: string) {
+  if (connecting || lobby !== null) return;
+  connecting = true;
+  problem = "";
+  paint();
+  try {
+    if (link === undefined) ({ lobby, invite } = await openLobby(events));
+    else lobby = await joinLobby(link, events);
+  } catch (e) {
+    problem = e instanceof Error ? e.message : String(e);
+  }
+  connecting = false;
+  paint();
+  const entered = lobby;
+  // It keeps trying after this; the player just hears what may be wrong.
+  setTimeout(async () => {
+    if (lobby !== entered || entered === null) return;
+    if (!(await online())) problem = translateText("frontz.lobby_offline");
+    else if (entered.seats.length === 0)
+      problem = translateText("frontz.lobby_unreached");
+    paint();
+  }, 20_000);
+}
+
+function quitLobby() {
+  lobby?.close();
+  lobby = null;
+  copied = false;
+  problem = "";
+  if (location.hash !== "")
+    history.replaceState(null, "", location.pathname + location.search);
+  paint();
+}
+
+async function copyInvite() {
+  const link = `${location.origin}${location.pathname}#join=${invite}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    copied = true;
+    paint();
+    setTimeout(() => {
+      copied = false;
+      paint();
+    }, 2000);
+  } catch {
+    // The browser said no: show the link, to copy by hand.
+    prompt(translateText("frontz.lobby_copy"), link);
+  }
+}
+
+const linkInHash = () => /^#join=(.+)$/.exec(location.hash)?.[1];
+addEventListener("hashchange", () => {
+  if (linkInHash() !== undefined) location.reload();
+});
+// Closing the host's tab ends the match for everyone in it.
+addEventListener("beforeunload", (e) => {
+  if (lobby?.host === true && lobby.seats.length > 1) e.preventDefault();
+});
+
+const remindMe = () =>
+  localStorage.setItem(
+    "frontz",
+    JSON.stringify({ ...pick, city: pick.city.key }),
+  );
+
+function setStyle(urlas: boolean) {
+  if (pick.name === homeGang(pick.urlas)) pick.name = homeGang(urlas);
+  pick.urlas = urlas;
+  remindMe();
+  paint();
+}
+
+type Stage = Parameters<typeof Match.start>[3];
+
+async function begin(stage?: Stage, shared?: Shared) {
+  if (starting) return;
+  pick.name = pick.name.trim() || homeGang(pick.urlas);
+  remindMe();
+  starting = true;
+  problem = "";
+  paint();
+  try {
+    if (shown !== pick.city) await showCity(pick.city);
+    colors = new Map();
+    costs = new Map();
+    hasSpawned = staging = stage !== undefined;
+    endSeen = false;
+    Object.assign(seen, {
+      note: -1,
+      attacks: new Set(),
+      units: new Set(),
+      raids: new Map(),
+      ended: false,
+    });
+    match = await Match.start(
+      {
+        city: pick.city,
+        gangName: pick.name,
+        difficulty: LEVELS[pick.level][0],
+        shared,
+      },
+      onTick,
+      (message) => {
+        leave();
+        problem = `The match stopped: ${message}`;
+        paint();
+      },
+      stage,
+    );
+    clearInterval(spreading);
+    preview = glide = null;
+    renderer.me = 0;
+    renderer.setOwners(new Uint16Array(1200 * 900));
+    const v = match.view;
+    renderer.setTerrain(
+      Uint8Array.from({ length: 1200 * 900 }, (_, t) => {
+        const kind = v.terrainType(t);
+        if (kind === TerrainType.Plains) return 1;
+        return kind === TerrainType.Highland ? 2 : v.isLand(t) ? 3 : 0;
+      }),
+    );
+    // The whole 1200 by 900 tile city, to pick a corner from.
+    Object.assign(renderer.cam, {
+      x: 600,
+      y: 450,
+      scale: renderer.minScale(),
+    });
+    input.focus();
+  } catch (err) {
+    match = null;
+    lobby?.leaveMatch();
+    problem = err instanceof Error ? err.message : String(err);
+  }
+  starting = false;
+  paint();
+}
+
+function leave() {
+  if (import.meta.env.DEV) remember(null);
+  match?.stop();
+  match = null;
+  lobby?.leaveMatch();
+  building = ghost = card = tip = glide = null;
+  labels.fronts.clear();
+  eyed = 0;
+  surveyOn = false;
+  if (shown !== null) {
+    restCam(shown);
+  }
+  previewTurf();
+  paint();
+}
+
+const seen = {
+  note: -1,
+  attacks: new Set<string>(),
+  units: new Set<number>(),
+  raids: new Map<number, { tile: number; mine: boolean; atMe: boolean }>(),
+  ended: false,
+};
+
+/** Where a tile column is on screen, from left to right, for the ears. */
+const panOf = (x: number) => (renderer.toScreen(x, 0)[0] / innerWidth) * 2 - 1;
+
+const ring = (x: number, y: number, c: Rgb, size: number) => {
+  if (!calm) labels.pulse(x, y, c, size);
+};
+
+/** Turns what this tick changed into sound and motion. */
+function react(m: Match, changed: number[]) {
+  const v = m.view;
+  const me = m.me;
+  for (const n of m.notes.filter((n) => n.id > seen.note).reverse()) {
+    if (n.cue !== undefined)
+      sound.play(n.cue, n.at === undefined ? 0 : panOf(n.at.x));
+    if (n.at !== undefined) ring(n.at.x, n.at.y, myColor(), 170);
+  }
+  seen.note = m.notes[0]?.id ?? -1;
+  if (m.result !== null && !seen.ended) {
+    seen.ended = true;
+    sound.play(m.result.won ? "won" : "lost");
+  }
+  if (me === null || v.inSpawnPhase()) return;
+
+  const attacks = me.incomingAttacks().filter((a) => !a.retreating);
+  const fresh = attacks.find((a) => !seen.attacks.has(a.id));
+  seen.attacks = new Set(attacks.map((a) => a.id));
+  if (fresh !== undefined) {
+    const from = v.playerBySmallID(fresh.attackerID);
+    const at = from.isPlayer() ? from.nameLocation() : undefined;
+    sound.play("alarm", at === undefined ? 0 : panOf(at.x));
+    if (!calm && from.isPlayer()) {
+      hit.style.setProperty("--c", css(colorFor(from)));
+      hit.animate({ opacity: [0, 0.75, 0] }, { duration: 1100 });
+    }
+  }
+
+  const units = me.units().filter((u) => ICONS[u.type()] !== undefined);
+  for (const u of units) {
+    if (seen.units.has(u.id())) continue;
+    const x = v.x(u.tile());
+    sound.play("build", panOf(x));
+    ring(x + 0.5, v.y(u.tile()) + 0.5, myColor(), 46);
+  }
+  seen.units = new Set(units.map((u) => u.id()));
+
+  const flying = new Map<
+    number,
+    { tile: number; mine: boolean; atMe: boolean }
+  >();
+  for (const u of v.units()) {
+    const tile = u.targetTile();
+    if (u.type() !== UnitType.AtomBomb || tile === undefined) continue;
+    const known = seen.raids.get(u.id());
+    const o = v.owner(tile);
+    const raid = known ?? {
+      tile,
+      mine: u.owner().isMe(),
+      atMe: o.isPlayer() && o.isMe(),
+    };
+    flying.set(u.id(), raid);
+    if (known !== undefined) continue;
+    const at = { x: v.x(tile), y: v.y(tile) };
+    if (raid.atMe) m.note(say("raid_incoming"), "bad", "siren", at);
+    else if (raid.mine) sound.play("siren");
+  }
+  for (const [id, raid] of seen.raids) {
+    if (flying.has(id)) continue;
+    const x = v.x(raid.tile);
+    if (v.hasFallout(raid.tile)) {
+      sound.play("raid", panOf(x));
+      ring(x, v.y(raid.tile), [255, 255, 255], 150);
+    } else if (raid.atMe) m.note(say("raid_called_off"), "good", "truce");
+    else if (raid.mine) m.note(say("raid_stopped"), "bad", "betrayed");
+  }
+  seen.raids = flying;
+
+  const id = me.smallID();
+  const state = v.frameData().tileState as Uint16Array;
+  let taken = 0;
+  for (const t of changed) if ((state[t] & 0xfff) === id) taken++;
+  sound.taking(taken);
+  sound.setZoom(renderer.cam.scale);
+}
+
+/** Your crew runs from your turf to the block you clicked. */
+function sendOff(me: PlayerView, x: number, y: number) {
+  sound.play("attack", panOf(x));
+  if (!calm)
+    labels.pulse(
+      x + 0.5,
+      y + 0.5,
+      myColor(),
+      38,
+      me.nameLocation() ?? { x, y },
+    );
+}
+
+let askingFronts = false;
+/** Keeps the numbers on the map's front lines up to date. */
+async function trackFronts(m: Match, me: PlayerView) {
+  const v = m.view;
+  const live = [
+    ...me.incomingAttacks(),
+    // Taking open land is no fight.
+    ...me.outgoingAttacks().filter((a) => a.targetID !== 0),
+  ].filter((a) => !a.retreating);
+  const ids = new Set(live.map((a) => a.id));
+  for (const id of labels.fronts.keys())
+    if (!ids.has(id)) labels.fronts.delete(id);
+  if (live.length === 0 || askingFronts) return;
+  askingFronts = true;
+  try {
+    const at = await me.attackClusteredPositions();
+    if (match !== m) return;
+    for (const a of live) {
+      const from = v.playerBySmallID(a.attackerID);
+      if (!from.isPlayer()) continue;
+      labels.fronts.set(a.id, {
+        troops: a.troops,
+        color: colorFor(from),
+        atMe: !from.isMe(),
+        spots: at.find((x) => x.id === a.id)?.positions ?? [],
+      });
+    }
+  } catch {
+    // No answer in time: the next tick asks again.
+  } finally {
+    askingFronts = false;
+  }
+}
+
+let costsAt = -100;
+function onTick(changed: number[]) {
+  // The first ticks can arrive before start() has the match in hand.
+  if (match === null) return;
+  const v = match.view;
+  for (const p of v.playerViews()) colorFor(p);
+  const me = match.me;
+  renderer.me = me?.smallID() ?? 0;
+  renderer.setOwners(
+    v.frameData().tileState as Uint16Array,
+    v.inSpawnPhase() ? [] : changed,
+  );
+  if (me !== null && !hasSpawned && !v.inSpawnPhase() && me.hasSpawned()) {
+    hasSpawned = true;
+    const at = me.nameLocation();
+    if (at !== undefined)
+      glide = { x: at.x, y: at.y, scale: Math.max(5, renderer.minScale()) };
+  }
+  if (me !== null && !v.inSpawnPhase() && v.ticks() - costsAt > 10) {
+    costsAt = v.ticks();
+    void me
+      .buildables(
+        undefined,
+        TOOLS.map(unitOf).filter((u) => u !== null),
+      )
+      .then(
+        (list) => {
+          for (const b of list)
+            costs.set(b.type === UnitType.AtomBomb ? "raid" : b.type, b.cost);
+          for (const move of ["sleepers", "gang_war"] as const)
+            costs.set(move, v.config().streetMoveCost(move));
+        },
+        () => {},
+      );
+  }
+  if (v.ticks() < costsAt) costsAt = -100;
+  if (me !== null && !v.inSpawnPhase()) void trackFronts(match, me);
+  if (staging) {
+    staging = false;
+    renderer.setOwners(v.frameData().tileState as Uint16Array, []);
+    for (const u of v.units()) seen.units.add(u.id());
+  } else react(match, changed);
+  paint();
+}
+
+async function act(sx: number, sy: number) {
+  if (match === null || (match.result !== null && !endSeen)) return;
+  // A click beside an open menu only closes it.
+  const open = ui.querySelector(".card") !== null;
+  card = null;
+  if (open) {
+    paint();
+    return;
+  }
+  const at = renderer.pick(sx, sy);
+  const me = match.me;
+  if (at === null || me === null) return;
+  const v = match.view;
+  const tile = v.ref(...at);
+  if (v.inSpawnPhase()) {
+    if (v.isLand(tile)) {
+      match.send({ type: "spawn", tile });
+      sound.play("build", panOf(at[0]));
+      ring(at[0], at[1], myColor(), 46);
+    }
+    return;
+  }
+  if (!me.isAlive()) return;
+  if (building !== null) {
+    const tool = building;
+    if (tool.key === "sleepers" || tool.key === "gang_war") {
+      const o = v.owner(tile);
+      if (!o.isPlayer() || o.isMe() || me.isAlliedWith(o)) return;
+      if (tool.key === "gang_war" && !(await hasNeighbour(v, o))) {
+        match?.note(say("gang_war_alone", { name: o.displayName() }));
+        return;
+      }
+      if (match === null || building !== tool) return;
+      match.send({
+        type: "street_move",
+        move: tool.key,
+        tile,
+        troops: Math.floor(me.troops() * ratio),
+      });
+      const said =
+        tool.key === "sleepers" ? "sleepers_out" : "gang_war_started";
+      match.note(say(said, { name: o.displayName() }), "good", "attack", {
+        x: at[0],
+        y: at[1],
+      });
+      building = ghost = null;
+      paint();
+      return;
+    }
+    const type = unitOf(tool)!;
+    const [b] = await me.buildables(tile, [type]);
+    if (match === null || b === undefined) return;
+    if (b.canUpgrade !== false)
+      match.send({
+        type: "upgrade_structure",
+        unit: type,
+        unitId: b.canUpgrade,
+      });
+    else if (b.canBuild !== false)
+      match.send({ type: "build_unit", unit: type, tile });
+    else return;
+    building = ghost = null;
+    paint();
+    return;
+  }
+  const owner = v.owner(tile);
+  if (owner.isPlayer() && owner.isMe()) return;
+  const can = await reach(me, tile);
+  if (can.attack) sendCrew(tile, "attack");
+  else if (can.boat) sendCrew(tile, "boat");
+}
+
+/** How your crew could get to a tile: over the border, by water, or not at all. */
+async function reach(me: PlayerView, tile: number) {
+  const can = await me.actions(tile, [UnitType.TransportShip]);
+  return {
+    attack: can.canAttack,
+    boat: can.buildableUnits.some(
+      (b) => b.type === UnitType.TransportShip && b.canBuild !== false,
+    ),
+    interaction: can.interaction,
+  };
+}
+
+/** The shore tiles that pass, closest to a tile first. */
+function shores(v: Match["view"], tile: number, ok: (t: number) => boolean) {
+  const found: [number, number][] = [];
+  for (let t = 0; t < v.width() * v.height(); t++)
+    if (v.isLand(t) && v.isShore(t) && ok(t))
+      found.push([v.manhattanDist(tile, t), t]);
+  return found.sort((a, b) => a[0] - b[0]).map(([, t]) => t);
+}
+
+/**
+ * Where a boat to a tile's owner could land. The engine only looks near the
+ * tile; this looks along the owner's whole waterfront.
+ */
+async function landing(me: PlayerView, v: Match["view"], tile: number) {
+  const id = v.owner(tile).smallID();
+  let left = shores(v, tile, (t) => v.owner(t).smallID() === id);
+  // ponytail: 8 stretches of shore, so a gang behind many ponds may show no route.
+  for (let i = 0; i < 8 && left.length > 0; i++) {
+    const at = left[0];
+    if ((await reach(me, at)).boat) return at;
+    left = left.filter((t) => v.manhattanDist(at, t) > 60);
+  }
+  return null;
+}
+
+function sendCrew(tile: number, by: "attack" | "boat") {
+  const me = match?.me;
+  if (match === null || me === null || me === undefined) return;
+  const v = match.view;
+  const owner = v.owner(tile);
+  const troops = Math.floor(me.troops() * ratio);
+  match.send(
+    by === "boat"
+      ? { type: "boat", dst: tile, troops }
+      : {
+          type: "attack",
+          targetID: owner.isPlayer() ? owner.id() : null,
+          troops,
+        },
+  );
+  sendOff(me, v.x(tile), v.y(tile));
+}
+
+/** Whether a gang war can start: some gang other than yours borders this one. */
+async function hasNeighbour(v: Match["view"], p: PlayerView) {
+  const { borderTiles } = await p.borderTiles();
+  for (const t of borderTiles)
+    for (const n of v.neighbors(t)) {
+      const o = v.owner(n);
+      if (
+        o.isPlayer() &&
+        !o.isMe() &&
+        o.type() === PlayerType.Nation &&
+        o.smallID() !== p.smallID()
+      )
+        return true;
+    }
+  return false;
+}
+
+async function openCard(sx: number, sy: number) {
+  const at = match === null ? null : renderer.pick(sx, sy);
+  if (match === null || at === null || match.view.inSpawnPhase()) return;
+  const v = match.view;
+  card = null;
+  const me = match.me;
+  let tile: number | undefined = v.ref(...at);
+  // Water stands for the closest waterfront that isn't yours.
+  if (!v.isLand(tile))
+    tile = shores(v, tile, (t) => {
+      const o = v.owner(t);
+      return !(o.isPlayer() && o.isMe());
+    })[0];
+  if (tile === undefined) return;
+  const owner = v.owner(tile);
+  if (!(owner.isPlayer() && owner.isMe()) && me?.isAlive() === true) {
+    const { attack, boat, interaction: can } = await reach(me, tile);
+    const land = boat ? tile : await landing(me, v, tile);
+    if (match === null) return;
+    card = {
+      id: owner.isPlayer() ? owner.smallID() : 0,
+      tile,
+      attack,
+      boat: land,
+      x: Math.max(8, Math.min(sx + 10, innerWidth - 268)),
+      y: Math.max(8, Math.min(sy + 10, innerHeight - 390)),
+      truce: can?.canSendAllianceRequest ?? false,
+      betray: can?.canBreakAlliance ?? false,
+      gift: can?.canDonateTroops ?? false,
+    };
+  }
+  paint();
+}
+
+let hoverAt = 0;
+async function hover(sx: number, sy: number) {
+  if (match === null || performance.now() - hoverAt < 60) return;
+  hoverAt = performance.now();
+  eyed = 0;
+  const at = renderer.pick(sx, sy);
+  if (at === null) {
+    hovered = -1;
+    tip = null;
+    return;
+  }
+  const v = match.view;
+  const tile = v.ref(...at);
+  if (building !== null) {
+    const tool = building;
+    const unit = unitOf(tool);
+    const target = v.owner(tile);
+    let ok =
+      target.isPlayer() &&
+      !target.isMe() &&
+      match.me?.isAlliedWith(target) === false;
+    if (unit !== null) {
+      const [b] =
+        (await match.me?.buildables(tile, [unit]).catch(() => [])) ?? [];
+      ok = b !== undefined && (b.canBuild !== false || b.canUpgrade !== false);
+    }
+    ghost =
+      building === tool ? { icon: tool.key, x: at[0], y: at[1], ok } : null;
+    tip = null;
+    return;
+  }
+  const o = v.owner(tile);
+  if (o.isPlayer() && !o.isMe()) eyed = o.smallID();
+  let near = 5;
+  hovered = -1;
+  for (const u of v.units()) {
+    if (ICONS[u.type()] === undefined) continue;
+    const d = Math.hypot(v.x(u.tile()) - at[0], v.y(u.tile()) - at[1]);
+    if (d >= near) continue;
+    near = d;
+    hovered = u.id();
+    const tool = TOOLS.find((t) => t.key === u.type())!;
+    tip = {
+      x: sx + 16,
+      y: sy + 18,
+      name: nameOf(tool),
+      crew: u.owner().isMe() ? doesOf(tool) : u.owner().displayName(),
+      color: css(colorFor(u.owner())),
+    };
+  }
+  if (hovered !== -1) {
+    paint();
+    return;
+  }
+  tip =
+    o.isPlayer() && !o.isMe()
+      ? {
+          gang: o.smallID(),
+          x: sx + 16,
+          y: sy + 18,
+          name: o.displayName(),
+          crew: `${crew(o.troops())} crew`,
+          color: css(colorFor(o)),
+        }
+      : null;
+  paint();
+}
+
+/** Costs known, cash in hand, and for a raid an inside man to call it in. */
+function canUse(t: Tool, me: PlayerView) {
+  const cost = costs.get(t.key);
+  return (
+    cost !== undefined &&
+    me.gold() >= cost &&
+    (t.key !== "raid" || hasInsider(me))
+  );
+}
+const hasInsider = (me: PlayerView) =>
+  me.units(UnitType.MissileSilo).some((u) => !u.isUnderConstruction());
+
+/** The circles worth seeing right now: cover under the pointer, or all of it. */
+function reaches(m: Match): Reach[] {
+  const v = m.view;
+  const cfg = v.config();
+  const out: Reach[] = [];
+  const blast = cfg.nukeMagnitudes(UnitType.AtomBomb).outer;
+  for (const u of v.units()) {
+    const type = u.type();
+    const mine = u.owner().isMe();
+    const color = colorFor(u.owner());
+    if (type === UnitType.AtomBomb) {
+      const t = u.targetTile();
+      if (t !== undefined)
+        out.push({ x: v.x(t), y: v.y(t), r: blast, color, threat: true });
+      continue;
+    }
+    if (type !== UnitType.DefensePost && type !== UnitType.SAMLauncher)
+      continue;
+    const relevant =
+      renderer.survey > 0.5 ||
+      hovered === u.id() ||
+      (building?.key === type && mine) ||
+      (building?.key === "raid" && type === UnitType.SAMLauncher && !mine);
+    if (!relevant) continue;
+    const r =
+      type === UnitType.DefensePost
+        ? cfg.defensePostRange()
+        : cfg.samRange(u.level());
+    out.push({ x: v.x(u.tile()), y: v.y(u.tile()), r, color });
+  }
+  if (ghost !== null && building !== null) {
+    const r = {
+      [UnitType.DefensePost as string]: cfg.defensePostRange(),
+      [UnitType.SAMLauncher as string]: cfg.samRange(1),
+      raid: blast,
+      sleepers: cfg.sleeperSpread(),
+    }[building.key];
+    if (r !== undefined)
+      out.push({
+        x: ghost.x,
+        y: ghost.y,
+        r,
+        color: ghost.ok ? [255, 255, 255] : [255, 120, 100],
+        threat: isAimed(building),
+      });
+  }
+  return out;
+}
+
+function eyedGang(m: Match): PlayerView | null {
+  const p = m.view.playerBySmallID(card?.id ?? eyed);
+  return p.isPlayer() && p.isAlive() ? p : null;
+}
+
+function toggleBuild(type: Tool) {
+  const me = match?.me;
+  if (me === null || me === undefined || !canUse(type, me)) return;
+  building = building === type ? null : type;
+  ghost = null;
+  paint();
+}
+
+// ── Input ────────────────────────────────────────────────────────────────
+
+const pointers = new Map<number, { x: number; y: number }>();
+let travelled = 0;
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
+
+function zoom(sx: number, sy: number, by: number) {
+  const [x, y] = renderer.toWorld(sx, sy);
+  renderer.cam.scale *= by;
+  renderer.clampCam();
+  const [nx, ny] = renderer.toWorld(sx, sy);
+  renderer.cam.x += x - nx;
+  renderer.cam.y += y - ny;
+  glide = null;
+}
+
+input.addEventListener("pointerdown", (e) => {
+  input.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  travelled = pointers.size > 1 ? 99 : 0;
+  clearTimeout(holdTimer);
+  if (e.pointerType === "touch" && pointers.size === 1) {
+    holdTimer = setTimeout(() => {
+      travelled = 99;
+      void openCard(e.clientX, e.clientY);
+    }, 450);
+  }
+});
+input.addEventListener("pointermove", (e) => {
+  const p = pointers.get(e.pointerId);
+  if (p === undefined) {
+    void hover(e.clientX, e.clientY);
+    return;
+  }
+  const dx = e.clientX - p.x;
+  const dy = e.clientY - p.y;
+  const other = [...pointers].find(([id]) => id !== e.pointerId)?.[1];
+  if (other !== undefined) {
+    const before = Math.hypot(p.x - other.x, p.y - other.y);
+    const after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+    if (before > 0)
+      zoom(
+        (e.clientX + other.x) / 2,
+        (e.clientY + other.y) / 2,
+        after / before,
+      );
+  }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  travelled += Math.hypot(dx, dy);
+  if (travelled < 5) return;
+  eyed = 0;
+  clearTimeout(holdTimer);
+  tip = null;
+  glide = null;
+  renderer.cam.x -= dx / renderer.cam.scale / pointers.size;
+  renderer.cam.y -= dy / renderer.cam.scale / pointers.size;
+});
+const release = (e: PointerEvent) => {
+  clearTimeout(holdTimer);
+  const tapped =
+    pointers.delete(e.pointerId) && travelled < 5 && e.type === "pointerup";
+  if (tapped && e.button === 0) act(e.clientX, e.clientY).catch(console.error);
+};
+input.addEventListener("pointerup", release);
+input.addEventListener("pointercancel", release);
+input.addEventListener("pointerleave", () => {
+  eyed = 0;
+  tip = null;
+  ghost = null;
+});
+input.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  void openCard(e.clientX, e.clientY);
+});
+input.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
+    if (e.shiftKey && match !== null) {
+      // Shift turns the wheel sideways on a Mac.
+      setRatio(ratio - Math.sign(e.deltaY || e.deltaX) * 0.05);
+      return;
+    }
+    zoom(
+      e.clientX,
+      e.clientY,
+      Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)),
+    );
+  },
+  { passive: false },
+);
+
+function setRatio(to: number) {
+  ratio = Math.min(1, Math.max(0.01, to));
+  paint();
+}
+
+/** Back to your own turf. */
+function goHome() {
+  const at = match?.me?.nameLocation();
+  if (at !== undefined)
+    glide = { x: at.x, y: at.y, scale: Math.max(5, renderer.minScale()) };
+}
+
+function togglePause() {
+  if (match !== null) match.paused = !match.paused;
+  paint();
+}
+
+const held = new Set<string>();
+addEventListener("keydown", (e) => {
+  if (match === null || e.metaKey || e.ctrlKey || e.altKey) return;
+  held.add(e.code);
+  if (e.code === "KeyM") toggleSound();
+  if (e.code === "KeyP") togglePause();
+  if (e.code === "KeyC") goHome();
+  if (e.code === "Minus") setRatio(ratio - 0.05);
+  if (e.code === "Equal") setRatio(ratio + 0.05);
+  const n = Number(e.key);
+  if (n >= 1 && n <= TOOLS.length) toggleBuild(TOOLS[n - 1]);
+  else if (e.key === "Escape") {
+    building = ghost = card = null;
+    paint();
+  } else if (e.code === "Space" && !(e.target instanceof HTMLButtonElement)) {
+    e.preventDefault();
+    surveying = true;
+    paint();
+  }
+});
+const letGo = () => {
+  if (!surveying) return;
+  surveying = false;
+  paint();
+};
+addEventListener("keyup", (e) => {
+  held.delete(e.code);
+  if (e.code === "Space") letGo();
+});
+addEventListener("blur", () => {
+  held.clear();
+  letGo();
+});
+
+// ── Interface ────────────────────────────────────────────────────────────
+
+function toggleSound() {
+  sound.toggleMuted();
+  paint();
+}
+
+const soundButton = () => {
+  const label = translateText(
+    sound.isMuted() ? "frontz.sound_unmute" : "frontz.sound_mute",
+  );
+  return html`<button
+    type="button"
+    class="sound"
+    title=${label}
+    aria-label=${label}
+    @click=${toggleSound}
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d=${`M4 9.5h3.500L12 5.500v13l-4.500-4H4z${sound.isMuted() ? "M16 9.500l5 5M21 9.500l-5 5" : "M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"}`}
+      />
+    </svg>
+  </button>`;
+};
+
+// Every control in the interface answers with the same small click.
+ui.addEventListener("click", (e) => {
+  if ((e.target as Element).closest("button, input") !== null)
+    sound.play("click");
+  // A clicked button would keep Space for itself; the map needs it back.
+  if (match !== null && e.detail > 0) input.focus();
+});
+
+// ── Test states (dev only) ───────────────────────────────────────────────
+
+// Open ?state=<a key of SCENARIOS, or saved>. frontz.jump("save") in the console
+// keeps the running moment for ?state=saved.
+let lab: typeof import("./stage") | null = null;
+
+/** Keeps the state in the address, so a reload comes back to it. */
+function remember(state: string | null) {
+  const url = new URL(location.href);
+  if (state === null) url.searchParams.delete("state");
+  else url.searchParams.set("state", state);
+  history.replaceState(null, "", url);
+}
+
+async function jump(state: string) {
+  if (lab === null || starting) return;
+  const { load, save, SCENARIOS, stage } = lab;
+  if (state === "save") {
+    if (match === null) return;
+    await save(match, pick.city.key);
+    match?.note("Saved this moment", "good");
+    paint();
+    return;
+  }
+  let staged: Staged | null = null;
+  if (state === "saved") {
+    const found = await load();
+    if (found === null) return;
+    staged = found.staged;
+    pick.city = CITIES.find((c) => c.key === found.city) ?? pick.city;
+  } else if (SCENARIOS[state] === undefined) return;
+  if (match !== null) leave();
+  remember(state);
+  await begin((info) =>
+    staged === null ? stage(state, info) : Promise.resolve(staged),
+  );
+}
+
+function pickCity(c: CityDef) {
+  // In a lobby the host picks.
+  if (lobby?.host !== false) goTo(c);
+}
+
+function goTo(c: CityDef) {
+  if (c === pick.city) return;
+  pick.city = c;
+  problem = "";
+  paint();
+  showCity(c).catch((e: Error) => {
+    problem = e.message;
+    paint();
+  });
+}
+
+const choices = <T>(
+  name: string,
+  legend: string,
+  options: readonly T[],
+  chosen: T,
+  text: (o: T) => unknown,
+  choose: (o: T) => void,
+  off = false,
+) =>
+  html`<fieldset class=${name} ?disabled=${off}>
+    <legend>${legend}</legend>
+    ${options.map(
+      (o) =>
+        html`<label>
+          <input
+            type="radio"
+            name=${name}
+            .checked=${o === chosen}
+            @change=${() => choose(o)}
+          />${text(o)}
+        </label>`,
+    )}
+  </fieldset>`;
+
+/** Who you play as: out of the way until asked for. */
+const gangSheet = () =>
+  html`<section class="sheet" id="gang" popover aria-labelledby="gang-title">
+    <h2 id="gang-title">${translateText("frontz.menu_gang")}</h2>
+    <label class="name">
+      <span>${translateText("frontz.menu_name")}</span>
+      <input
+        type="text"
+        maxlength="20"
+        .value=${pick.name}
+        autocomplete="off"
+        spellcheck="false"
+        pattern="[A-Za-z0-9À-ÿ _.\\-]{3,20}"
+        title=${translateText("frontz.menu_name_rule")}
+        required
+        @input=${(e: InputEvent) => {
+          pick.name = (e.target as HTMLInputElement).value;
+          paint();
+        }}
+      />
+    </label>
+    ${choices(
+      "colors",
+      translateText("frontz.menu_colour"),
+      COLORS,
+      COLORS[pick.color],
+      (c) =>
+        html`<i style="--c:${css(c)}"></i
+          ><span>${COLOR_NAMES[COLORS.indexOf(c)]}</span>`,
+      (c) => {
+        pick.color = COLORS.indexOf(c);
+        renderer.setColor(1, c);
+        // The streets glow in it too, from a map made when tiles change.
+        if (preview !== null) renderer.setOwners(preview);
+        paint();
+      },
+    )}
+    ${choices(
+      "levels",
+      translateText("frontz.menu_level"),
+      LEVELS,
+      LEVELS[pick.level],
+      ([, name]) => name,
+      (l) => {
+        pick.level = LEVELS.indexOf(l);
+        paint();
+      },
+      lobby?.host === false,
+    )}
+    ${choices(
+      "style",
+      translateText("frontz.style"),
+      [false, true],
+      pick.urlas,
+      (urlas) =>
+        translateText(urlas ? "frontz.style_urlas" : "frontz.style_street"),
+      setStyle,
+    )}
+    <button
+      type="button"
+      class="primary"
+      popovertarget="gang"
+      popovertargetaction="hide"
+    >
+      ${translateText("frontz.menu_done")}
+    </button>
+    <p>${translateText("frontz.menu_about")}</p>
+    <p>${translateText("frontz.lobby_about")}</p>
+  </section>`;
+
+/** Who's in the lobby. */
+const lobbyList = () =>
+  lobby === null
+    ? nothing
+    : html`<section class="lobby">
+        <h3>${translateText("frontz.lobby_title")}</h3>
+        <ul>
+          ${lobby.seats.map(
+            (s, i) =>
+              html`<li>
+                <i style="--c:${css(PALETTE[s.color])}"></i>
+                <b>${s.name}</b>
+                <span
+                  >${
+                    s.peer === lobby!.me
+                      ? translateText("frontz.lobby_you")
+                      : i === 0
+                        ? translateText("frontz.lobby_host")
+                        : nothing
+                  }</span
+                >
+              </li>`,
+          )}
+        </ul>
+        <button type="button" @click=${quitLobby}>
+          ${translateText(lobby.host ? "frontz.lobby_close" : "frontz.lobby_leave")}
+        </button>
+      </section>`;
+
+/** The one thing to do next. Friends wait for the host to do it. */
+function mainButton() {
+  let text = translateText("frontz.menu_take", { city: pick.city.name });
+  let ready = !starting;
+  if (starting) text = translateText("frontz.menu_opening");
+  else if (lobby?.host === true && lobby.seats.length < 2) {
+    text = translateText("frontz.lobby_alone");
+    ready = false;
+  } else if (lobby?.host === false || linkInHash() !== undefined) {
+    const host = lobby?.seats[0]?.name;
+    ready = false;
+    text =
+      host === undefined
+        ? translateText("frontz.lobby_connecting")
+        : translateText(
+            lobby!.playing ? "frontz.lobby_playing" : "frontz.lobby_waiting",
+            { host },
+          );
+  }
+  return html`<button class="primary" ?disabled=${!ready}>${text}</button>`;
+}
+
+const menu = () =>
+  html`<main class="menu">
+      <header>
+        <h1>Frontz</h1>
+        ${pick.urlas ? html`<img class="crest" src=${logo} alt="Urlas Room" />` : nothing}
+        <div class="tools">${soundButton()}</div>
+      </header>
+      <form novalidate @submit=${start}>
+        <div class="top">
+          ${keyed(pick.city.key, html`<h2>${pick.city.name}</h2>`)}
+          ${lobbyList()}
+        </div>
+        <div class="pitch">
+          <p>${pick.city.blurb}</p>
+          ${
+            lobby?.host === false || linkInHash() !== undefined
+              ? nothing
+              : html`<button
+                  type="button"
+                  class="invite"
+                  ?disabled=${connecting || starting}
+                  @click=${() => (lobby === null ? enterLobby() : copyInvite())}
+                >
+                  ${translateText(
+                    connecting
+                      ? "frontz.lobby_connecting"
+                      : lobby === null
+                        ? "frontz.lobby_open"
+                        : copied
+                          ? "frontz.lobby_copied"
+                          : "frontz.lobby_copy",
+                  )}
+                </button>`
+          }
+          <button
+            type="button"
+            class="gang"
+            popovertarget="gang"
+            title=${translateText("frontz.menu_change")}
+          >
+            <i style="--c:${css(COLORS[pick.color])}"></i>
+            <b>${pick.name.trim() || homeGang(pick.urlas)}</b>
+            <span
+              >${translateText("frontz.menu_rivals", { level: LEVELS[pick.level][1] })}</span
+            >
+          </button>
+          ${mainButton()}
+        </div>
+        ${problem === "" ? nothing : html`<p class="problem" role="alert">${problem}</p>`}
+        <div class="foot">
+          ${choices(
+            "cities",
+            translateText("frontz.menu_cities"),
+            CITIES,
+            pick.city,
+            (c) => c.name,
+            pickCity,
+            lobby?.host === false,
+          )}
+          <p class="credits">
+            <a
+              href="https://github.com/openfrontio/OpenFrontIO"
+              target="_blank"
+              rel="noopener"
+              >© OpenFront and Contributors</a
+            >
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener"
+              >© OpenStreetMap contributors</a
+            >
+            <a href="/frontz-source.tar.gz" download
+              >${translateText("frontz.menu_source")}</a
+            >
+            <a href="/licences.txt" target="_blank"
+              >${translateText("frontz.menu_licences")}</a
+            >
+          </p>
+        </div>
+      </form>
+    </main>
+    ${gangSheet()}`;
+
+/** The arrow keys go through the cities, wherever the focus is. */
+addEventListener("keydown", (e) => {
+  if (match !== null || starting || e.metaKey || e.ctrlKey || e.altKey) return;
+  const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+  if (step === 0 || (e.target as Element).closest("input, select, .sheet"))
+    return;
+  const n = CITIES.length;
+  pickCity(CITIES[(CITIES.indexOf(pick.city) + step + n) % n]);
+});
+
+/** The whole city as one line. The leader fills it from the left, up to the win mark. */
+function control(m: Match) {
+  const goal = m.view.config().percentageTilesOwnedToWin(0);
+  return html`<div class="control">
+    ${m
+      .standings()
+      .map(
+        (p) =>
+          html`<i
+            style="width:${m.share(p) * 100}%;background:${css(colorFor(p))}"
+          ></i>`,
+      )}
+    <span class="goal" style="left:${goal}%">${goal}% wins</span>
+  </div>`;
+}
+
+/** Everyone a gang has a truce with, as a list. */
+function truceList(p: PlayerView) {
+  const all = p.allies().filter((o) => o.isAlive());
+  // The small crews never make truces, so "none" would say nothing.
+  if (all.length === 0 && p.type() === PlayerType.Bot) return nothing;
+  return html`<div class="truces">
+    <span
+      >${translateText(all.length === 0 ? "frontz.truces_none" : "frontz.truces")}</span
+    >
+    ${all.map(
+      (o) =>
+        html`<b style="--c:${css(colorFor(o))}"
+          >${o.isMe() ? translateText("frontz.you") : o.displayName()}</b
+        >`,
+    )}
+  </div>`;
+}
+
+function hoverTip(m: Match) {
+  if (tip === null || card !== null) return nothing;
+  const p = tip.gang === undefined ? null : m.view.playerBySmallID(tip.gang);
+  const list = p?.isPlayer() === true ? truceList(p) : nothing;
+  const rows = p?.isPlayer() === true ? p.allies().length + 1 : 0;
+  // Kept clear of the right edge and the dock.
+  return html`<div
+    class="tip"
+    style="left:min(${tip.x}px, 100vw - 230px);top:min(${tip.y}px, 100vh - ${90 + rows * 18}px);--c:${tip.color}"
+  >
+    <span>${tip.name}</span><span class="num">${tip.crew}</span>${list}
+  </div>`;
+}
+
+function standings(m: Match) {
+  const me = m.me;
+  const all = m.standings();
+  const top = all.slice(0, 7);
+  if (me !== null && me.numTilesOwned() > 0 && !top.includes(me)) top[6] = me;
+  return html`<ol class="standings" aria-label="Standings">
+    ${top.map(
+      (p) =>
+        html`<li>
+          <button
+            class=${p.isMe() ? "me" : ""}
+            style="--c:${css(colorFor(p))}"
+            @pointerenter=${() => {
+              eyed = p.smallID();
+            }}
+            @pointerleave=${() => {
+              eyed = 0;
+            }}
+            @click=${() => {
+              const at = p.nameLocation();
+              if (at !== undefined)
+                glide = {
+                  x: at.x,
+                  y: at.y,
+                  scale: Math.max(3.5, renderer.cam.scale),
+                };
+            }}
+          >
+            <span class="who">${p.displayName()}</span>
+            ${me?.isAlliedWith(p) === true ? html`<svg class="truce" viewBox="0 0 24 24" role="img" aria-label="Truce">${svg`<path d=${ICONS.truce!} />`}</svg>` : nothing}
+            <span class="num">${percent(m.share(p))}</span>
+          </button>
+        </li>`,
+    )}
+  </ol>`;
+}
+
+function dock(m: Match, me: PlayerView) {
+  const max = m.view.config().maxTroops(me);
+  const gain = m.view.config().troopIncreaseRate(me) * 10;
+  return html`<section class="dock" aria-label="Your gang">
+    <div class="stat crew">
+      <span class="big num">${crew(me.troops())}</span>
+      <span class="cap num">of ${crew(max)} crew, +${crew(gain)}/s</span>
+      <div class="bar">
+        <i style="width:${Math.min(100, (me.troops() / max) * 100)}%"></i>
+      </div>
+    </div>
+    <div class="stat money">
+      <span class="big num"
+        >${pick.urlas ? html`<svg class="beer" viewBox="0 0 9 21" aria-hidden="true">${svg`<path d=${BOTTLE} />`}</svg>` : nothing}${cash(me.gold())}</span
+      >
+      <span class="cap">${say("cash")}</span>
+    </div>
+    <div class="builds">
+      ${TOOLS.map((t, i) => {
+        const cost = costs.get(t.key);
+        const lacking = t.key === "raid" && !hasInsider(me);
+        const title = lacking
+          ? say("tool_needs_insider", { name: nameOf(t) })
+          : translateText("frontz.tool_key", {
+              name: nameOf(t),
+              does: doesOf(t),
+              key: i + 1,
+            });
+        return html`<button
+          class=${i === AIMED ? "first-move" : ""}
+          aria-label=${title}
+          aria-pressed=${building === t}
+          ?disabled=${!canUse(t, me)}
+          @click=${() => toggleBuild(t)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            ${svg`<path d=${(pick.urlas ? URLAS_ICONS[t.key] : undefined) ?? ICONS[t.key]!} />`}
+          </svg>
+          <b>${nameOf(t)}</b>
+          <small class="num">${cost === undefined ? "" : cash(cost)}</small>
+          <span class="about" aria-hidden="true">
+            <strong>${nameOf(t)}</strong><kbd>${i + 1}</kbd>
+            <span>${doesOf(t)}.</span>
+            ${lacking ? html`<em>${title}.</em>` : nothing}
+          </span>
+        </button>`;
+      })}
+    </div>
+    <label class="stat send">
+      <span class="big num">${crew(me.troops() * ratio)}</span>
+      <span class="cap"
+        ><span>per attack</span
+        ><b class="num">${Math.round(ratio * 100)}%</b></span
+      >
+      <input
+        type="range"
+        min="1"
+        max="100"
+        .value=${String(Math.round(ratio * 100))}
+        style="--v:${ratio * 100}%"
+        aria-label="Share of crew to send"
+        @input=${(e: InputEvent) => {
+          setRatio(Number((e.target as HTMLInputElement).value) / 100);
+        }}
+      />
+    </label>
+  </section>`;
+}
+
+function fights(m: Match, me: PlayerView) {
+  const name = (id: number) => {
+    const p = m.view.playerBySmallID(id);
+    return p.isPlayer()
+      ? { name: p.displayName(), c: css(colorFor(p)) }
+      : { name: "open blocks", c: "#8a8a8a" };
+  };
+  const incoming = me
+    .incomingAttacks()
+    .filter((a) => !a.retreating)
+    .slice(0, 3);
+  const outgoing = me.outgoingAttacks().slice(0, 3);
+  return html`<div class="fights">
+    ${[...m.offers.keys()].map((id) => {
+      const p = m.view.playerBySmallID(id);
+      if (!p.isPlayer()) return nothing;
+      return html`<div style="--c:${css(colorFor(p))}">
+        <span>${p.displayName()} wants a truce</span>
+        <button
+          @click=${() => {
+            m.send({ type: "allianceRequest", recipient: p.id() });
+            m.offers.delete(id);
+          }}
+        >
+          Accept
+        </button>
+        <button
+          @click=${() => {
+            m.send({ type: "allianceReject", requestor: p.id() });
+            m.offers.delete(id);
+          }}
+        >
+          Refuse
+        </button>
+      </div>`;
+    })}
+    ${incoming.map((a) => {
+      const n = name(a.attackerID);
+      return html`<div style="--c:${n.c}">
+        <span class="in"
+          >${n.name} attacking you with
+          <span class="num">${crew(a.troops)}</span></span
+        >
+      </div>`;
+    })}
+    ${me
+      .units(UnitType.TransportShip)
+      .filter((u) => u.isActive())
+      .map(
+        (u) =>
+          html`<div style="--c:${css(myColor())}">
+            <span
+              >${translateText("frontz.on_boat", { crew: crew(u.troops()) })}</span
+            >
+            ${
+              u.transportShipState().isRetreating
+                ? html`<span>${translateText("frontz.turning_back")}</span>`
+                : html`<button
+                    @click=${() => m.send({ type: "cancel_boat", unitID: u.id() })}
+                  >
+                    ${translateText("frontz.turn_back")}
+                  </button>`
+            }
+          </div>`,
+      )}
+    ${outgoing.map((a) => {
+      const n = name(a.targetID);
+      return html`<div style="--c:${n.c}">
+        <span><span class="num">${crew(a.troops)}</span> taking ${n.name}</span>
+        ${a.retreating ? html`<span>Pulling back</span>` : html`<button @click=${() => m.send({ type: "cancel_attack", attackID: a.id })}>Pull back</button>`}
+      </div>`;
+    })}
+  </div>`;
+}
+
+/** The engine's boatMaxNumber, which only the worker has. */
+const MAX_BOATS = 3;
+
+function rivalCard(m: Match, me: PlayerView) {
+  if (card === null) return nothing;
+  const { tile, attack, boat } = card;
+  const p = m.view.playerBySmallID(card.id);
+  if (p.isPlayer() && !p.isAlive()) return nothing;
+  const done = (f: () => void) => () => {
+    f();
+    card = null;
+    paint();
+  };
+  const send = { crew: crew(me.troops() * ratio) };
+  const boats = me.units(UnitType.TransportShip).length;
+  const go = html`${attack ? html`<button @click=${done(() => sendCrew(tile, "attack"))}>${translateText("frontz.send_attack", send)}</button>` : nothing}
+  ${
+    p.isPlayer() && me.isAlliedWith(p)
+      ? nothing
+      : html`<button
+          ?disabled=${boat === null}
+          @click=${done(() => sendCrew(boat!, "boat"))}
+        >
+          ${
+            boat !== null
+              ? translateText("frontz.send_boat", send)
+              : translateText(
+                  boats >= MAX_BOATS
+                    ? "frontz.boats_all_out"
+                    : "frontz.boat_no_route",
+                )
+          }
+        </button>`
+  }`;
+  const close = html`<button @click=${done(() => {})}>
+    ${translateText("frontz.close")}
+  </button>`;
+  if (!p.isPlayer()) {
+    const title = translateText("frontz.open_blocks");
+    return html`<section
+      class="card"
+      style="left:${card.x}px;top:${card.y}px;--c:var(--soft)"
+      aria-label=${title}
+    >
+      <header><h2>${title}</h2></header>
+      ${go}${close}
+    </section>`;
+  }
+  return html`<section
+    class="card"
+    style="left:${card.x}px;top:${card.y}px;--c:${css(colorFor(p))}"
+    aria-label=${p.displayName()}
+  >
+    <header><h2>${p.displayName()}</h2></header>
+    <dl>
+      <dt>Crew</dt>
+      <dd class="num">${crew(p.troops())}</dd>
+      <dt>${say("cash_owned")}</dt>
+      <dd class="num">${cash(p.gold())}</dd>
+      <dt>City held</dt>
+      <dd class="num">${percent(m.share(p))}</dd>
+    </dl>
+    ${truceList(p)} ${go}
+    ${card.truce ? html`<button @click=${done(() => m.send({ type: "allianceRequest", recipient: p.id() }))}>Offer a truce</button>` : nothing}
+    ${card.gift ? html`<button @click=${done(() => m.send({ type: "donate_troops", recipient: p.id(), troops: me.troops() * ratio }))}>Send ${crew(me.troops() * ratio)} crew to help</button>` : nothing}
+    ${card.betray ? html`<button @click=${done(() => m.send({ type: "breakAlliance", recipient: p.id() }))}>Break the truce</button>` : nothing}
+    ${close}
+  </section>`;
+}
+
+function hint(m: Match) {
+  const v = m.view;
+  if (surveying || surveyOn)
+    return html`<section class="hint legend">
+      <p><i style="--t:#bdbdbd"></i>${translateText("frontz.terrain_fast")}</p>
+      <p><i style="--t:#4c4c4c"></i>${translateText("frontz.terrain_mid")}</p>
+      <p><i style="--t:#0c0c0c"></i>${translateText("frontz.terrain_slow")}</p>
+    </section>`;
+  if (m.paused && m.shared?.host === false)
+    return html`<section class="hint">
+      <h2>${translateText("frontz.lobby_paused")}</h2>
+      <p>${translateText("frontz.lobby_paused_does")}</p>
+    </section>`;
+  if (m.paused && pick.urlas && !v.inSpawnPhase())
+    return html`<section class="hint">
+      <h2>${say("paused")}</h2>
+      <p>${say("paused_does")}</p>
+    </section>`;
+  if (v.inSpawnPhase()) {
+    const left = Math.max(
+      0,
+      Math.ceil((v.config().numSpawnPhaseTurns() - v.ticks()) / 10),
+    );
+    return m.picked
+      ? html`<section class="hint">
+          <h2>That's your corner</h2>
+          <p>
+            Click elsewhere to move it. The war starts in
+            <span class="num">${left}</span>s.
+          </p>
+        </section>`
+      : html`<section class="hint">
+          <h2>Pick your corner</h2>
+          <p>
+            Click any block to start there.
+            ${
+              m.shared === undefined
+                ? "The dots are your rivals."
+                : html`${translateText("frontz.lobby_starts")}
+                    <span class="num">${left}</span>s.`
+            }
+          </p>
+        </section>`;
+  }
+  if (building !== null) {
+    return html`<section class="hint">
+      <h2>${nameOf(building)}</h2>
+      <p>
+        ${translateText(isAimed(building) ? "frontz.hint_aim" : "frontz.hint_place", { does: doesOf(building) })}
+      </p>
+    </section>`;
+  }
+  if (
+    m.me?.isAlive() === true &&
+    m.share(m.me) < 0.006 &&
+    v.elapsedGameSeconds() < 40
+  ) {
+    return html`<section class="hint">
+      <h2>Click outside your turf to take it</h2>
+      <p>${translateText("frontz.hint_opening")}</p>
+    </section>`;
+  }
+  return nothing;
+}
+
+function hud(m: Match) {
+  const me = m.me;
+  const v = m.view;
+  const alive = me !== null && me.isAlive() && !v.inSpawnPhase();
+  // The host runs the clock for everyone.
+  const leads = m.shared?.host !== false;
+  const secs = Math.floor(v.inSpawnPhase() ? 0 : v.elapsedGameSeconds());
+  const notes = m.notes.filter((n) => v.ticks() - n.tick < 120);
+  return html` ${v.inSpawnPhase() ? nothing : html`${control(m)}${standings(m)}`}
+    <div class="clock">
+      <time class="num">${clock(secs)}</time>
+      ${
+        leads
+          ? html`<button
+              title=${translateText("frontz.pause_key")}
+              @click=${togglePause}
+            >
+              ${translateText(m.paused ? "frontz.resume" : "frontz.pause")}
+            </button>`
+          : nothing
+      }
+      <button
+        title=${translateText("frontz.terrain_key")}
+        aria-pressed=${surveyOn}
+        @click=${() => {
+          surveyOn = !surveyOn;
+          paint();
+        }}
+      >
+        ${translateText("frontz.terrain")}
+      </button>
+      <button
+        class="opt"
+        title=${translateText("frontz.style_switch")}
+        aria-pressed=${pick.urlas}
+        @click=${() => setStyle(!pick.urlas)}
+      >
+        ${translateText("frontz.style")}
+      </button>
+      ${
+        leads
+          ? html`<button
+              class="opt num"
+              aria-label="Game speed"
+              @click=${() => {
+                m.speed = m.speed >= 4 ? 1 : m.speed * 2;
+                paint();
+              }}
+            >
+              ${m.speed}×
+            </button>`
+          : nothing
+      }
+      ${soundButton()}
+      <button @click=${leave}>Leave</button>
+    </div>
+    ${hint(m)}
+    <div class="feed" role="log">
+      ${notes.map((n) => html`<p class=${n.tone}>${n.text}</p>`)}
+    </div>
+    ${alive ? html`${fights(m, me)}${dock(m, me)}${rivalCard(m, me)}` : nothing}
+    ${hoverTip(m)}
+    ${
+      m.result === null || endSeen
+        ? nothing
+        : html`<section
+            class="end"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="end"
+          >
+            <h2 id="end">
+              ${m.result.won ? `${pick.city.name} is yours` : `You lost ${pick.city.name}`}
+            </h2>
+            <p>
+              ${m.result.won ? `${me?.displayName() ?? pick.name} took it in ${clock(m.result.seconds)}.` : `${m.result.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
+              ${pick.urlas ? say(m.result.won ? "won" : "lost") : nothing}
+            </p>
+            <div class="row">
+              <button class="primary" @click=${leave}>New war</button>
+              <button
+                class="secondary"
+                @click=${() => {
+                  endSeen = true;
+                  paint();
+                }}
+              >
+                Keep watching
+              </button>
+            </div>
+          </section>`
+    }`;
+}
+
+/** Dresses the page in the picked style. */
+let worn = false;
+function dress() {
+  if (pick.urlas === worn) return;
+  worn = pick.urlas;
+  document.documentElement.toggleAttribute("data-urlas", worn);
+  setIcons(worn ? URLAS_ICONS : {});
+}
+
+function paint() {
+  dress();
+  // In the menu, whatever was just picked goes to the friends too.
+  if (match === null)
+    lobby?.set({
+      name: pick.name.trim() || homeGang(pick.urlas),
+      color: pick.color,
+      city: pick.city.key,
+      level: pick.level,
+    });
+  const open = ui.querySelector<HTMLElement>(".card");
+  render(match === null ? menu() : hud(match), ui);
+  // A menu opens at once and fades when it closes: what was just taken off
+  // the page goes back on, out of reach, until it has faded.
+  if (open === null || open.isConnected || calm) return;
+  open.inert = true;
+  open.style.pointerEvents = "none";
+  document.body.append(open);
+  open.animate({ opacity: [1, 0] }, 140).onfinish = () => open.remove();
+}
+
+let last = performance.now();
+function frame(now: number) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const cam = renderer.cam;
+  if (glide !== null) {
+    const k = calm ? 1 : 1 - Math.exp(-dt * (glide.rate ?? 5));
+    cam.x += (glide.x - cam.x) * k;
+    cam.y += (glide.y - cam.y) * k;
+    cam.scale += (glide.scale - cam.scale) * k;
+    if (
+      Math.abs(glide.scale - cam.scale) < 0.01 &&
+      Math.hypot(glide.x - cam.x, glide.y - cam.y) < 0.3
+    )
+      glide = null;
+  }
+  // The menu's camera drifts out and back.
+  if (match === null && !calm) cam.x += Math.sin(now / 9000) * 2.5 * dt;
+  const pan = (520 / cam.scale) * dt;
+  const key = (...codes: string[]) => (codes.some((c) => held.has(c)) ? 1 : 0);
+  const dx = key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft");
+  const dy = key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
+  if (dx !== 0 || dy !== 0) {
+    cam.x += dx * pan;
+    cam.y += dy * pan;
+    glide = null;
+  }
+  const near = key("KeyE") - key("KeyQ");
+  if (near !== 0 && match !== null)
+    zoom(innerWidth / 2, innerHeight / 2, Math.exp(near * dt * 1.8));
+  const want = match !== null && (surveying || surveyOn) ? 1 : 0;
+  renderer.survey +=
+    (want - renderer.survey) * (calm ? 1 : Math.min(1, dt * 16));
+  if (Math.abs(want - renderer.survey) < 0.01) renderer.survey = want;
+  lit = calm ? +!dark : Math.min(1, Math.max(0, lit + (dark ? -4 : 2) * dt));
+  cityCanvas.style.opacity = String(lit);
+  renderer.draw(calm ? 0 : now / 1000);
+  if (match !== null)
+    labels.match(
+      match.view,
+      colors,
+      eyedGang(match),
+      ghost,
+      reaches(match),
+      places,
+      now,
+    );
+  else labels.places([]);
+  requestAnimationFrame(frame);
+}
+
+try {
+  renderer = new CityRenderer(cityCanvas);
+  labels = new Labels(input, renderer);
+  paint();
+  showCity(pick.city).catch((e: Error) => {
+    problem = e.message;
+    paint();
+  });
+  if (linkInHash() !== undefined) void enterLobby(linkInHash());
+  requestAnimationFrame(frame);
+} catch (e) {
+  problem = e instanceof Error ? e.message : String(e);
+  paint();
+}
+
+// Dev only: lets a script or the console play and inspect the running match.
+if (import.meta.env.DEV) {
+  void import("./stage").then((l) => {
+    lab = l;
+    void jump(new URLSearchParams(location.search).get("state") ?? "");
+  });
+  Object.assign(window, {
+    frontz: {
+      get match() {
+        return match;
+      },
+      get renderer() {
+        return renderer;
+      },
+      act,
+      jump,
+      sound,
+      costs: () => costs,
+      get lobby() {
+        return lobby;
+      },
+      get invite() {
+        return invite;
+      },
+    },
+  });
+}

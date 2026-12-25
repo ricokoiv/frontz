@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzNewYork",
+  "name": "Frontz New York",
+  "translation_key": "map.frontznewyork",
+  "display_name": "New York",
+  "categories": ["fictional"],
+  "description": "Two boroughs, three bridges. Whoever holds the crossings holds the city.",
+  "custom_tribes": [
+    "Ludlow Boys",
+    "Eldridge Six",
+    "Mott Street Runners",
+    "Pike Slip Crew",
+    "Orchard Lot",
+    "Hudson Nights",
+    "Jay Street Few",
+    "Water Street Set",
+    "Myrtle Line",
+    "Delancey Late",
+    "Grand Street Ten",
+    "Pier 35",
+    "Rivington Row",
+    "Henry Street",
+    "Fulton Hands",
+    "Tillary Crew",
+    "Vandam Heads",
+    "Spring Street",
+    "Gold Street",
+    "Cherry Block"
+  ],
+  "nations": [
+    {
+      "name": "Bowery Saints",
+      "coordinates": [621, 172]
+    },
+    {
+      "name": "Canal Street Union",
+      "coordinates": [410, 255]
+    },
+    {
+      "name": "Battery Park Firm",
+      "coordinates": [199, 589]
+    },
+    {
+      "name": "Two Bridges Set",
+      "coordinates": [600, 478]
+    },
+    {
+      "name": "Avenue C Kings",
+      "coordinates": [938, 172]
+    },
+    {
+      "name": "Dumbo Exchange",
+      "coordinates": [748, 737]
+    },
+    {
+      "name": "Navy Yard Crew",
+      "coordinates": [1064, 812]
+    },
+    {
+      "name": "Court Street Social",
+      "coordinates": [632, 840]
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzHongKong",
+  "name": "Frontz Hong Kong",
+  "translation_key": "map.frontzhongkong",
+  "display_name": "Hong Kong",
+  "categories": ["fictional"],
+  "description": "One harbour, no bridges. Cross by boat or hold your shore.",
+  "custom_tribes": [
+    "Jordan Late",
+    "Nathan Neon",
+    "Lockhart Lot",
+    "Hennessy Few",
+    "Tramline Boys",
+    "Pier Seven",
+    "Wing Lok Row",
+    "Hollywood Road",
+    "Lan Kwai Heads",
+    "Chatham Block",
+    "Granville Crew",
+    "Mody Street",
+    "Gloucester Run",
+    "Jaffe Road",
+    "Queens Road East",
+    "Austin Set",
+    "Kimberley Ten",
+    "Haiphong Hands",
+    "Peel Street",
+    "Tin Hau Side"
+  ],
+  "nations": [
+    {
+      "name": "Temple Street Club",
+      "coordinates": [574, 88]
+    },
+    {
+      "name": "Ferry Pier Firm",
+      "coordinates": [626, 325]
+    },
+    {
+      "name": "Hung Hom Works",
+      "coordinates": [935, 88]
+    },
+    {
+      "name": "Canton Road Circle",
+      "coordinates": [497, 172]
+    },
+    {
+      "name": "Central Escalator Set",
+      "coordinates": [162, 700]
+    },
+    {
+      "name": "Wan Chai Lanterns",
+      "coordinates": [626, 840]
+    },
+    {
+      "name": "Causeway Nine",
+      "coordinates": [935, 784]
+    },
+    {
+      "name": "Admiralty House",
+      "coordinates": [420, 812]
+    }
+  ]
+}

@@ -1,0 +1,346 @@
+/** All of the game's sound, made in the browser: there are no audio files. */
+
+let ctx: AudioContext | undefined;
+let out: GainNode;
+let room: ConvolverNode;
+let air: GainNode;
+let front: GainNode;
+let noise: AudioBuffer;
+let city = "newyork";
+let muted = localStorage.getItem("frontz-muted") === "1";
+const lastAt = new Map<string, number>();
+
+/** Brown noise whose end runs into its start, so the loop has no click. */
+function makeNoise(c: AudioContext): AudioBuffer {
+  const n = c.sampleRate * 6;
+  const fade = c.sampleRate;
+  const x = new Float32Array(n + fade);
+  let v = 0;
+  for (let i = 0; i < x.length; i++) {
+    v = v * 0.985 + (Math.random() * 2 - 1) * 0.12;
+    x[i] = v;
+  }
+  const b = c.createBuffer(1, n, c.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) {
+    const k = i / fade;
+    d[i] = k < 1 ? x[i] * Math.sqrt(k) + x[n + i] * Math.sqrt(1 - k) : x[i];
+  }
+  return b;
+}
+
+/** The echo of streets between tall buildings. */
+function makeRoom(c: AudioContext): AudioBuffer {
+  const n = Math.floor(c.sampleRate * 2.6);
+  const b = c.createBuffer(2, n, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch);
+    for (let i = 0; i < n; i++)
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2);
+  }
+  return b;
+}
+
+function loop(c: AudioContext, type: BiquadFilterType, hz: number, q = 0.7) {
+  const s = c.createBufferSource();
+  s.buffer = noise;
+  s.loop = true;
+  const f = c.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = hz;
+  f.Q.value = q;
+  const g = c.createGain();
+  g.gain.value = 0;
+  s.connect(f).connect(g);
+  s.start(0, Math.random() * 5);
+  return { f, g };
+}
+
+/** Browsers only allow sound after a click or key, so the first one builds it. */
+function open() {
+  if (muted) return;
+  if (ctx !== undefined) {
+    if (ctx.state === "suspended" && !document.hidden) void ctx.resume();
+    return;
+  }
+  const c = (ctx = new AudioContext());
+  noise = makeNoise(c);
+  const limit = c.createDynamicsCompressor();
+  limit.threshold.value = -14;
+  limit.ratio.value = 8;
+  out = c.createGain();
+  out.gain.value = 0;
+  out.gain.setTargetAtTime(0.8, c.currentTime, 0.8);
+  out.connect(limit).connect(c.destination);
+  room = c.createConvolver();
+  room.buffer = makeRoom(c);
+  const wet = c.createGain();
+  wet.gain.value = 0.55;
+  room.connect(wet).connect(out);
+
+  // The city at rest: far traffic below, open air above, both slowly breathing.
+  air = c.createGain();
+  air.gain.value = 0.7;
+  air.connect(out);
+  for (const [type, hz, level, rate] of [
+    ["lowpass", 170, 0.42, 0.043],
+    ["bandpass", 620, 0.1, 0.071],
+  ] as const) {
+    const l = loop(c, type, hz);
+    l.g.gain.value = level;
+    const lfo = c.createOscillator();
+    const depth = c.createGain();
+    lfo.frequency.value = rate;
+    depth.gain.value = level * 0.4;
+    lfo.connect(depth).connect(l.g.gain);
+    lfo.start();
+    l.g.connect(air);
+  }
+  const f = loop(c, "bandpass", 1500, 0.5);
+  front = f.g;
+  front.connect(out);
+  front.connect(room);
+  setTimeout(passing, 4000);
+}
+addEventListener("pointerdown", open);
+addEventListener("keydown", open);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) void ctx?.suspend();
+  else if (!muted) void ctx?.resume();
+});
+
+interface Shape {
+  /** Seconds from now. */
+  at?: number;
+  /** Frequency it slides to. */
+  to?: number;
+  attack?: number;
+  /** 0 is dry, 1 is all echo. */
+  wet?: number;
+  /** -1 left to 1 right. */
+  pan?: number;
+  panTo?: number;
+}
+
+/** Fades a source in and out, and places it in the street. */
+function shape(source: AudioNode, secs: number, level: number, s: Shape) {
+  const c = ctx!;
+  const t = c.currentTime + (s.at ?? 0);
+  const attack = s.attack ?? 0.004;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(level, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + secs);
+  const p = c.createStereoPanner();
+  p.pan.setValueAtTime(s.pan ?? 0, t);
+  p.pan.linearRampToValueAtTime(s.panTo ?? s.pan ?? 0, t + secs);
+  source.connect(g).connect(p);
+  const wet = s.wet ?? 0.25;
+  const dry = c.createGain();
+  dry.gain.value = 1 - wet;
+  const send = c.createGain();
+  send.gain.value = wet;
+  p.connect(dry).connect(out);
+  p.connect(send).connect(room);
+  return t;
+}
+
+function tone(
+  hz: number,
+  secs: number,
+  level: number,
+  s: Shape = {},
+  type: OscillatorType = "sine",
+) {
+  const o = ctx!.createOscillator();
+  o.type = type;
+  const t = shape(o, secs, level, s);
+  o.frequency.setValueAtTime(hz, t);
+  if (s.to !== undefined)
+    o.frequency.exponentialRampToValueAtTime(s.to, t + secs);
+  o.start(t);
+  o.stop(t + secs + 0.05);
+}
+
+function hiss(
+  hz: number,
+  secs: number,
+  level: number,
+  s: Shape = {},
+  type: BiquadFilterType = "bandpass",
+) {
+  const b = ctx!.createBufferSource();
+  b.buffer = noise;
+  b.loop = true;
+  const f = ctx!.createBiquadFilter();
+  f.type = type;
+  const t = shape(b.connect(f), secs, level, s);
+  f.frequency.setValueAtTime(hz, t);
+  if (s.to !== undefined)
+    f.frequency.exponentialRampToValueAtTime(s.to, t + secs);
+  b.start(t, Math.random() * 5);
+  b.stop(t + secs + 0.05);
+}
+
+/** Far-off sirens: Europe's two notes, or the rising wail of the others. */
+function siren(level = 0.022) {
+  const c = ctx!;
+  const o = c.createOscillator();
+  o.type = "triangle";
+  const f = c.createBiquadFilter();
+  f.type = "lowpass";
+  f.frequency.value = 900;
+  const pan = Math.random() * 1.6 - 0.8;
+  const t = shape(o.connect(f), 9, level, {
+    attack: level > 0.03 ? 0.6 : 3.5,
+    wet: 0.85,
+    pan,
+    panTo: -pan,
+  });
+  const twoTone = ["berlin", "tallinn", "parnu", "skrunda"].includes(city);
+  for (let i = 0; i < 9; i++) {
+    if (twoTone) {
+      o.frequency.setValueAtTime(435, t + i);
+      o.frequency.setValueAtTime(580, t + i + 0.5);
+    } else if (i % 3 === 0) {
+      o.frequency.setValueAtTime(520, t + i);
+      o.frequency.linearRampToValueAtTime(980, t + i + 1.4);
+      o.frequency.linearRampToValueAtTime(520, t + i + 2.95);
+    }
+  }
+  o.start(t);
+  o.stop(t + 9.1);
+}
+
+/** Every so often something goes by. */
+function passing() {
+  setTimeout(passing, 5000 + Math.random() * 11000);
+  if (ctx?.state !== "running") return;
+  const side = Math.random() < 0.5 ? -0.9 : 0.9;
+  const roll = Math.random();
+  if (roll < 0.25) siren();
+  else if (roll < 0.4 && !["berlin", "skrunda"].includes(city))
+    // A ship's horn, in the cities on the sea.
+    for (const hz of [87, 131])
+      tone(
+        hz,
+        3.4,
+        0.035,
+        { attack: 0.5, wet: 0.9, pan: side / 2 },
+        "sawtooth",
+      );
+  else
+    hiss(420, 5, 0.12, {
+      attack: 2.4,
+      to: 260,
+      wet: 0.5,
+      pan: side,
+      panTo: -side,
+    });
+}
+
+const CUES = {
+  /** Crew sent out. */
+  attack(pan: number) {
+    tone(130, 0.38, 0.5, { to: 42, pan });
+    hiss(900, 0.3, 0.35, { to: 200, pan, wet: 0.4 });
+  },
+  /** Someone is coming for you. */
+  alarm(pan: number) {
+    for (const at of [0, 0.19]) {
+      tone(196, 0.16, 0.16, { at, pan, wet: 0.35 }, "triangle");
+      tone(98, 0.2, 0.3, { at, pan });
+    }
+  },
+  /** A police raid is on its way. */
+  siren() {
+    siren(0.1);
+  },
+  /** Doors go in. */
+  raid(pan: number) {
+    tone(95, 0.9, 0.6, { to: 34, pan, wet: 0.4 });
+    for (const at of [0, 0.13, 0.31])
+      hiss(1500, 0.22, 0.4, { at, to: 240, pan, wet: 0.5 });
+  },
+  build(pan: number) {
+    hiss(2600, 0.06, 0.3, { pan });
+    tone(170, 0.2, 0.35, { at: 0.05, to: 70, pan });
+    hiss(3400, 0.05, 0.2, { at: 0.14, pan, wet: 0.5 });
+  },
+  /** A rival gang is gone. */
+  takeover(pan: number) {
+    tone(82, 1.3, 0.6, { to: 30, wet: 0.35, pan });
+    hiss(500, 1.6, 0.5, { to: 70, wet: 0.7, pan }, "lowpass");
+    for (const [i, hz] of [220, 330, 440].entries())
+      tone(hz, 1.5, 0.07, { at: 0.12 + i * 0.07, wet: 0.7 }, "triangle");
+  },
+  truce() {
+    tone(330, 0.5, 0.12, { wet: 0.5 });
+    tone(495, 0.8, 0.12, { at: 0.12, wet: 0.5 });
+  },
+  betrayed() {
+    tone(311, 0.5, 0.14, { wet: 0.5 }, "triangle");
+    tone(208, 0.9, 0.16, { at: 0.13, to: 196, wet: 0.5 }, "triangle");
+  },
+  won() {
+    tone(55, 3.5, 0.5, { wet: 0.4 });
+    for (const [i, hz] of [220, 277, 330, 440, 660].entries())
+      tone(hz, 4.5, 0.09, { at: i * 0.11, attack: 0.25, wet: 0.7 }, "triangle");
+  },
+  lost() {
+    tone(73, 4, 0.5, { to: 49, attack: 0.1, wet: 0.5 });
+    for (const hz of [147, 175, 220])
+      tone(hz, 3.6, 0.07, { to: hz * 0.94, attack: 0.3, wet: 0.7 }, "triangle");
+  },
+  click() {
+    hiss(3800, 0.03, 0.16, { wet: 0.05 });
+  },
+};
+
+export type Cue = keyof typeof CUES;
+
+/** Plays a cue. The same one twice at once would only be louder, so it waits. */
+export function play(cue: Cue, pan = 0) {
+  if (ctx?.state !== "running" || muted) return;
+  const now = performance.now();
+  const gap = cue === "alarm" ? 1500 : 70;
+  if (now - (lastAt.get(cue) ?? -1e9) < gap) return;
+  lastAt.set(cue, now);
+  CUES[cue](Math.max(-0.8, Math.min(0.8, pan)));
+}
+
+/** The rush of taking ground: as loud as the blocks taken this tick. */
+export function taking(tiles: number) {
+  if (ctx === undefined || tiles === 0) return;
+  const t = ctx.currentTime;
+  const g = front.gain;
+  g.cancelScheduledValues(t);
+  g.setTargetAtTime(Math.min(0.3, 0.05 + Math.sqrt(tiles) * 0.018), t, 0.06);
+  g.setTargetAtTime(0, t + 0.22, 0.25);
+}
+
+export function setCity(key: string) {
+  city = key;
+}
+
+/** Streets are louder from close by. */
+export function setZoom(scale: number) {
+  if (ctx === undefined) return;
+  air.gain.setTargetAtTime(
+    Math.min(1, 0.45 + scale * 0.1),
+    ctx.currentTime,
+    0.4,
+  );
+}
+
+export const isMuted = () => muted;
+
+export function toggleMuted() {
+  muted = !muted;
+  localStorage.setItem("frontz-muted", muted ? "1" : "0");
+  if (muted) void ctx?.suspend();
+  else open();
+}
+
+/** For the dev console: the last node before the speakers, to measure. */
+export const tap = () => ({ ctx, out });

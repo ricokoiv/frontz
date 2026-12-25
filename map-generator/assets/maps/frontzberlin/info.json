@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzBerlin",
+  "name": "Frontz Berlin",
+  "translation_key": "map.frontzberlin",
+  "display_name": "Berlin",
+  "categories": ["fictional"],
+  "description": "Wide avenues and open flanks. Take the Spree crossings before someone else does.",
+  "custom_tribes": [
+    "Oranien Eck",
+    "Linien Bande",
+    "Adalbert Acht",
+    "Mehringhof",
+    "Kanal Nacht",
+    "Jannowitz Jungs",
+    "Wall Street West",
+    "Hackesche Zehn",
+    "Admiral Block",
+    "Rosenthaler Runde",
+    "Koepenicker",
+    "Leipziger Lot",
+    "Museumsinsel Crew",
+    "Karl Marx Allee",
+    "Dresdener Hof",
+    "Mohren Eck",
+    "Ritter Gang",
+    "Heine Strasse",
+    "Volkspark Crew",
+    "Prinzen Bande"
+  ],
+  "nations": [
+    {
+      "name": "Kotti Kollektiv",
+      "coordinates": [769, 784]
+    },
+    {
+      "name": "Spree Syndikat",
+      "coordinates": [835, 424]
+    },
+    {
+      "name": "Alex Nord",
+      "coordinates": [685, 144]
+    },
+    {
+      "name": "Torstrasse Klub",
+      "coordinates": [397, 5]
+    },
+    {
+      "name": "Checkpoint Firma",
+      "coordinates": [295, 561]
+    },
+    {
+      "name": "Ostbahn Jungs",
+      "coordinates": [1091, 478]
+    },
+    {
+      "name": "Potsdamer Ring",
+      "coordinates": [75, 533]
+    },
+    {
+      "name": "Moritzplatz Crew",
+      "coordinates": [634, 673]
+    }
+  ]
+}

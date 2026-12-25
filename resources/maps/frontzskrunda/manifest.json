@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Warm Beer",
+    "No Requests",
+    "One More Track",
+    "Lost Lighter",
+    "Aux Cord",
+    "Low End",
+    "Side B",
+    "Last Bottle",
+    "Bottle Return",
+    "Red Line",
+    "Hot Cue",
+    "Loop Roll",
+    "Zip Up",
+    "Track Pants",
+    "Sunrise Set",
+    "Encore",
+    "Bass Bin Boys",
+    "Cap Collectors",
+    "Wrong Speed",
+    "Taxi At Six"
+  ],
+  "display_name": "Skrunda",
+  "id": "FrontzSkrunda",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 984027,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 60735,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 244897,
+    "width": 600
+  },
+  "name": "Frontz Skrunda",
+  "nations": [
+    {
+      "coordinates": [557, 483],
+      "name": "Centra Bass"
+    },
+    {
+      "coordinates": [484, 350],
+      "name": "Stacijas Ritms"
+    },
+    {
+      "coordinates": [533, 601],
+      "name": "Ventas Krasts"
+    },
+    {
+      "coordinates": [316, 206],
+      "name": "Lidlauka Reivs"
+    },
+    {
+      "coordinates": [209, 706],
+      "name": "Zivju Kompanija"
+    },
+    {
+      "coordinates": [306, 528],
+      "name": "Skrundas Disko"
+    },
+    {
+      "coordinates": [1059, 439],
+      "name": "Ciecere Nights"
+    },
+    {
+      "coordinates": [857, 684],
+      "name": "Kalna Afterparty"
+    }
+  ],
+  "translation_key": "map.frontzskrunda"
+}

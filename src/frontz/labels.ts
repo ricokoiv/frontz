@@ -1,0 +1,592 @@
+/** Everything drawn over the city that isn't light: names, buildings, boats, vans. */
+import {
+  PlayerType,
+  TrainType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import type { GameView, PlayerView } from "../client/view";
+import type { CityRenderer, Rgb } from "./render";
+
+export const ICONS: Partial<Record<string, string>> = {
+  [UnitType.City]: "M4 12 12 5l8 7M6.5 10.5V19h11v-8.5M10.5 19v-4.5h3V19",
+  [UnitType.Port]:
+    "M12 8v12M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4M8 11h8M4.5 14c.5 4 3.500 6 7.500 6s7-2 7.500-6",
+  [UnitType.Factory]:
+    "M3 8h10v8H3zM13 11h4.500l3 3v2H13M7 18.500a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400M17 18.500a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400",
+  [UnitType.DefensePost]:
+    "M3 12s3.500-5.500 9-5.500S21 12 21 12s-3.500 5.500-9 5.500S3 12 3 12M12 14.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400",
+  // Inside man: a badge.
+  [UnitType.MissileSilo]:
+    "M12 3.500l7 2.500v5.500c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6zM9 11.800l2.200 2.200 4-4.200",
+  // Lawyer: a briefcase.
+  [UnitType.SAMLauncher]:
+    "M3.500 8.500h17V19h-17zM9 8.500V5.500h6v3M3.500 13h17",
+  raid: "M6 18.500v-5.500a6 6 0 0 1 12 0v5.500M4 18.500h16M12 3.500V2M4.800 6.500l-1.100-1M19.200 6.500l1.100-1",
+  sleepers:
+    "M12 9.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6.500 14a5.500 5.500 0 0 1 11 0M3 18h18M6 21h12",
+  gang_war:
+    "M4 4l12 12M20 4 8 16M5.500 14.500l4 4M18.500 14.500l-4 4M4 20l3-3M20 20l-3-3",
+  // "handshake" from Lucide (lucide.dev), ISC licence.
+  truce:
+    "m11 17 2 2a1 1 0 1 0 3-3M14 14l2.5 2.5a1 1 0 1 0 3-3l-3.880-3.880a3 3 0 0 0-4.240 0l-.880.880a1 1 0 1 1-3-3l2.810-2.810a5.790 5.790 0 0 1 7.060-.870l.470.280a2 2 0 0 0 1.420.250L21 4M21 3l1 11h-2M3 3 2 14l6.500 6.500a1 1 0 1 0 3-3M3 4h8",
+};
+const paths = new Map<string, Path2D>();
+/** What stands on the map: the plain icons, with a theme's own on top. */
+export function setIcons(own: typeof ICONS = {}) {
+  for (const [k, d] of Object.entries({ ...ICONS, ...own }))
+    paths.set(k, new Path2D(d));
+}
+setIcons();
+
+export interface Ghost {
+  icon: string;
+  x: number;
+  y: number;
+  ok: boolean;
+}
+/** A circle of ground something covers, in tiles. */
+export interface Reach {
+  x: number;
+  y: number;
+  r: number;
+  color: Rgb;
+  /** Dashed: about to happen, not standing cover. */
+  threat?: boolean;
+}
+export interface Place {
+  name: string;
+  x: number;
+  y: number;
+}
+
+export const css = (c: Rgb, a = 1) => `rgb(${c[0]} ${c[1]} ${c[2]} / ${a})`;
+/** The engine counts in thousands of troops; a gang counts heads. */
+export const crew = (troops: number) =>
+  Math.floor(troops / 100).toLocaleString("en-US");
+
+/** An attack you're in, by land: who sent how many, and where they fight. */
+export interface Front {
+  troops: number;
+  color: Rgb;
+  atMe: boolean;
+  spots: { x: number; y: number }[];
+}
+
+export class Labels {
+  /** By attack id. */
+  fronts = new Map<string, Front>();
+  /** Where each front's tags are drawn, on their way to its spots. */
+  private tags = new Map<string, { x: number; y: number }[]>();
+  private tagsAt = 0;
+  private ctx: CanvasRenderingContext2D;
+  /** Where each moving unit was and is, to glide it between ticks. */
+  private moves = new Map<
+    number,
+    { x0: number; y0: number; x: number; y: number; at: number }
+  >();
+
+  private pulses: {
+    x: number;
+    y: number;
+    color: Rgb;
+    /** Radius it reaches, in pixels. */
+    size: number;
+    at: number;
+    from?: { x: number; y: number };
+  }[] = [];
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private r: CityRenderer,
+  ) {
+    this.ctx = canvas.getContext("2d")!;
+  }
+
+  private begin() {
+    const dpr = Math.min(devicePixelRatio, 2);
+    const w = Math.round(this.canvas.clientWidth * dpr);
+    const h = Math.round(this.canvas.clientHeight * dpr);
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.ctx.clearRect(0, 0, w, h);
+    this.ctx.textAlign = "center";
+    this.ctx.textBaseline = "alphabetic";
+    this.ctx.lineJoin = "round";
+  }
+
+  private text(s: string, x: number, y: number, fill: string) {
+    this.ctx.strokeText(s, x, y);
+    this.ctx.fillStyle = fill;
+    this.ctx.fillText(s, x, y);
+  }
+
+  /** A canvas can't ask the font for equal digits, so each gets an equal cell. */
+  private number(s: string, x: number, y: number, fill: string) {
+    const c = this.ctx;
+    const cell = c.measureText("0").width * 0.95;
+    const wide = [...s].map((ch) =>
+      ch >= "0" && ch <= "9" ? cell : c.measureText(ch).width,
+    );
+    const draw = (put: (ch: string, at: number) => void) => {
+      let left = x - wide.reduce((a, b) => a + b, 0) / 2;
+      [...s].forEach((ch, i) => {
+        put(ch, left + wide[i] / 2);
+        left += wide[i];
+      });
+    };
+    draw((ch, at) => c.strokeText(ch, at, y));
+    c.fillStyle = fill;
+    draw((ch, at) => c.fillText(ch, at, y));
+  }
+
+  /** How many are fighting, on each stretch of an attack's front line. */
+  private drawFronts(now: number) {
+    const c = this.ctx;
+    const k = 1 - Math.exp(-Math.min(0.1, (now - this.tagsAt) / 1000) * 9);
+    this.tagsAt = now;
+    for (const id of this.tags.keys())
+      if (!this.fronts.has(id)) this.tags.delete(id);
+    c.font = `700 12px "Mona Sans Variable", sans-serif`;
+    for (const [id, f] of this.fronts) {
+      const old = this.tags.get(id) ?? [];
+      const tags = f.spots.map((to) => {
+        // The spots come in no fixed order: carry on from the closest tag.
+        let near = -1;
+        let best = 80;
+        old.forEach((o, i) => {
+          const d = Math.hypot(o.x - to.x, o.y - to.y);
+          if (d < best) [near, best] = [i, d];
+        });
+        if (near < 0) return { ...to };
+        const [from] = old.splice(near, 1);
+        return {
+          x: from.x + (to.x - from.x) * k,
+          y: from.y + (to.y - from.y) * k,
+        };
+      });
+      this.tags.set(id, tags);
+      const text = crew(f.troops);
+      const w = c.measureText(text.replace(/\d/g, "0")).width + 15;
+      for (const t of tags) {
+        const [x, y] = this.r.toScreen(t.x + 0.5, t.y + 0.5);
+        const left = Math.round(x - w / 2);
+        const top = Math.round(y - 9);
+        c.fillStyle = "rgb(0 0 0 / 0.5)";
+        c.fillRect(left - 1, top - 1, w + 2, 20);
+        c.fillStyle = f.atMe ? "#ffffff" : "#000000";
+        c.fillRect(left, top, w, 18);
+        c.fillStyle = css(f.color);
+        c.fillRect(left, top, 4, 18);
+        c.lineWidth = 0.01;
+        c.strokeStyle = "transparent";
+        this.number(
+          text,
+          left + 2 + w / 2,
+          top + 13.5,
+          f.atMe ? "#000000" : "#ffffff",
+        );
+      }
+    }
+  }
+
+  places(places: Place[]) {
+    this.begin();
+    this.drawPlaces(places);
+  }
+
+  /**
+   * A ring that opens on a spot. With `from`, crew run there first, and the
+   * ring opens when they arrive.
+   */
+  pulse(
+    x: number,
+    y: number,
+    color: Rgb,
+    size: number,
+    from?: { x: number; y: number },
+  ) {
+    this.pulses.push({ x, y, color, size, from, at: performance.now() });
+  }
+
+  private drawPulses(now: number) {
+    const c = this.ctx;
+    this.pulses = this.pulses.filter((p) => now - p.at < 1300);
+    for (const p of this.pulses) {
+      const [x, y] = this.r.toScreen(p.x, p.y);
+      let t = (now - p.at) / 700;
+      if (p.from !== undefined) {
+        const [fx, fy] = this.r.toScreen(p.from.x, p.from.y);
+        const len = Math.max(1, Math.hypot(x - fx, y - fy));
+        for (let i = 0; i < 9; i++) {
+          const run = (now - p.at - i * 22) / 380;
+          if (run <= 0 || run >= 1) continue;
+          const k = 1 - (1 - run) ** 3;
+          const side = (((i * 5) % 9) - 4) * 2.2 * Math.sin(k * Math.PI);
+          c.beginPath();
+          c.arc(
+            fx + (x - fx) * k - ((y - fy) / len) * side,
+            fy + (y - fy) * k + ((x - fx) / len) * side,
+            2,
+            0,
+            Math.PI * 2,
+          );
+          c.fillStyle = css(p.color, 1 - run * 0.5);
+          c.fill();
+        }
+        t = (now - p.at - 380) / 700;
+      }
+      if (t <= 0 || t >= 1) continue;
+      const ease = 1 - (1 - t) ** 3;
+      c.beginPath();
+      c.arc(x, y, p.size * ease, 0, Math.PI * 2);
+      c.lineWidth = 1 + 4 * (1 - t);
+      c.strokeStyle = css(p.color, 1 - t);
+      c.stroke();
+    }
+  }
+
+  private drawPlaces(places: Place[]) {
+    const c = this.ctx;
+    c.font = `600 14px "Mona Sans Variable", sans-serif`;
+    c.lineWidth = 4;
+    c.strokeStyle = "rgb(0 0 0 / 0.5)";
+    const drawn: { x: number; y: number; w: number }[] = [];
+    for (const p of places) {
+      const [x, y] = this.r.toScreen(p.x, p.y);
+      const w = c.measureText(p.name).width / 2 + 6;
+      if (
+        drawn.some((d) => Math.abs(d.y - y) < 20 && Math.abs(d.x - x) < d.w + w)
+      )
+        continue;
+      drawn.push({ x, y, w });
+      this.text(p.name, x, y, "rgb(255 255 255 / 0.82)");
+    }
+  }
+
+  match(
+    view: GameView,
+    colors: Map<number, Rgb>,
+    eyed: PlayerView | null,
+    ghost: Ghost | null,
+    reaches: Reach[],
+    places: Place[],
+    now: number,
+  ) {
+    this.begin();
+    if (view.inSpawnPhase()) this.drawPlaces(places);
+    const c = this.ctx;
+    const s = this.r.cam.scale;
+    const seen = new Set<number>();
+
+    for (const a of reaches) {
+      const [x, y] = this.r.toScreen(a.x + 0.5, a.y + 0.5);
+      c.beginPath();
+      c.arc(x, y, a.r * s, 0, Math.PI * 2);
+      c.fillStyle = css(a.color, 0.09);
+      c.fill();
+      c.lineWidth = 1.5;
+      c.strokeStyle = css(a.color, 0.9);
+      c.setLineDash(a.threat === true ? [7, 6] : []);
+      c.stroke();
+    }
+    c.setLineDash([]);
+
+    for (const u of view.units()) {
+      const tile = u.tile();
+      const x = view.x(tile) + 0.5;
+      const y = view.y(tile) + 0.5;
+      const color = colors.get(u.owner().smallID()) ?? [200, 200, 200];
+      const type = u.type();
+      const icon = paths.get(type);
+      if (icon !== undefined) {
+        this.plate(icon, x, y, color, u.level(), u.isUnderConstruction());
+        continue;
+      }
+      seen.add(u.id());
+      let m = this.moves.get(u.id());
+      if (m === undefined)
+        this.moves.set(u.id(), (m = { x0: x, y0: y, x, y, at: now }));
+      else if (m.x !== x || m.y !== y) {
+        const t = Math.min(1, (now - m.at) / 110);
+        m = {
+          x0: m.x0 + (m.x - m.x0) * t,
+          y0: m.y0 + (m.y - m.y0) * t,
+          x,
+          y,
+          at: now,
+        };
+        this.moves.set(u.id(), m);
+      }
+      const t = Math.min(1, (now - m.at) / 110);
+      const [sx, sy] = this.r.toScreen(
+        m.x0 + (m.x - m.x0) * t,
+        m.y0 + (m.y - m.y0) * t,
+      );
+      const angle = Math.atan2(m.y - m.y0, m.x - m.x0);
+      if (type === UnitType.Train) {
+        // One van per delivery: skip the carriages.
+        if (u.trainType() !== TrainType.Engine) continue;
+        this.vehicle(sx, sy, angle, Math.max(5, s * 1.6), color, false);
+      } else if (type === UnitType.AtomBomb) {
+        this.chopper(sx, sy, angle, Math.max(9, s * 2.4), now);
+      } else if (type === UnitType.SAMMissile) {
+        c.fillStyle = "#ffffff";
+        c.fillRect(sx - 2.5, sy - 3.5, 5, 7);
+      } else if (
+        type === UnitType.TransportShip ||
+        type === UnitType.TradeShip
+      ) {
+        const raid = type === UnitType.TransportShip;
+        this.vehicle(
+          sx,
+          sy,
+          angle,
+          Math.max(raid ? 9 : 6, s * (raid ? 2.6 : 1.8)),
+          color,
+          true,
+        );
+        if (raid && s > 1.6) {
+          c.font = `700 13px "Mona Sans Variable", sans-serif`;
+          c.lineWidth = 4;
+          c.strokeStyle = "rgb(0 0 0 / 0.5)";
+          this.number(crew(u.troops()), sx, sy - 11, "#ffffff");
+        }
+      }
+    }
+    for (const id of this.moves.keys())
+      if (!seen.has(id)) this.moves.delete(id);
+
+    this.drawPulses(now);
+    const linked = eyed === null ? new Set<number>() : this.truces(eyed);
+    for (const p of view.playerViews()) {
+      const n = p.nameLocation();
+      if (view.inSpawnPhase() && n !== undefined && p.numTilesOwned() > 0) {
+        // Starting corners are a few tiles wide: mark them at any zoom.
+        const [x, y] = this.r.toScreen(n.x, n.y);
+        const big = p.type() !== PlayerType.Bot;
+        c.beginPath();
+        c.arc(x, y, p.isMe() ? 8 : big ? 5.5 : 3, 0, Math.PI * 2);
+        c.fillStyle = css(colors.get(p.smallID()) ?? [140, 140, 140]);
+        c.fill();
+        c.lineWidth = 2;
+        c.strokeStyle = "#000000";
+        c.stroke();
+        if (!p.isMe()) continue;
+      }
+      if (
+        !p.isAlive() ||
+        p.numTilesOwned() === 0 ||
+        n === undefined ||
+        n.size === 0
+      )
+        continue;
+      const me = p.isMe();
+      const size = Math.min(24, n.size * s * 0.58);
+      const truce = view.myPlayer()?.isAlliedWith(p) === true;
+      if (size < 9 && !me && !truce && !linked.has(p.smallID())) continue;
+      const px = Math.max(me ? 13 : 10, size);
+      const [x, y] = this.r.toScreen(n.x, n.y);
+      if (
+        x < -200 ||
+        y < -60 ||
+        x > this.canvas.clientWidth + 200 ||
+        y > this.canvas.clientHeight + 60
+      )
+        continue;
+      c.strokeStyle = "rgb(0 0 0 / 0.5)";
+      c.lineWidth = Math.max(2, px * 0.12);
+      c.font = `${p.type() === PlayerType.Bot ? 500 : 700} expanded ${px}px "Mona Sans Variable", sans-serif`;
+      this.text(p.displayName(), x, y, "#ffffff");
+      if (truce) {
+        const side = px * 1.25;
+        const left = x - c.measureText(p.displayName()).width / 2;
+        this.handshake(left - side * 0.7, y - px * 0.36, side);
+      }
+      const small = Math.max(10, px * 0.6);
+      c.font = `500 ${small}px "Mona Sans Variable", sans-serif`;
+      c.lineWidth = Math.max(2, small * 0.18);
+      this.number(
+        crew(p.troops()),
+        x,
+        y + small * 1.35,
+        "rgb(255 255 255 / 0.9)",
+      );
+    }
+
+    this.drawFronts(now);
+
+    if (ghost !== null) {
+      this.plate(
+        paths.get(ghost.icon)!,
+        ghost.x + 0.5,
+        ghost.y + 0.5,
+        ghost.ok ? [255, 255, 255] : [255, 120, 100],
+        1,
+        !ghost.ok,
+      );
+    }
+  }
+
+  /** Ties a gang to everyone it has a truce with. Returns all their ids. */
+  private truces(p: PlayerView): Set<number> {
+    const c = this.ctx;
+    const ids = new Set([p.smallID()]);
+    const from = p.nameLocation();
+    for (const o of p.allies()) {
+      const to = o.nameLocation();
+      if (from === undefined || to === undefined || !o.isAlive()) continue;
+      ids.add(o.smallID());
+      const [ax, ay] = this.r.toScreen(from.x, from.y);
+      const [bx, by] = this.r.toScreen(to.x, to.y);
+      c.beginPath();
+      c.moveTo(ax, ay);
+      c.lineTo(bx, by);
+      c.lineWidth = 5;
+      c.strokeStyle = "rgb(0 0 0 / 0.6)";
+      c.stroke();
+      c.lineWidth = 2;
+      c.strokeStyle = "#ffffff";
+      c.stroke();
+      // On a short line it would sit on the names.
+      if (Math.hypot(bx - ax, by - ay) < 180) continue;
+      const [mx, my] = [(ax + bx) / 2, (ay + by) / 2];
+      c.beginPath();
+      c.arc(mx, my, 13, 0, Math.PI * 2);
+      c.fillStyle = "#000000";
+      c.fill();
+      this.handshake(mx, my, 16);
+    }
+    return ids;
+  }
+
+  private handshake(x: number, y: number, side: number) {
+    const c = this.ctx;
+    const icon = paths.get("truce")!;
+    c.save();
+    c.translate(x - side / 2, y - side / 2);
+    c.scale(side / 24, side / 24);
+    c.lineCap = "round";
+    c.strokeStyle = "rgb(0 0 0 / 0.5)";
+    c.lineWidth = 5;
+    c.stroke(icon);
+    c.lineWidth = 2.2;
+    c.strokeStyle = "#ffffff";
+    c.stroke(icon);
+    c.restore();
+  }
+
+  private plate(
+    icon: Path2D,
+    x: number,
+    y: number,
+    color: Rgb,
+    level: number,
+    faint: boolean,
+  ) {
+    const c = this.ctx;
+    const [sx, sy] = this.r.toScreen(x, y);
+    const size = Math.max(14, Math.min(24, this.r.cam.scale * 4));
+    c.save();
+    c.translate(sx, sy);
+    c.globalAlpha = faint ? 0.55 : 1;
+    c.beginPath();
+    c.rect(-size / 2, -size / 2, size, size);
+    c.fillStyle = "#000000";
+    c.fill();
+    c.lineWidth = Math.max(1.5, size * 0.08);
+    c.strokeStyle = css(color);
+    c.stroke();
+    c.strokeStyle = "#ffffff";
+    c.scale(size / 24, size / 24);
+    c.translate(-12, -12);
+    c.lineCap = "round";
+    c.lineWidth = 2.2;
+    c.stroke(icon);
+    c.restore();
+    if (level > 1) {
+      c.font = `800 ${size * 0.5}px "Mona Sans Variable", sans-serif`;
+      c.lineWidth = 4;
+      c.strokeStyle = "#000000";
+      this.number(String(level), sx + size * 0.52, sy - size * 0.28, "#ffffff");
+    }
+  }
+
+  /** The police fly in. */
+  private chopper(
+    x: number,
+    y: number,
+    angle: number,
+    size: number,
+    now: number,
+  ) {
+    const c = this.ctx;
+    const red = Math.floor(now / 260) % 2 === 0;
+    const glow = c.createRadialGradient(x, y, 0, x, y, size * 3);
+    glow.addColorStop(0, red ? "rgb(255 40 40 / 0.6)" : "rgb(50 90 255 / 0.7)");
+    glow.addColorStop(1, "rgb(0 0 0 / 0)");
+    c.fillStyle = glow;
+    c.fillRect(x - size * 3, y - size * 3, size * 6, size * 6);
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.strokeStyle = c.fillStyle = "#ffffff";
+    c.lineCap = "round";
+    c.lineWidth = size * 0.18;
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(-size * 1.3, 0);
+    c.moveTo(-size * 1.3, -size * 0.25);
+    c.lineTo(-size * 1.3, size * 0.25);
+    c.stroke();
+    c.beginPath();
+    c.ellipse(0, 0, size * 0.6, size * 0.34, 0, 0, Math.PI * 2);
+    c.fill();
+    c.rotate(now / 45);
+    c.lineWidth = size * 0.1;
+    c.beginPath();
+    c.moveTo(-size, 0);
+    c.lineTo(size, 0);
+    c.moveTo(0, -size);
+    c.lineTo(0, size);
+    c.stroke();
+    c.restore();
+  }
+
+  private vehicle(
+    x: number,
+    y: number,
+    angle: number,
+    size: number,
+    color: Rgb,
+    boat: boolean,
+  ) {
+    const c = this.ctx;
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.beginPath();
+    if (boat) {
+      c.moveTo(size, 0);
+      c.quadraticCurveTo(size * 0.3, size * 0.5, -size * 0.8, size * 0.4);
+      c.lineTo(-size * 0.8, -size * 0.4);
+      c.quadraticCurveTo(size * 0.3, -size * 0.5, size, 0);
+    } else {
+      c.roundRect(
+        -size * 0.7,
+        -size * 0.36,
+        size * 1.4,
+        size * 0.72,
+        size * 0.16,
+      );
+    }
+    c.fillStyle = "#ffffff";
+    c.fill();
+    c.lineWidth = Math.max(1.5, size * 0.22);
+    c.strokeStyle = css(color);
+    c.stroke();
+    c.restore();
+  }
+}

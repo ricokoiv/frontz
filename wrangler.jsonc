@@ -1,0 +1,6 @@
+// Cloudflare: build with `npm run build`, then `npx wrangler deploy`.
+{
+  "name": "frontz",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+}

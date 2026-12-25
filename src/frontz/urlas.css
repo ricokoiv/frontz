@@ -1,0 +1,175 @@
+/*
+ * Urlas Room: a black and white tracksuit top, three stripes down the side.
+ * Panels you act on are cloth; what you only read stays dark.
+ */
+[data-urlas] {
+  --beer: #e39a1c;
+  /* Three white stripes on black, 18px. */
+  --stripes: repeating-linear-gradient(#fff 0 2px, #000 2px 6px);
+}
+/* Cloth: the same components, black on white. */
+[data-urlas] :is(.card, .hint, .sheet),
+[data-urlas] #ui:has(.hint) .clock {
+  --white: #0b0b0b;
+  --black: #fff;
+  --soft: rgb(0 0 0 / 0.64);
+  --faint: rgb(0 0 0 / 0.14);
+  color: var(--white);
+}
+
+/* The crew's round mark. */
+.crest {
+  flex: none;
+  width: 58px;
+  height: 58px;
+}
+
+/* Start screen: the seam of a track pant runs down the edge. */
+[data-urlas] .menu {
+  padding-right: calc(var(--pad) + 44px);
+}
+[data-urlas] .menu::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: 40px;
+  background: repeating-linear-gradient(90deg, #fff 0 20%, #000 20% 40%);
+}
+[data-urlas] .sheet {
+  background: var(--stripes) top / 100% 18px no-repeat #fff;
+  padding-top: 44px;
+}
+[data-urlas] .sheet .primary:hover {
+  background: #333;
+}
+
+/* In the match. */
+[data-urlas] .dock::before {
+  content: "";
+  position: absolute;
+  inset: -18px 0 auto;
+  height: 18px;
+  background: var(--stripes);
+}
+[data-urlas] .about {
+  margin-bottom: 18px;
+}
+[data-urlas] .card {
+  background: var(--stripes) top / 100% 18px no-repeat #fff;
+  border-top: 0;
+  padding-top: 18px;
+}
+[data-urlas] .card h2::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  background: var(--c);
+}
+[data-urlas] :is(.feed, .fights) {
+  translate: 0 -18px;
+}
+[data-urlas] :is(.card, .clock) button:enabled:hover {
+  background: var(--white);
+  color: var(--black);
+}
+/* Goldmine, in the only bottle size there is. */
+.beer {
+  width: 9px;
+  height: 21px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  fill: var(--beer);
+}
+/* The share to send is a fader. */
+[data-urlas] .send input {
+  height: 16px;
+  background:
+    linear-gradient(90deg, var(--white) var(--v), var(--faint) var(--v))
+      center / 100% 3px no-repeat,
+    repeating-linear-gradient(
+        90deg,
+        var(--faint) 0 1px,
+        transparent 1px calc((100% - 1px) / 10)
+      )
+      center / 100% 11px no-repeat;
+}
+[data-urlas] .send input::-webkit-slider-thumb {
+  width: 11px;
+  height: 16px;
+  background: linear-gradient(90deg, #fff 4px, #000 4px 7px, #fff 7px);
+}
+[data-urlas] .send input::-moz-range-thumb {
+  width: 11px;
+  height: 16px;
+  background: linear-gradient(90deg, #fff 4px, #000 4px 7px, #fff 7px);
+}
+[data-urlas] .end {
+  background:
+    linear-gradient(
+      112deg,
+      transparent 62%,
+      #fff 62% 67%,
+      #000 67% 72%,
+      #fff 72% 77%,
+      #000 77% 82%,
+      #fff 82% 87%,
+      transparent 87%
+    ),
+    linear-gradient(0deg, #000 0, rgb(0 0 0 / 0.6) 100%);
+}
+
+/* Litres run longer than dollars. */
+[data-urlas] .dock :is(.big, small) {
+  white-space: nowrap;
+}
+@media (max-width: 1900px) {
+  /* These names are longer: keep them in the tooltip a while longer. */
+  [data-urlas] .builds b {
+    display: none;
+  }
+}
+@media (max-width: 1240px) {
+  /* The bottle says it. */
+  [data-urlas] .dock .money .cap {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  [data-urlas] .dock {
+    grid-template-columns: minmax(150px, max-content) auto 1fr minmax(
+        130px,
+        max-content
+      );
+    gap: 12px;
+  }
+}
+@media (max-width: 900px) {
+  [data-urlas] .dock {
+    grid-template-columns: minmax(0, 1.3fr) auto auto minmax(96px, 0.8fr);
+    gap: 10px;
+  }
+  [data-urlas] .crew .cap {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* The share says enough next to the crew it sends. */
+  [data-urlas] .send .cap span {
+    display: none;
+  }
+  [data-urlas] .send .cap {
+    justify-content: end;
+  }
+}
+@media (max-width: 760px) {
+  [data-urlas] .dock {
+    grid-template-columns: minmax(0, 1.7fr) auto minmax(0, 1fr);
+    gap: 2px 14px;
+  }
+  [data-urlas] .menu {
+    padding-right: calc(var(--pad) + 14px);
+  }
+  [data-urlas] .menu::after {
+    width: 15px;
+  }
+}

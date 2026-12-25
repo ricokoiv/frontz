@@ -1,0 +1,142 @@
+{
+  "name": "Hong Kong",
+  "country": "China",
+  "blurb": "One harbour, no bridges. Cross by boat or hold your shore.",
+  "places": [
+    {
+      "name": "Mid-Levels",
+      "x": 199,
+      "y": 855
+    },
+    {
+      "name": "Government Hill",
+      "x": 267,
+      "y": 799
+    },
+    {
+      "name": "SoHo",
+      "x": 121,
+      "y": 706
+    },
+    {
+      "name": "Central",
+      "x": 260,
+      "y": 719
+    },
+    {
+      "name": "Sheung Wan",
+      "x": 52,
+      "y": 589
+    },
+    {
+      "name": "Admiralty",
+      "x": 420,
+      "y": 800
+    },
+    {
+      "name": "Tamar",
+      "x": 456,
+      "y": 715
+    },
+    {
+      "name": "Wan Chai",
+      "x": 625,
+      "y": 797
+    },
+    {
+      "name": "Wan Chai North",
+      "x": 666,
+      "y": 732
+    },
+    {
+      "name": "Morrison Hill",
+      "x": 785,
+      "y": 872
+    },
+    {
+      "name": "Bowrington",
+      "x": 846,
+      "y": 817
+    },
+    {
+      "name": "Caroline Hill",
+      "x": 986,
+      "y": 866
+    },
+    {
+      "name": "Lee Gardens Hill",
+      "x": 933,
+      "y": 808
+    },
+    {
+      "name": "Causeway Bay",
+      "x": 1001,
+      "y": 745
+    },
+    {
+      "name": "East Point",
+      "x": 939,
+      "y": 735
+    },
+    {
+      "name": "Tsim Sha Tsui",
+      "x": 654,
+      "y": 254
+    },
+    {
+      "name": "West Kowloon",
+      "x": 379,
+      "y": 120
+    },
+    {
+      "name": "Kwun Chung",
+      "x": 536,
+      "y": 77
+    },
+    {
+      "name": "Tsim Sha Tsui",
+      "x": 667,
+      "y": 245
+    },
+    {
+      "name": "Gun Club Hill",
+      "x": 677,
+      "y": 71
+    },
+    {
+      "name": "Hung Hom Bay",
+      "x": 896,
+      "y": 125
+    },
+    {
+      "name": "East Tsim Sha Tsui",
+      "x": 784,
+      "y": 234
+    },
+    {
+      "name": "Hung Hom",
+      "x": 982,
+      "y": 21
+    },
+    {
+      "name": "Tai Hang",
+      "x": 1158,
+      "y": 828
+    },
+    {
+      "name": "Tin Hau",
+      "x": 1134,
+      "y": 690
+    },
+    {
+      "name": "Tai Hang",
+      "x": 1125,
+      "y": 793
+    },
+    {
+      "name": "Tai Wan",
+      "x": 1138,
+      "y": 33
+    }
+  ]
+}

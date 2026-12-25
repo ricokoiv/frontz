@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+.env*
+*.log
+.idea/
+.claude/*
+!.claude/launch.json
+# OpenStreetMap downloads (npm run cities)
+generated/
+.wrangler/

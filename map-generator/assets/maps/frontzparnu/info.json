@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzParnu",
+  "name": "Frontz Parnu",
+  "translation_key": "map.frontzparnu",
+  "display_name": "Pärnu",
+  "categories": ["fictional"],
+  "description": "The whole town, beach to bog, split by one river. Hold the bridges and you hold summer.",
+  "custom_tribes": [
+    "Rüütli Rida",
+    "Eeslinna Öö",
+    "Lodja Poisid",
+    "Papiniidu Few",
+    "Muuli Crew",
+    "Riia Maantee",
+    "Suvituse Set",
+    "Mere Puiestee",
+    "Kuninga Nurk",
+    "Tallinna Värav",
+    "Jannseni Lot",
+    "Haapsalu Side",
+    "Vallikääru Ten",
+    "Ranna Rulad",
+    "Supeluse Late",
+    "Liiva Block",
+    "Savi Tänav",
+    "Sauga Suu",
+    "Aisa Nurk",
+    "Jahtklubi Nine"
+  ],
+  "nations": [
+    {
+      "name": "Kesklinna Klubi",
+      "coordinates": [435, 382]
+    },
+    {
+      "name": "Rannarajooni Ring",
+      "coordinates": [423, 480]
+    },
+    {
+      "name": "Vana-Pärnu Vennad",
+      "coordinates": [234, 373]
+    },
+    {
+      "name": "Ülejõe Grupp",
+      "coordinates": [333, 192]
+    },
+    {
+      "name": "Rääma Rahvas",
+      "coordinates": [600, 259]
+    },
+    {
+      "name": "Mai Kvartal",
+      "coordinates": [685, 541]
+    },
+    {
+      "name": "Raeküla Kutid",
+      "coordinates": [820, 712]
+    },
+    {
+      "name": "Tammiste Kompanii",
+      "coordinates": [824, 385]
+    }
+  ]
+}

@@ -1,0 +1,437 @@
+/**
+ * Playing with friends, without a server of our own. Everyone runs the whole
+ * game; the host's browser does what OpenFront's server does: it collects the
+ * moves, puts them in numbered turns and hands every player the same ones.
+ * Public Nostr relays only introduce the browsers to each other. After that
+ * they talk directly, over WebRTC.
+ */
+import {
+  type GameStartInfo,
+  GameStartInfoSchema,
+  type Intent,
+  IntentSchema,
+  JoinUsernameSchema,
+  type Player,
+  type StampedIntent,
+  type Turn,
+  TurnSchema,
+} from "@openfront/engine-api/Schemas";
+import { generateID } from "@openfront/shared/SharedUtil";
+import { z } from "zod";
+
+export const MAX_PLAYERS = 8;
+/** How long the first turn waits for players whose city is still loading. */
+const LOAD_MS = 15_000;
+/** Moves one guest can have waiting for the next turn. */
+const MAX_WAITING = 20;
+/** All a guest may send. The rest of the engine's intents are the host's. */
+const GUEST_MOVES = new Set<Intent["type"]>([
+  "spawn",
+  "attack",
+  "cancel_attack",
+  "boat",
+  "cancel_boat",
+  "build_unit",
+  "upgrade_structure",
+  "street_move",
+  "allianceRequest",
+  "allianceReject",
+  "allianceExtension",
+  "breakAlliance",
+  "donate_troops",
+  "donate_gold",
+]);
+
+/** The engine's checksum at a tick, to notice games that drift apart. */
+const CheckSchema = z.tuple([z.number(), z.number()]);
+export type Check = z.infer<typeof CheckSchema>;
+
+const ColorSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(MAX_PLAYERS - 1);
+const SeatSchema = z.object({
+  peer: z.string(),
+  name: JoinUsernameSchema,
+  color: ColorSchema,
+});
+export type Seat = z.infer<typeof SeatSchema>;
+
+const FromGuest = z.discriminatedUnion("t", [
+  z.object({
+    t: z.literal("hello"),
+    name: JoinUsernameSchema,
+    color: ColorSchema,
+  }),
+  z.object({ t: z.literal("loaded") }),
+  z.object({ t: z.literal("move"), intent: IntentSchema }),
+  z.object({ t: z.literal("out") }),
+]);
+const FromHost = z.discriminatedUnion("t", [
+  z.object({
+    t: z.literal("lobby"),
+    seats: SeatSchema.array().max(MAX_PLAYERS),
+    city: z.string(),
+    level: z.number().int(),
+    playing: z.boolean(),
+  }),
+  z.object({ t: z.literal("full") }),
+  z.object({
+    t: z.literal("start"),
+    info: GameStartInfoSchema,
+    colors: z.record(z.string(), ColorSchema),
+    you: z.string(),
+  }),
+  z.object({
+    t: z.literal("turn"),
+    game: z.string(),
+    turn: TurnSchema,
+    check: CheckSchema.optional(),
+  }),
+  z.object({ t: z.literal("pause"), on: z.boolean() }),
+  z.object({ t: z.literal("over") }),
+]);
+type Message = z.input<typeof FromGuest> | z.input<typeof FromHost>;
+
+/** The direct connections between browsers. Tests put a fake one here. */
+export interface Wire {
+  /** Proven by the connection itself, so no guest can pose as the host. */
+  me: string;
+  send(data: unknown, to: string): void;
+  onData: (data: unknown, from: string) => void;
+  onJoin: (peer: string) => void;
+  onLeave: (peer: string) => void;
+  close(): void;
+}
+
+/** A shared match, as match.ts sees it. */
+export interface Shared {
+  readonly host: boolean;
+  readonly info: GameStartInfo;
+  readonly clientID: string;
+  /** The players' colours, by client id. */
+  readonly colors: Record<string, number>;
+  paused: boolean;
+  /** Tells the host this player's city has loaded. */
+  loaded(): void;
+  /** Host: whether the first turn still waits for someone. */
+  waiting(): boolean;
+  /** Host: what the guests did since the last turn. */
+  moves(): StampedIntent[];
+  /** Host: hands a turn to everyone. */
+  pass(turn: Turn, check?: Check): void;
+  /** Host: stops or resumes the match for everyone. */
+  pause(on: boolean): void;
+  /** Guest: a move of this player's. */
+  move(intent: Intent): void;
+  /** Guest: the turns that came in since the last call. */
+  turns(): { turn: Turn; check?: Check }[];
+}
+
+export interface LobbyEvents {
+  /** Something to show changed. */
+  change(): void;
+  /** Guest: the host started a match. */
+  start(shared: Shared): void;
+  /** Guest: the host ended the match. */
+  over(): void;
+  /** Guest: the lobby is gone, or had no room. */
+  closed(why: "gone" | "full"): void;
+}
+
+export class Lobby {
+  /** Who's here, the host first. Empty until a guest has heard from the host. */
+  seats: Seat[] = [];
+  city = "";
+  level = 1;
+  playing = false;
+  /** Host: what each player asked to be. */
+  private wants = new Map<string, { name: string; color: number }>();
+  /** Host: the client ids of the players still in the match. */
+  private inGame = new Map<string, string>();
+  private loading = new Set<string>();
+  private waiting: StampedIntent[] = [];
+  private turns: { turn: Turn; check?: Check }[] = [];
+  private game: Shared | null = null;
+  private said = "";
+  private hello: Message | null = null;
+  private connected = false;
+
+  constructor(
+    private wire: Wire,
+    readonly hostPeer: string,
+    private on: LobbyEvents,
+  ) {
+    wire.onData = (data, from) => {
+      if (this.host) this.fromGuest(data, from);
+      else if (from === hostPeer) this.fromHost(data);
+    };
+    wire.onJoin = (peer) => {
+      if (this.host || peer !== hostPeer) return;
+      this.connected = true;
+      if (this.hello !== null) wire.send(this.hello, hostPeer);
+    };
+    wire.onLeave = (peer) => {
+      if (this.host) {
+        this.drop(peer);
+        this.wants.delete(peer);
+        this.arrange();
+        on.change();
+      } else if (peer === hostPeer) on.closed("gone");
+    };
+  }
+
+  get host() {
+    return this.wire.me === this.hostPeer;
+  }
+  get me() {
+    return this.wire.me;
+  }
+
+  /** What this player picked in the menu. Tells the others only what changed. */
+  set(p: { name: string; color: number; city: string; level: number }) {
+    // A half-typed name waits until it is a name.
+    if (!JoinUsernameSchema.safeParse(p.name).success) return;
+    if (this.host) {
+      this.wants.set(this.me, { name: p.name, color: p.color });
+      this.city = p.city;
+      this.level = p.level;
+      this.arrange();
+      return;
+    }
+    const said = `${p.color} ${p.name}`;
+    if (said === this.said) return;
+    this.said = said;
+    this.hello = { t: "hello", name: p.name, color: p.color };
+    if (this.connected) this.wire.send(this.hello, this.hostPeer);
+  }
+
+  /** Host: starts a match with everyone here. */
+  launch(make: (players: Player[]) => GameStartInfo): Shared {
+    this.inGame = new Map(this.seats.map((s) => [s.peer, generateID()]));
+    const id = (s: Seat) => this.inGame.get(s.peer)!;
+    const info = make(
+      this.seats.map((s) => ({
+        clientID: id(s),
+        username: s.name,
+        clanTag: null,
+        isLobbyCreator: s.peer === this.me,
+      })),
+    );
+    const colors = Object.fromEntries(this.seats.map((s) => [id(s), s.color]));
+    const you = this.inGame.get(this.me)!;
+    this.inGame.delete(this.me);
+    this.waiting = [];
+    this.loading = new Set(this.inGame.keys());
+    for (const [peer, you] of this.inGame)
+      this.wire.send({ t: "start", info, colors, you } satisfies Message, peer);
+    this.playing = true;
+    this.arrange();
+    return this.share(info, you, colors);
+  }
+
+  /** This player leaves the match, but not the lobby. */
+  leaveMatch() {
+    if (this.game === null) return;
+    this.game = null;
+    if (!this.host) {
+      this.wire.send({ t: "out" } satisfies Message, this.hostPeer);
+      return;
+    }
+    this.toPlayers({ t: "over" });
+    this.inGame.clear();
+    this.playing = false;
+    this.arrange();
+  }
+
+  close() {
+    this.leaveMatch();
+    this.wire.close();
+  }
+
+  private share(
+    info: GameStartInfo,
+    clientID: string,
+    colors: Record<string, number>,
+  ): Shared {
+    const since = Date.now();
+    const empty = <T>(list: T[]) => list.splice(0);
+    const game: Shared = {
+      host: this.host,
+      info,
+      clientID,
+      colors,
+      paused: false,
+      loaded: () => {
+        if (!this.host)
+          this.wire.send({ t: "loaded" } satisfies Message, this.hostPeer);
+      },
+      waiting: () => this.loading.size > 0 && Date.now() - since < LOAD_MS,
+      moves: () => empty(this.waiting),
+      pass: (turn, check) =>
+        this.toPlayers({ t: "turn", game: info.gameID, turn, check }),
+      pause: (on) => {
+        game.paused = on;
+        this.toPlayers({ t: "pause", on });
+      },
+      move: (intent) =>
+        this.wire.send({ t: "move", intent } satisfies Message, this.hostPeer),
+      turns: () => empty(this.turns),
+    };
+    return (this.game = game);
+  }
+
+  private toPlayers(m: Message) {
+    for (const peer of this.inGame.keys()) this.wire.send(m, peer);
+  }
+
+  /** Host: gives everyone a name and a colour of their own, and tells them. */
+  private arrange(asker?: string) {
+    const names = new Set<string>();
+    const colors = new Set<number>();
+    this.seats = [...this.wants].map(([peer, want]) => {
+      let { name, color } = want;
+      for (let n = 2; names.has(name.toLowerCase()); n++)
+        name = `${want.name.slice(0, 18)} ${n}`;
+      for (let c = 0; colors.has(color); c++) color = c;
+      names.add(name.toLowerCase());
+      colors.add(color);
+      return { peer, name, color };
+    });
+    const { seats, city, level, playing } = this;
+    const m: Message = { t: "lobby", seats, city, level, playing };
+    const said = JSON.stringify(m);
+    // Whoever asks gets an answer, even if nothing changed.
+    const news = said !== this.said;
+    this.said = said;
+    for (const { peer } of seats)
+      if (peer !== this.me && (news || peer === asker)) this.wire.send(m, peer);
+  }
+
+  /** Host: a player left the match. Their gang stays, and nobody leads it. */
+  private drop(peer: string) {
+    const clientID = this.inGame.get(peer);
+    if (clientID === undefined) return;
+    this.inGame.delete(peer);
+    this.loading.delete(peer);
+    this.waiting.push({
+      type: "mark_disconnected",
+      isDisconnected: true,
+      clientID,
+    });
+  }
+
+  private fromGuest(data: unknown, from: string) {
+    const r = FromGuest.safeParse(data);
+    if (!r.success) return;
+    const m = r.data;
+    if (m.t === "hello") {
+      if (!this.wants.has(from) && this.wants.size >= MAX_PLAYERS) {
+        this.wire.send({ t: "full" } satisfies Message, from);
+        return;
+      }
+      this.wants.set(from, { name: m.name, color: m.color });
+      this.arrange(from);
+      this.on.change();
+    } else if (m.t === "loaded") this.loading.delete(from);
+    else if (m.t === "out") this.drop(from);
+    else {
+      const clientID = this.inGame.get(from);
+      if (clientID === undefined || !GUEST_MOVES.has(m.intent.type)) return;
+      const queued = this.waiting.filter((i) => i.clientID === clientID);
+      if (queued.length < MAX_WAITING)
+        this.waiting.push({ ...m.intent, clientID });
+    }
+  }
+
+  private fromHost(data: unknown) {
+    const r = FromHost.safeParse(data);
+    if (!r.success) return;
+    const m = r.data;
+    if (m.t === "lobby") {
+      const { seats, city, level, playing } = m;
+      Object.assign(this, { seats, city, level, playing });
+      this.on.change();
+    } else if (m.t === "full") this.on.closed("full");
+    else if (m.t === "start") {
+      this.turns = [];
+      this.on.start(this.share(m.info, m.you, m.colors));
+    } else if (this.game === null) return;
+    else if (m.t === "turn") {
+      if (m.game === this.game.info.gameID)
+        this.turns.push({ turn: m.turn, check: m.check });
+    } else if (m.t === "pause") {
+      this.game.paused = m.on;
+      this.on.change();
+    } else {
+      this.game = null;
+      this.on.over();
+    }
+  }
+}
+
+/** Connects to a room on the public relays. */
+async function connect(room: string): Promise<Wire> {
+  const { joinRoom } = await import("trystero");
+  const r = joinRoom(
+    {
+      appId: "frontz-turf-war",
+      // The relays see neither the room nor what the browsers tell each other.
+      password: room,
+      // A new identity for every visit: nothing to recognise a player by.
+      identity: "none",
+      maxReceiveBytes: 1 << 20,
+      relayConfig: { warnOnRelayFailure: false },
+    },
+    room,
+  );
+  const { peerId } = await r.getSelf();
+  const line = r.makeAction<string>("m");
+  const wire: Wire = {
+    me: peerId,
+    send: (data, to) =>
+      // Someone who just left is noticed by onLeave.
+      void line.send(JSON.stringify(data), { target: to }).catch(() => {}),
+    onData: () => {},
+    onJoin: () => {},
+    onLeave: () => {},
+    close: () => void r.leave(),
+  };
+  line.onMessage((text, { peerId }) => {
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return;
+    }
+    wire.onData(data, peerId);
+  });
+  r.onPeerJoin(({ peerId }) => wire.onJoin(peerId));
+  r.onPeerLeave(({ peerId }) => wire.onLeave(peerId));
+  return wire;
+}
+
+/** Whether any relay answers. */
+export async function online() {
+  const { getRelaySockets } = await import("trystero");
+  return Object.values(getRelaySockets()).some(
+    (s) => s.readyState === WebSocket.OPEN,
+  );
+}
+
+/** Opens a lobby. `invite` goes in the link's hash. */
+export async function openLobby(on: LobbyEvents) {
+  const room = generateID() + generateID();
+  const wire = await connect(room);
+  return {
+    lobby: new Lobby(wire, wire.me, on),
+    invite: `${room}.${wire.me}`,
+  };
+}
+
+export async function joinLobby(invite: string, on: LobbyEvents) {
+  const [room, host] = invite.split(".");
+  if (!room || !host) throw new Error("That invite link is incomplete");
+  return new Lobby(await connect(room), host, on);
+}

@@ -1,0 +1,117 @@
+{
+  "name": "Berlin",
+  "country": "Germany",
+  "blurb": "Wide avenues and open flanks. Take the Spree crossings before someone else does.",
+  "places": [
+    {
+      "name": "Möckernkiez",
+      "x": 169,
+      "y": 873
+    },
+    {
+      "name": "Zeitungsviertel",
+      "x": 305,
+      "y": 688
+    },
+    {
+      "name": "Friedrichstadt",
+      "x": 285,
+      "y": 499
+    },
+    {
+      "name": "Friedrich-Wilhelm-Stadt",
+      "x": 108,
+      "y": 138
+    },
+    {
+      "name": "Dorotheenstadt",
+      "x": 260,
+      "y": 251
+    },
+    {
+      "name": "Spring-Siedlung",
+      "x": 448,
+      "y": 744
+    },
+    {
+      "name": "Ritterkiez",
+      "x": 534,
+      "y": 684
+    },
+    {
+      "name": "Kreuzberg",
+      "x": 658,
+      "y": 836
+    },
+    {
+      "name": "Heine-Viertel",
+      "x": 677,
+      "y": 536
+    },
+    {
+      "name": "Luisenstadt",
+      "x": 725,
+      "y": 570
+    },
+    {
+      "name": "Friedrichswerder",
+      "x": 425,
+      "y": 367
+    },
+    {
+      "name": "Fischerinsel",
+      "x": 580,
+      "y": 396
+    },
+    {
+      "name": "Nikolaiviertel",
+      "x": 571,
+      "y": 303
+    },
+    {
+      "name": "Mitte",
+      "x": 525,
+      "y": 272
+    },
+    {
+      "name": "Neu-Cölln am Wasser",
+      "x": 649,
+      "y": 414
+    },
+    {
+      "name": "Klosterviertel",
+      "x": 664,
+      "y": 285
+    },
+    {
+      "name": "Spandauer Vorstadt",
+      "x": 448,
+      "y": 53
+    },
+    {
+      "name": "Scheunenviertel",
+      "x": 589,
+      "y": 52
+    },
+    {
+      "name": "Königsstadt",
+      "x": 799,
+      "y": 63
+    },
+    {
+      "name": "Andreasviertel",
+      "x": 1007,
+      "y": 350
+    },
+    {
+      "name": "Stralauer Vorstadt",
+      "x": 862,
+      "y": 263
+    },
+    {
+      "name": "Barnimkiez",
+      "x": 881,
+      "y": 57
+    }
+  ]
+}

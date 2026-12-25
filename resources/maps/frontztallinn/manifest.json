@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Balti Jaam",
+    "Kopli Trammid",
+    "Viru Nurk",
+    "Linnahalli Öö",
+    "Pikk Street",
+    "Noblessner Nine",
+    "Tartu Maantee",
+    "Pelgulinna Poisid",
+    "Raua Rida",
+    "Gonsiori Few",
+    "Toompea Late",
+    "Liivalaia Lot",
+    "Uus Maailm",
+    "Tatari Block",
+    "Koidu Crew",
+    "Lennusadam",
+    "Suur Patarei",
+    "Narva Side",
+    "Kreutzwaldi",
+    "Veerenni Ten"
+  ],
+  "display_name": "Tallinn",
+  "id": "FrontzTallinn",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 905448,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 56168,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 225699,
+    "width": 600
+  },
+  "name": "Frontz Tallinn",
+  "nations": [
+    {
+      "coordinates": [416, 213],
+      "name": "Kalamaja Kutid"
+    },
+    {
+      "coordinates": [600, 492],
+      "name": "Vanalinna Vennad"
+    },
+    {
+      "coordinates": [812, 353],
+      "name": "Sadama Grupp"
+    },
+    {
+      "coordinates": [359, 436],
+      "name": "Telliskivi Klubi"
+    },
+    {
+      "coordinates": [756, 520],
+      "name": "Rotermanni Kompanii"
+    },
+    {
+      "coordinates": [1095, 533],
+      "name": "Kadrioru Ring"
+    },
+    {
+      "coordinates": [826, 770],
+      "name": "Juhkentali Jõuk"
+    },
+    {
+      "coordinates": [416, 659],
+      "name": "Kassisaba Crew"
+    }
+  ],
+  "translation_key": "map.frontztallinn"
+}

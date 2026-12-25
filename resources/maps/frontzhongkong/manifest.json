@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Jordan Late",
+    "Nathan Neon",
+    "Lockhart Lot",
+    "Hennessy Few",
+    "Tramline Boys",
+    "Pier Seven",
+    "Wing Lok Row",
+    "Hollywood Road",
+    "Lan Kwai Heads",
+    "Chatham Block",
+    "Granville Crew",
+    "Mody Street",
+    "Gloucester Run",
+    "Jaffe Road",
+    "Queens Road East",
+    "Austin Set",
+    "Kimberley Ten",
+    "Haiphong Hands",
+    "Peel Street",
+    "Tin Hau Side"
+  ],
+  "display_name": "Hong Kong",
+  "id": "FrontzHongKong",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 606832,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 37222,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 150722,
+    "width": 600
+  },
+  "name": "Frontz Hong Kong",
+  "nations": [
+    {
+      "coordinates": [574, 88],
+      "name": "Temple Street Club"
+    },
+    {
+      "coordinates": [626, 325],
+      "name": "Ferry Pier Firm"
+    },
+    {
+      "coordinates": [935, 88],
+      "name": "Hung Hom Works"
+    },
+    {
+      "coordinates": [497, 172],
+      "name": "Canton Road Circle"
+    },
+    {
+      "coordinates": [162, 700],
+      "name": "Central Escalator Set"
+    },
+    {
+      "coordinates": [626, 840],
+      "name": "Wan Chai Lanterns"
+    },
+    {
+      "coordinates": [935, 784],
+      "name": "Causeway Nine"
+    },
+    {
+      "coordinates": [420, 812],
+      "name": "Admiralty House"
+    }
+  ],
+  "translation_key": "map.frontzhongkong"
+}

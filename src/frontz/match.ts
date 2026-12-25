@@ -1,0 +1,442 @@
+/**
+ * One match: runs OpenFront's engine in its worker, feeds it a turn every tick
+ * and keeps the view of the game the interface reads. Alone or as the host, the
+ * turns are made here; a guest gets them from the host (lobby.ts).
+ */
+import {
+  Difficulty,
+  GameMapSize,
+  GameMapType,
+  GameMode,
+  GameType,
+  PlayerType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import {
+  GameUpdateType,
+  type GameUpdateViewData,
+} from "@openfront/engine-api/game/GameUpdates";
+import type {
+  GameStartInfo,
+  Intent,
+  Player,
+  StampedIntent,
+  Turn,
+} from "@openfront/engine-api/Schemas";
+import { Config } from "@openfront/engine-lib/configuration/Config";
+import { generateID } from "@openfront/shared/SharedUtil";
+import { loadCachedTerrainMap } from "../client/TerrainMapFileLoader";
+import { translateText } from "../client/Translate";
+import { GameView, type PlayerView } from "../client/view";
+import { WorkerClient } from "../client/WorkerClient";
+import type { CityDef } from "./cities";
+import type { Check, Shared } from "./lobby";
+import type { Cue } from "./sound";
+
+export { Difficulty };
+
+export interface MatchOptions {
+  city: CityDef;
+  gangName: string;
+  difficulty: Difficulty;
+  /** Played with friends. */
+  shared?: Shared;
+}
+
+/** Dev only: a match that starts in the middle (stage.ts). */
+export interface Staged {
+  info: GameStartInfo;
+  snapshot: Uint8Array;
+  /** A rival that follows a script. `home` is the middle of the player's turf. */
+  foe?: { does: "raid" | "attack"; home: number };
+  /** Turns to rush through at the start. */
+  skip?: number;
+  /** That rival's moves this turn. */
+  act?: (m: Match) => StampedIntent[];
+}
+
+export interface Note {
+  id: number;
+  tick: number;
+  text: string;
+  tone: "good" | "bad" | "plain";
+  cue?: Cue;
+  /** Where it happened, in tiles. */
+  at?: { x: number; y: number };
+}
+
+/** Ticks run before the match waits for the player to pick a corner. */
+const HOLD_AT = 40;
+
+/** Share of the city that wins, in tenths of a percent. OpenFront's 80% drags. */
+const WIN_TENTHS = 650;
+
+/** No navy, and one size of police raid: the atom bomb, silo and SAM in new clothes. */
+const DISABLED = [UnitType.HydrogenBomb, UnitType.MIRV, UnitType.Warship];
+
+export function newGame(
+  o: Pick<MatchOptions, "city" | "difficulty">,
+  players: Player[],
+  shared = false,
+): GameStartInfo {
+  return {
+    gameID: generateID(),
+    lobbyCreatedAt: Date.now(),
+    config: {
+      gameMap: GameMapType[o.city.mapId],
+      gameMapSize: GameMapSize.Normal,
+      gameType: shared ? GameType.Private : GameType.Singleplayer,
+      gameMode: GameMode.FFA,
+      difficulty: o.difficulty,
+      nations: "default",
+      bots: 20,
+      donateGold: true,
+      donateTroops: true,
+      infiniteGold: false,
+      infiniteTroops: false,
+      instantBuild: false,
+      randomSpawn: false,
+      winThresholdTenths: WIN_TENTHS,
+      disabledUnits: DISABLED,
+      streetMoves: true,
+      // Dev only: ?cash=2000000 to try the expensive moves right away.
+      startingGold: import.meta.env.DEV
+        ? Number(new URLSearchParams(location.search).get("cash") ?? 0)
+        : 0,
+    },
+    players,
+  };
+}
+
+/**
+ * Browsers slow the timers of a tab in the background to one a second. The
+ * host's tab keeps time for everyone, so its timer runs in a worker.
+ */
+function steadyTimer(tick: () => void, ms: number): () => void {
+  const url = URL.createObjectURL(
+    new Blob([`setInterval(() => postMessage(0), ${ms})`]),
+  );
+  const w = new Worker(url);
+  URL.revokeObjectURL(url);
+  w.onmessage = tick;
+  return () => w.terminate();
+}
+
+export class Match {
+  notes: Note[] = [];
+  /** Player ids waiting for an answer to their truce offer. */
+  offers = new Map<number, number>();
+  result: { won: boolean; winner: string; seconds: number } | null = null;
+  speed = 1;
+  private intents: Intent[] = [];
+  private turn = 0;
+  private done = 0;
+  private lastTurnAt = 0;
+  private stopTimer = () => {};
+  private stopped = false;
+  private halted = false;
+  /** Guest: turns that came in, until it's their turn. */
+  private inbox = new Map<number, Turn>();
+  /** Checksums seen once, here or at the host, waiting for the other. */
+  private checks = new Map<number, number>();
+  private check: Check | undefined;
+  private noteId = 0;
+  picked = false;
+
+  private constructor(
+    readonly view: GameView,
+    readonly info: GameStartInfo,
+    readonly staged: Staged | undefined,
+    private worker: WorkerClient,
+    readonly shared: Shared | undefined,
+    private clientID: string,
+    private onTick: (changed: number[]) => void,
+    private onError: (message: string) => void,
+  ) {}
+
+  static async start(
+    o: MatchOptions,
+    onTick: (changed: number[]) => void,
+    onError: (message: string) => void,
+    stage?: (info: GameStartInfo) => Promise<Staged>,
+  ): Promise<Match> {
+    const fresh =
+      o.shared?.info ??
+      newGame(o, [
+        {
+          clientID: generateID(),
+          username: o.gangName,
+          clanTag: null,
+          isLobbyCreator: true,
+        },
+      ]);
+    const staged = await stage?.(fresh);
+    const info = staged?.info ?? fresh;
+    const { clientID, username } =
+      info.players.find((p) => p.clientID === o.shared?.clientID) ??
+      info.players[0];
+    const worker = new WorkerClient(info, clientID, staged?.snapshot);
+    const [terrain] = await Promise.all([
+      loadCachedTerrainMap(info.config.gameMap, info.config.gameMapSize),
+      worker.initialize(),
+    ]);
+    const view = new GameView(
+      worker,
+      new Config(info.config, false),
+      terrain,
+      clientID,
+      username,
+      null,
+      info.gameID,
+      info.players,
+    );
+    // The terrain is cached between matches, with the last match's owners.
+    terrain.gameMap.tileStateBuffer().fill(0);
+    const m = new Match(
+      view,
+      info,
+      staged,
+      worker,
+      o.shared,
+      clientID,
+      onTick,
+      onError,
+    );
+    m.picked = staged !== undefined;
+    worker.start((gu) => {
+      if ("errMsg" in gu) {
+        m.stop();
+        onError(gu.errMsg);
+        return;
+      }
+      m.apply(gu);
+    });
+    const tick = () => m.pump();
+    if (o.shared?.host === true) m.stopTimer = steadyTimer(tick, 10);
+    else {
+      const timer = setInterval(tick, 10);
+      m.stopTimer = () => clearInterval(timer);
+    }
+    o.shared?.loaded();
+    return m;
+  }
+
+  get paused() {
+    return this.shared?.paused ?? this.halted;
+  }
+  /** Only the host can stop a shared match. */
+  set paused(on: boolean) {
+    if (this.shared === undefined) this.halted = on;
+    else if (this.shared.host) this.shared.pause(on);
+  }
+
+  private pump() {
+    if (this.shared?.host === false) {
+      this.follow(this.shared);
+      return;
+    }
+    const now = performance.now();
+    // One turn at a time, so a slow machine slows the game instead of lagging it.
+    if (
+      this.paused ||
+      this.done < this.turn ||
+      (now - this.lastTurnAt < 100 / this.speed &&
+        this.turn >= (this.staged?.skip ?? 0))
+    )
+      return;
+    if (this.shared === undefined) {
+      if (this.turn >= HOLD_AT && !this.picked) return;
+    } else if (this.turn === 0 && this.shared.waiting()) return;
+    this.lastTurnAt = now;
+    const intents: StampedIntent[] = this.intents.map((i) => ({
+      ...i,
+      clientID: this.clientID,
+    }));
+    intents.push(...(this.staged?.act?.(this) ?? []));
+    intents.push(...(this.shared?.moves() ?? []));
+    this.intents = [];
+    const turn = { turnNumber: this.turn++, intents };
+    this.worker.sendTurn(turn);
+    this.shared?.pass(turn, this.check);
+    this.check = undefined;
+  }
+
+  /** Guest: plays the host's turns, in order, as fast as they come. */
+  private follow(shared: Shared) {
+    for (const { turn, check } of shared.turns()) {
+      this.inbox.set(turn.turnNumber, turn);
+      if (check !== undefined) this.compare(check);
+    }
+    for (;;) {
+      const turn = this.inbox.get(this.turn);
+      if (turn === undefined || this.stopped) return;
+      this.inbox.delete(this.turn++);
+      this.worker.sendTurn(turn);
+    }
+  }
+
+  /** Every player's game must be the same to the last bit, or it means nothing. */
+  private compare([tick, hash]: Check) {
+    const other = this.checks.get(tick);
+    if (other === undefined) this.checks.set(tick, hash);
+    else if (other === hash) this.checks.delete(tick);
+    else {
+      this.stop();
+      this.onError(translateText("frontz.lobby_drifted"));
+    }
+  }
+
+  /** Whoever hasn't picked a corner when time runs out starts somewhere. */
+  private spawnAnywhere() {
+    for (let i = 0; i < 1000; i++) {
+      const tile = this.view.ref(
+        Math.floor(Math.random() * this.view.width()),
+        Math.floor(Math.random() * this.view.height()),
+      );
+      if (!this.view.isLand(tile) || this.view.hasOwner(tile)) continue;
+      this.send({ type: "spawn", tile });
+      return;
+    }
+  }
+
+  send(intent: Intent) {
+    if (intent.type === "spawn") this.picked = true;
+    if (this.shared?.host === false) this.shared.move(intent);
+    else this.intents.push(intent);
+  }
+
+  get me(): PlayerView | null {
+    return this.view.myPlayer();
+  }
+
+  /** The gangs still standing, biggest turf first. */
+  standings(): PlayerView[] {
+    return this.view
+      .playerViews()
+      .filter(
+        (p) =>
+          p.isAlive() && p.numTilesOwned() > 0 && p.type() !== PlayerType.Bot,
+      )
+      .sort((a, b) => b.numTilesOwned() - a.numTilesOwned());
+  }
+
+  share(p: PlayerView): number {
+    return p.numTilesOwned() / Math.max(1, this.view.numLandTiles());
+  }
+
+  note(text: string, tone: Note["tone"] = "plain", cue?: Cue, at?: Note["at"]) {
+    this.notes = [
+      { id: this.noteId++, tick: this.view.ticks(), text, tone, cue, at },
+      ...this.notes,
+    ].slice(0, 5);
+  }
+
+  private apply(gu: GameUpdateViewData) {
+    this.done++;
+    this.view.update(gu);
+    const mine = this.me?.smallID() ?? -1;
+    const name = (id: number) => {
+      const p = this.view.playerBySmallID(id);
+      return p.isPlayer() ? p.displayName() : "Someone";
+    };
+    const u = gu.updates;
+    if (this.shared !== undefined) {
+      for (const { tick, hash } of u[GameUpdateType.Hash])
+        if (this.shared.host) this.check = [tick, hash];
+        else this.compare([tick, hash]);
+      const last = this.view.config().numSpawnPhaseTurns() - 25;
+      if (!this.picked && this.view.inSpawnPhase() && this.view.ticks() >= last)
+        this.spawnAnywhere();
+    }
+
+    for (const c of u[GameUpdateType.ConquestEvent]) {
+      const winner = this.view.player(c.conquerorId);
+      const loser = this.view.player(c.conqueredId);
+      if (winner.smallID() === mine)
+        this.note(
+          `You ran ${loser.displayName()} out of town`,
+          "good",
+          "takeover",
+          loser.nameLocation(),
+        );
+      else if (loser.type() !== PlayerType.Bot)
+        this.note(
+          `${winner.displayName()} finished off ${loser.displayName()}`,
+        );
+    }
+    for (const r of u[GameUpdateType.AllianceRequest]) {
+      if (r.recipientID === mine) this.offers.set(r.requestorID, r.createdAt);
+    }
+    for (const r of u[GameUpdateType.AllianceRequestReply]) {
+      const { requestorID, recipientID } = r.request;
+      if (recipientID === mine) this.offers.delete(requestorID);
+      const other =
+        requestorID === mine
+          ? recipientID
+          : recipientID === mine
+            ? requestorID
+            : null;
+      if (other === null) continue;
+      if (r.accepted) this.note(`Truce with ${name(other)}`, "good", "truce");
+      else if (requestorID === mine)
+        this.note(`${name(other)} turned down your truce`, "bad", "betrayed");
+    }
+    for (const b of u[GameUpdateType.BrokeAlliance]) {
+      if (b.betrayedID === mine)
+        this.note(`${name(b.traitorID)} broke your truce`, "bad", "betrayed");
+      else if (b.traitorID === mine)
+        this.note(`You broke the truce with ${name(b.betrayedID)}`);
+      else
+        this.note(`${name(b.traitorID)} double-crossed ${name(b.betrayedID)}`);
+    }
+    for (const x of u[GameUpdateType.AllianceExpired]) {
+      const other =
+        x.player1ID === mine
+          ? x.player2ID
+          : x.player2ID === mine
+            ? x.player1ID
+            : null;
+      if (other !== null) this.note(`Your truce with ${name(other)} ran out`);
+    }
+    // Same lifetime as the engine's request.
+    for (const [id, at] of this.offers) {
+      if (this.view.ticks() - at > this.view.config().allianceRequestDuration())
+        this.offers.delete(id);
+    }
+
+    const seconds = Math.floor(this.view.elapsedGameSeconds());
+    const win = u[GameUpdateType.Win].find((w) => w.winner !== undefined);
+    if (win?.winner !== undefined && this.result === null) {
+      const [type, id] = win.winner;
+      const won = type === "player" && id === this.clientID;
+      const friend = this.info.players.find((p) => p.clientID === id);
+      this.result = {
+        won,
+        winner: won ? "You" : (friend?.username ?? String(id)),
+        seconds,
+      };
+    } else if (
+      this.result === null &&
+      !this.view.inSpawnPhase() &&
+      this.me !== null &&
+      !this.me.isAlive()
+    ) {
+      this.result = {
+        won: false,
+        winner: this.standings()[0]?.displayName() ?? "Nobody",
+        seconds,
+      };
+    }
+    this.onTick(this.view.recentlyUpdatedTiles());
+  }
+
+  snapshot() {
+    return this.worker.snapshot();
+  }
+
+  stop() {
+    this.stopped = true;
+    this.stopTimer();
+    this.worker.cleanup();
+  }
+}

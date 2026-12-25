@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontz",
+      "runtimeExecutable": "fnm",
+      "runtimeArgs": ["exec", "--using=24", "npm", "run", "dev"],
+      "port": 9100
+    }
+  ]
+}

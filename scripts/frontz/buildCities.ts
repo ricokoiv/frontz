@@ -1,0 +1,331 @@
+/**
+ * Turns OpenStreetMap data into Frontz cities:
+ *  - map-generator/assets/maps/<id>/ : what `npm run gen-maps` makes the
+ *    engine's terrain from
+ *  - resources/frontz/<key>/ : the detailed layer and place names the
+ *    renderer draws (channels: see KIND in src/frontz/cityLayer.ts)
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { DETAIL, KIND } from "../../src/frontz/cityLayer";
+import { CITIES, type City, scaleOf, TILES_H, TILES_W } from "./cities";
+import { bounds, loadCity, type OsmElement } from "./fetchCity";
+import { encodePng, fillPolygon, type Pt, strokeLine } from "./raster";
+
+const W = TILES_W * DETAIL;
+const H = TILES_H * DETAIL;
+
+/** Carriageway widths in metres, exaggerated a little so streets read. */
+const ROAD_M: Record<string, number> = {
+  motorway: 22,
+  trunk: 20,
+  primary: 18,
+  secondary: 15,
+  tertiary: 12,
+  residential: 9,
+  unclassified: 9,
+  living_street: 7,
+  pedestrian: 7,
+  service: 4,
+};
+const MAJOR = new Set(["motorway", "trunk", "primary", "secondary"]);
+
+function hash(n: number): number {
+  n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d);
+  n = Math.imul(n ^ (n >>> 12), 0x297a2d39);
+  return (n ^ (n >>> 15)) >>> 0;
+}
+
+function heightOf(e: OsmElement, lowRise: boolean): number {
+  const t = e.tags ?? {};
+  const h = parseFloat(t.height ?? "");
+  if (h > 0) return h;
+  const levels = parseFloat(t["building:levels"] ?? "");
+  if (levels > 0) return levels * 3.3;
+  return lowRise ? 5 + (hash(e.id) % 5) : 9 + (hash(e.id) % 10);
+}
+
+function build(city: City, elements: OsmElement[]) {
+  const b = bounds(city);
+  const towers = city.lowRise ? 14 : 60;
+  const PX_PER_M = DETAIL / scaleOf(city);
+  const project = (lat: number, lon: number): Pt => [
+    ((lon - b.west) / (b.east - b.west)) * W,
+    ((b.north - lat) / (b.north - b.south)) * H,
+  ];
+  const lines = (e: OsmElement): Pt[][] =>
+    (e.type === "relation"
+      ? (e.members ?? []).map((m) => m.geometry ?? [])
+      : [e.geometry ?? []]
+    )
+      .map((g) => g.filter(Boolean).map((p) => project(p.lat, p.lon)))
+      .filter((l) => l.length > 1);
+
+  const kind = new Uint8Array(W * H).fill(KIND.ground);
+  const height = new Uint8Array(W * H);
+  const id = new Uint8Array(W * H);
+  const tag = (e: OsmElement, k: string) => e.tags?.[k];
+  const ofKind = (f: (e: OsmElement) => boolean) => elements.filter(f);
+  const paint = (es: OsmElement[], k: number) => {
+    for (const e of es)
+      fillPolygon(lines(e), W, H, (i) => {
+        kind[i] = k;
+      });
+  };
+
+  paint(
+    ofKind(
+      (e) =>
+        /^(park|garden|pitch)$/.test(tag(e, "leisure") ?? "") ||
+        tag(e, "landuse") !== undefined ||
+        tag(e, "natural") === "wood",
+    ),
+    KIND.park,
+  );
+
+  // The sea. OSM draws coastlines with water on the right. Each region the
+  // coastline encloses is sea if most of its shore says so: one point alone can
+  // land on the far bank of a narrow inlet.
+  const coast = ofKind((e) => tag(e, "natural") === "coastline").flatMap(lines);
+  if (coast.length > 0) {
+    const WALL = -1;
+    const region = new Int32Array(W * H);
+    for (const l of coast)
+      strokeLine(l, 1.8, W, H, (i) => {
+        region[i] = WALL;
+      });
+    let regions = 0;
+    const flood = (from: number) => {
+      const label = ++regions;
+      const stack = [from];
+      while (stack.length > 0) {
+        const i = stack.pop()!;
+        if (region[i] !== 0) continue;
+        region[i] = label;
+        const x = i % W;
+        if (x > 0) stack.push(i - 1);
+        if (x < W - 1) stack.push(i + 1);
+        if (i >= W) stack.push(i - W);
+        if (i < W * (H - 1)) stack.push(i + W);
+      }
+    };
+    const votes = new Map<number, number>();
+    const vote = (x: number, y: number, v: number) => {
+      if (x < 0 || y < 0 || x >= W || y >= H) return;
+      const i = Math.floor(y) * W + Math.floor(x);
+      if (region[i] === 0) flood(i);
+      if (region[i] > 0) votes.set(region[i], (votes.get(region[i]) ?? 0) + v);
+    };
+    for (const l of coast)
+      for (let k = 1; k < l.length; k++) {
+        const dx = l[k][0] - l[k - 1][0];
+        const dy = l[k][1] - l[k - 1][1];
+        const len = Math.hypot(dx, dy);
+        const steps = Math.ceil(len / 3);
+        for (let s = 0; s < steps; s++) {
+          const t = (s + 0.5) / steps;
+          const x = l[k - 1][0] + dx * t;
+          const y = l[k - 1][1] + dy * t;
+          // y points down, so the right-hand side of (dx, dy) is (-dy, dx).
+          vote(x - (dy / len) * 2.5, y + (dx / len) * 2.5, 1);
+          vote(x + (dy / len) * 2.5, y - (dx / len) * 2.5, -1);
+        }
+      }
+    for (let i = 0; i < W * H; i++) {
+      if (region[i] > 0 && (votes.get(region[i]) ?? 0) > 0)
+        kind[i] = KIND.water;
+    }
+  }
+  paint(
+    ofKind((e) => tag(e, "natural") === "water"),
+    KIND.water,
+  );
+  const piers = ofKind((e) => tag(e, "man_made") === "pier");
+  for (const e of piers) {
+    const g = e.geometry ?? [];
+    const closed =
+      g.length > 3 &&
+      g[0].lat === g[g.length - 1].lat &&
+      g[0].lon === g[g.length - 1].lon;
+    if (closed) paint([e], KIND.ground);
+  }
+
+  for (const e of ofKind(
+    (e) => tag(e, "railway") !== undefined && tag(e, "bridge") === undefined,
+  )) {
+    for (const l of lines(e))
+      strokeLine(l, 4 * PX_PER_M, W, H, (i) => {
+        if (kind[i] !== KIND.water) kind[i] = KIND.rail;
+      });
+  }
+
+  const roads = ofKind(
+    (e) =>
+      tag(e, "highway") !== undefined && (tag(e, "tunnel") ?? "no") === "no",
+  )
+    .map((e) => {
+      const type = tag(e, "highway")!;
+      const cls = type.replace("_link", "");
+      const width = ROAD_M[cls] * (type.endsWith("_link") ? 0.6 : 1);
+      return {
+        e,
+        width,
+        major: MAJOR.has(cls),
+        service: cls === "service",
+        bridge: (tag(e, "bridge") ?? "no") !== "no",
+      };
+    })
+    .sort((a, b) => a.width - b.width);
+  const drawRoad = (r: (typeof roads)[number], overWater: boolean) => {
+    // Bridges are at least 20 m and three tiles wide, so a crew can fight
+    // across one.
+    const width = overWater
+      ? Math.max(r.width, 20, (3 * DETAIL) / PX_PER_M)
+      : r.width;
+    for (const l of lines(r.e))
+      strokeLine(l, width * PX_PER_M, W, H, (i) => {
+        if (overWater || kind[i] !== KIND.water)
+          kind[i] = r.major ? KIND.avenue : KIND.street;
+      });
+  };
+  for (const r of roads) if (!r.bridge) drawRoad(r, false);
+
+  const buildings = ofKind(
+    (e) =>
+      tag(e, "building") !== undefined && tag(e, "location") !== "underground",
+  )
+    .map((e) => ({ e, h: heightOf(e, city.lowRise ?? false) }))
+    .sort((a, b) => a.h - b.h);
+  for (const { e, h } of buildings) {
+    fillPolygon(lines(e), W, H, (i) => {
+      kind[i] = KIND.building;
+      height[i] = Math.min(255, Math.max(3, Math.round(h)));
+      id[i] = hash(e.id) & 255;
+    });
+  }
+  for (const r of roads) if (r.bridge && !r.service) drawRoad(r, true);
+  for (let i = 0; i < W * H; i++) if (kind[i] !== KIND.building) height[i] = 0;
+
+  // Engine terrain: one tile is DETAIL x DETAIL pixels. Streets are quick to
+  // take, blocks slower, towers slowest. See imageTerrain for the encoding.
+  const terrain = new Uint8Array(TILES_W * TILES_H * 3);
+  const land = new Uint8Array(TILES_W * TILES_H);
+  for (let ty = 0; ty < TILES_H; ty++)
+    for (let tx = 0; tx < TILES_W; tx++) {
+      let water = 0;
+      let built = 0;
+      let tall = 0;
+      for (let y = 0; y < DETAIL; y++)
+        for (let x = 0; x < DETAIL; x++) {
+          const i = (ty * DETAIL + y) * W + tx * DETAIL + x;
+          if (kind[i] === KIND.water) water++;
+          if (kind[i] === KIND.building) built++;
+          tall = Math.max(tall, height[i]);
+        }
+      const n = DETAIL * DETAIL;
+      const t = ty * TILES_W + tx;
+      land[t] = water * 2 > n ? 0 : 1;
+      const blue =
+        land[t] === 0 ? 106 : built * 2 < n ? 146 : tall < towers ? 168 : 190;
+      terrain.fill(blue, t * 3, t * 3 + 3);
+    }
+
+  const snap = (lat: number, lon: number): [number, number] => {
+    const [px, py] = project(lat, lon);
+    const cx = Math.round(px / DETAIL);
+    const cy = Math.round(py / DETAIL);
+    for (let r = 0; r < 80; r++)
+      for (let y = cy - r; y <= cy + r; y++)
+        for (let x = cx - r; x <= cx + r; x++) {
+          if (x < 5 || y < 5 || x >= TILES_W - 5 || y >= TILES_H - 5) continue;
+          if (
+            Math.max(Math.abs(x - cx), Math.abs(y - cy)) === r &&
+            land[y * TILES_W + x]
+          )
+            return [x, y];
+        }
+    throw new Error(`${city.name}: no land near ${lat}, ${lon}`);
+  };
+
+  const rgb = new Uint8Array(W * H * 3);
+  for (let i = 0; i < W * H; i++) rgb.set([height[i], kind[i], id[i]], i * 3);
+  const named =
+    city.places ??
+    elements
+      .filter((e) => e.type === "node" && tag(e, "place") !== undefined)
+      .map((e) => ({
+        name: tag(e, "name:en") ?? tag(e, "name")!,
+        lat: e.lat!,
+        lon: e.lon!,
+      }));
+  const places = named
+    .map(({ name, lat, lon }) => {
+      const [x, y] = project(lat, lon);
+      return {
+        name,
+        x: Math.round(x / DETAIL),
+        y: Math.round(y / DETAIL),
+      };
+    })
+    .filter(
+      (p) => p.x > 20 && p.y > 20 && p.x < TILES_W - 20 && p.y < TILES_H - 20,
+    );
+  return { terrain, rgb, places, land, snap, buildings: buildings.length };
+}
+
+const wanted = process.argv.slice(2);
+for (const [key, city] of Object.entries(CITIES)) {
+  if (wanted.length > 0 && !wanted.includes(key)) continue;
+  const out = build(city, await loadCity(key, city));
+  const mapDir = path.resolve(
+    "map-generator/assets/maps",
+    city.id.toLowerCase(),
+  );
+  const layerDir = path.resolve("resources/frontz", key);
+  fs.mkdirSync(mapDir, { recursive: true });
+  fs.mkdirSync(layerDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(mapDir, "image.png"),
+    encodePng(TILES_W, TILES_H, out.terrain),
+  );
+  fs.writeFileSync(
+    path.join(mapDir, "info.json"),
+    JSON.stringify(
+      {
+        $schema: "../../../info.schema.json",
+        id: city.id,
+        // Map names are plain ASCII; display_name keeps the accents.
+        name: `Frontz ${city.name.normalize("NFD").replace(/\p{M}/gu, "")}`,
+        translation_key: `map.${city.id.toLowerCase()}`,
+        display_name: city.name,
+        categories: ["fictional"],
+        description: city.blurb,
+        custom_tribes: city.crews,
+        nations: city.gangs.map((g) => ({
+          name: g.name,
+          coordinates: out.snap(g.lat, g.lon),
+        })),
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  fs.writeFileSync(path.join(layerDir, "city.png"), encodePng(W, H, out.rgb));
+  fs.writeFileSync(
+    path.join(layerDir, "city.json"),
+    JSON.stringify(
+      {
+        name: city.name,
+        country: city.country,
+        blurb: city.blurb,
+        places: out.places,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  const landShare = out.land.reduce((a, v) => a + v, 0) / out.land.length;
+  console.log(
+    `${city.name}: ${out.buildings} buildings, ${out.places.length} places, ${(landShare * 100).toFixed(0)}% land`,
+  );
+}

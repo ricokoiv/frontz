@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Rüütli Rida",
+    "Eeslinna Öö",
+    "Lodja Poisid",
+    "Papiniidu Few",
+    "Muuli Crew",
+    "Riia Maantee",
+    "Suvituse Set",
+    "Mere Puiestee",
+    "Kuninga Nurk",
+    "Tallinna Värav",
+    "Jannseni Lot",
+    "Haapsalu Side",
+    "Vallikääru Ten",
+    "Ranna Rulad",
+    "Supeluse Late",
+    "Liiva Block",
+    "Savi Tänav",
+    "Sauga Suu",
+    "Aisa Nurk",
+    "Jahtklubi Nine"
+  ],
+  "display_name": "Pärnu",
+  "id": "FrontzParnu",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 751038,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 46086,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 186551,
+    "width": 600
+  },
+  "name": "Frontz Parnu",
+  "nations": [
+    {
+      "coordinates": [435, 382],
+      "name": "Kesklinna Klubi"
+    },
+    {
+      "coordinates": [423, 480],
+      "name": "Rannarajooni Ring"
+    },
+    {
+      "coordinates": [234, 373],
+      "name": "Vana-Pärnu Vennad"
+    },
+    {
+      "coordinates": [333, 192],
+      "name": "Ülejõe Grupp"
+    },
+    {
+      "coordinates": [600, 259],
+      "name": "Rääma Rahvas"
+    },
+    {
+      "coordinates": [685, 541],
+      "name": "Mai Kvartal"
+    },
+    {
+      "coordinates": [820, 712],
+      "name": "Raeküla Kutid"
+    },
+    {
+      "coordinates": [824, 385],
+      "name": "Tammiste Kompanii"
+    }
+  ],
+  "translation_key": "map.frontzparnu"
+}

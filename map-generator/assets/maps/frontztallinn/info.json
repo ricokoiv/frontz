@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzTallinn",
+  "name": "Frontz Tallinn",
+  "translation_key": "map.frontztallinn",
+  "display_name": "Tallinn",
+  "categories": ["fictional"],
+  "description": "A walled old town in the middle of everything. Hard to take, harder to leave.",
+  "custom_tribes": [
+    "Balti Jaam",
+    "Kopli Trammid",
+    "Viru Nurk",
+    "Linnahalli Öö",
+    "Pikk Street",
+    "Noblessner Nine",
+    "Tartu Maantee",
+    "Pelgulinna Poisid",
+    "Raua Rida",
+    "Gonsiori Few",
+    "Toompea Late",
+    "Liivalaia Lot",
+    "Uus Maailm",
+    "Tatari Block",
+    "Koidu Crew",
+    "Lennusadam",
+    "Suur Patarei",
+    "Narva Side",
+    "Kreutzwaldi",
+    "Veerenni Ten"
+  ],
+  "nations": [
+    {
+      "name": "Kalamaja Kutid",
+      "coordinates": [416, 213]
+    },
+    {
+      "name": "Vanalinna Vennad",
+      "coordinates": [600, 492]
+    },
+    {
+      "name": "Sadama Grupp",
+      "coordinates": [812, 353]
+    },
+    {
+      "name": "Telliskivi Klubi",
+      "coordinates": [359, 436]
+    },
+    {
+      "name": "Rotermanni Kompanii",
+      "coordinates": [756, 520]
+    },
+    {
+      "name": "Kadrioru Ring",
+      "coordinates": [1095, 533]
+    },
+    {
+      "name": "Juhkentali Jõuk",
+      "coordinates": [826, 770]
+    },
+    {
+      "name": "Kassisaba Crew",
+      "coordinates": [416, 659]
+    }
+  ]
+}

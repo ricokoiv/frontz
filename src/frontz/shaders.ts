@@ -1,0 +1,271 @@
+import { DETAIL, KIND } from "./cityLayer";
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp usampler2D;
+`;
+
+export const FULLSCREEN = `${HEAD}
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+/** Lift of a building's roof on screen, in city pixels. */
+const LIFT = `
+const int MAX_LIFT = 52;
+int lift(float metres) { return int(min(metres * 0.27 + 1.0, float(MAX_LIFT))); }
+`;
+
+export const WALL = 7;
+export const ROOF = 8;
+
+/**
+ * Runs once per city: extrudes the footprints into an oblique view. Writes
+ * kind, the distance down to the ground pixel this one belongs to, the
+ * building's random byte, and height (for a wall: height above the street).
+ */
+export const BAKE = `${HEAD}${LIFT}
+uniform sampler2D uCity;
+out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  ivec2 size = textureSize(uCity, 0);
+  int prev = -1;
+  for (int k = MAX_LIFT; k >= 0; k--) {
+    ivec2 q = ivec2(p.x, min(p.y + k, size.y - 1));
+    vec4 c = texelFetch(uCity, q, 0);
+    int h = c.r > 0.0 ? lift(c.r * 255.0) : 0;
+    if (h >= k && h > 0) {
+      bool roof = h == k || prev >= h;
+      // The far edge of a roof is lit by the sky: mark it for a rim light.
+      float edge = texelFetch(uCity, max(q - ivec2(0, 1), ivec2(0)), 0).b == c.b ? 0.0 : 1.0;
+      o = vec4(float(roof ? ${ROOF} : ${WALL}) / 255.0, float(k) / 255.0, c.b,
+        roof ? (min(c.r * 255.0, 250.0) * 0.5 + edge * 128.0) / 255.0 : float(k) / 255.0);
+      return;
+    }
+    prev = h;
+  }
+  vec4 c = texelFetch(uCity, p, 0);
+  // Shadow side: a taller building just left of an open pixel darkens it.
+  float shade = 0.0;
+  for (int s = 1; s <= 10; s++) {
+    float hh = texelFetch(uCity, ivec2(max(p.x - s, 0), max(p.y - s / 2, 0)), 0).r * 255.0;
+    if (hh > float(s) * 4.0) shade = 1.0;
+  }
+  // Streets store how far they are from the kerb instead of a building byte.
+  int kind = int(c.g * 255.0 + 0.5);
+  if (kind == ${KIND.street} || kind == ${KIND.avenue}) {
+    float d = 12.0;
+    for (int a = 0; a < 16; a++) {
+      float t = float(a) * 0.3927;
+      for (int r = 1; r <= 12; r++) {
+        ivec2 q = clamp(p + ivec2(round(vec2(cos(t), sin(t)) * float(r))), ivec2(0), size - 1);
+        int n = int(texelFetch(uCity, q, 0).g * 255.0 + 0.5);
+        if (n != ${KIND.street} && n != ${KIND.avenue}) { d = min(d, float(r)); break; }
+      }
+    }
+    c.b = d / 12.0;
+  }
+  o = vec4(c.g, 0.0, c.b, shade);
+}`;
+
+/** Gang colours at low resolution; its mips are the light they spill. */
+export const TURF = `${HEAD}
+uniform usampler2D uOwner;
+uniform sampler2D uPalette;
+out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy) * 4;
+  vec4 sum = vec4(0.0);
+  for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) {
+    int id = int(texelFetch(uOwner, p + ivec2(x, y) * 2, 0).r & 4095u);
+    if (id > 0) sum += vec4(texelFetch(uPalette, ivec2(id, 0), 0).rgb, 1.0);
+  }
+  o = sum / 4.0;
+}`;
+
+export const CITY = `${HEAD}
+uniform sampler2D uBaked;
+uniform usampler2D uOwner;
+uniform sampler2D uPalette;
+uniform sampler2D uTurf;
+uniform sampler2D uHeat;
+uniform sampler2D uTerrain;
+uniform float uSurvey;
+uniform vec2 uCam;      // centre, tiles
+uniform float uScale;   // device pixels per tile
+uniform vec2 uRes;
+uniform float uTime;
+uniform int uMe;
+out vec4 o;
+
+const float D = ${DETAIL.toFixed(1)};
+
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+int ownerOf(ivec2 t) {
+  return int(texelFetch(uOwner, clamp(t, ivec2(0), textureSize(uOwner, 0) - 1), 0).r & 4095u);
+}
+
+// The gang holding a point, from the four nearest tiles by weight, so turf
+// edges run as curves and not as tile steps. lead is 0 on an edge, 1 inside.
+int ownerAt(vec2 t, out float lead) {
+  vec2 f = t - 0.5;
+  ivec2 i = ivec2(floor(f));
+  f = fract(f);
+  ivec4 id = ivec4(ownerOf(i), ownerOf(i + ivec2(1, 0)), ownerOf(i + ivec2(0, 1)), ownerOf(i + 1));
+  vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+  int best = id.x;
+  float most = -1.0;
+  for (int k = 0; k < 4; k++) {
+    float sum = dot(w, vec4(equal(id, ivec4(id[k]))));
+    if (sum > most) { most = sum; best = id[k]; }
+  }
+  lead = clamp(2.0 * most - 1.0, 0.0, 1.0);
+  return best;
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+}
+
+vec3 shade(vec2 cp) {
+  ivec2 size = textureSize(uBaked, 0);
+  ivec2 p = ivec2(floor(cp));
+  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return vec3(0.0);
+  vec4 b = texelFetch(uBaked, p, 0);
+  int kind = int(b.r * 255.0 + 0.5);
+  float k = floor(b.g * 255.0 + 0.5);
+  vec2 ground = cp + vec2(0.0, k);
+  vec2 tile = ground / D;
+  float lead;
+  int id = ownerAt(tile, lead);
+  if (kind == ${KIND.water}) id = 0;
+  vec3 gang = texelFetch(uPalette, ivec2(id, 0), 0).rgb;
+  float owned = id > 0 ? 1.0 : 0.0;
+  float mine = id == uMe && id > 0 ? 1.0 : 0.0;
+  vec2 tuv = tile * D / vec2(size);
+  vec4 near = textureLod(uTurf, tuv, 1.5);
+  vec4 far = textureLod(uTurf, tuv, 3.2);
+  vec3 lamps = vec3(0.594);
+  vec3 light = mix(lamps * 0.85, gang * (1.0 + 0.45 * mine), owned);
+  vec3 col;
+
+  if (kind == ${KIND.water}) {
+    float r1 = noise(vec2(cp.x * 0.10, cp.y * 0.55 + uTime * 0.5));
+    float ripple = smoothstep(0.62, 0.95, r1);
+    vec4 wide = textureLod(uTurf, tuv, 4.0);
+    // Deep harbour blue: the one tint in a black and white city.
+    col = vec3(0.013, 0.042, 0.066) + vec3(0.016, 0.036, 0.048) * ripple;
+    col += (near.rgb + wide.rgb) * 0.028 * (0.4 + 0.9 * ripple);
+  } else if (kind == ${WALL}) {
+    float up = floor(b.a * 255.0 + 0.5);
+    // Floors are two pixels, bays three; whole floors stay lit in offices.
+    vec2 cell = vec2(floor(cp.x / 3.0), floor(up / 2.0));
+    float lit = hash(cell + b.b * 517.0) * 0.75 + hash(vec2(cell.y, b.b * 91.0)) * 0.25;
+    float on = step(0.66, lit) * step(0.5, fract(up / 2.0 + 0.25));
+    vec3 lamp = vec3(0.75);
+    lamp = mix(lamp, gang * 1.2 + 0.1, owned * 0.55);
+    col = mix(vec3(0.025), gang * 0.055 + 0.008, owned * 0.7);
+    // Windows too small for the screen average out instead of sparkling.
+    col += lamp * mix(on * 0.40, 0.09, smoothstep(0.5, 1.6, D / uScale));
+    col += light * 0.30 * exp(-up * 0.30);
+  } else if (kind == ${ROOF}) {
+    float a = b.a * 255.0;
+    float rim = a >= 128.0 ? 1.0 : 0.0;
+    float h = (a - 128.0 * rim) * 2.0;
+    float tone = 0.6 + 0.8 * b.b;
+    col = vec3(0.066) * tone * (1.0 + h * 0.006);
+    col = mix(col, gang * (0.085 + 0.055 * tone + 0.03 * mine) + col * 0.5, owned);
+    col += rim * mix(vec3(0.050), gang * 0.20, owned);
+    // Aviation lights on towers.
+    if (h > 120.0 && hash(floor(cp / 10.0) + b.b) > 0.94) {
+      vec2 f = fract(cp / 10.0) - 0.5;
+      col += vec3(0.366) * exp(-dot(f, f) * 70.0) * (0.6 + 0.4 * sin(uTime * 2.2 + b.b * 40.0));
+    }
+  } else {
+    float dim = 1.0 - 0.5 * b.a;
+    bool avenue = kind == ${KIND.avenue};
+    if (avenue || kind == ${KIND.street}) {
+      float mid = b.b;                          // 0 at the kerb, 1 far from it
+      float core = smoothstep(0.0, avenue ? 0.62 : 0.42, mid);
+      float busy = noise(cp / 46.0) * 0.6 + noise(cp / 15.0) * 0.4;
+      float power = avenue ? 0.11 + 0.30 * core * (0.35 + 1.0 * busy)
+                           : 0.07 + 0.25 * core * (0.30 + 1.0 * busy);
+      col = vec3(0.028) + light * power;
+      // Traffic: sparse head and tail lights, once close enough to make out.
+      if (avenue && mid > 0.12) {
+        vec2 cell = floor(cp / 5.0);
+        float car = hash(cell + 13.0);
+        vec2 f = fract(cp / 5.0) - 0.3 - 0.4 * vec2(hash(cell), hash(cell + 5.0));
+          col += step(0.86, car) * exp(-dot(f, f) * 55.0) * 0.7 * smoothstep(1.7, 0.7, D / uScale);
+      }
+    } else if (kind == ${KIND.park}) {
+      float tree = noise(cp / 2.6);
+      col = vec3(0.026) * (0.5 + 1.1 * tree);
+      col = mix(col, gang * 0.075 * (0.4 + 1.1 * tree) + col * 0.5, owned * 0.8);
+    } else if (kind == ${KIND.rail}) {
+      col = vec3(0.031) + light * 0.05 * step(0.5, fract((cp.x + cp.y) / 4.0));
+    } else {
+      col = vec3(0.034);
+      col = mix(col, gang * 0.075 + col * 0.5, owned);
+    }
+    col *= dim;
+    col += near.rgb * 0.035 + far.rgb * 0.03;
+  }
+
+  // Where the police went in: taped off, under red and blue lights.
+  ivec2 at = clamp(ivec2(tile), ivec2(0), textureSize(uOwner, 0) - 1);
+  if (kind != ${KIND.water} && (texelFetch(uOwner, at, 0).r & 8192u) != 0u) {
+    vec2 car = floor(cp / 26.0);
+    vec2 off = fract(cp / 26.0) - 0.3 - 0.4 * vec2(hash(car + 3.0), hash(car + 9.0));
+    float turn = sin(uTime * 4.5 + hash(car) * 6.28);
+    vec3 lamp = turn > 0.0 ? vec3(1.0, 0.05, 0.08) : vec3(0.08, 0.22, 1.0);
+    col = col * 0.4 + lamp * abs(turn) * step(0.45, hash(car + 17.0)) * 0.9 * exp(-dot(off, off) * 16.0);
+  }
+
+  // Terrain view: the paler the ground, the faster it falls.
+  if (uSurvey > 0.0 && kind != ${KIND.water}) {
+    int hard = int(texelFetch(uTerrain, max(at - ivec2(0, kind == ${WALL} ? 2 : 0), ivec2(0)), 0).r * 255.0 + 0.5);
+    float tone = hard <= 1 ? 0.60 : hard == 2 ? 0.15 : 0.022;
+    vec3 flat_ = mix(vec3(tone), gang * tone * 1.3, owned * 0.3);
+    col = mix(col, flat_ * (kind == ${WALL} ? 0.75 : 1.0), uSurvey * 0.94);
+  }
+
+  // Turf lines: where the gang changes within a screen-sized step.
+  if (kind != ${KIND.water}) {
+    float r = clamp(2.6 / uScale, 0.30, 0.95);
+    float edge = 1.0 - smoothstep(r * 0.55, r, lead);
+    if (id > 0) col = mix(col, mix(gang, vec3(1.0), 0.12 + 0.55 * mine), edge * 0.92);
+    float heat = texture(uHeat, tuv).r;
+    col += mix(gang, vec3(0.870), 0.45) * heat * heat * 0.42;
+    // Muzzle flashes where the fight is.
+    vec2 spot = floor(cp / 6.0);
+    float shot = step(0.93, hash(spot + floor(uTime * 14.0) * 7.3));
+    vec2 off = fract(cp / 6.0) - 0.5;
+    col += vec3(1.4) * shot * step(0.45, heat) * exp(-dot(off, off) * 22.0) * clamp(uScale / 4.0, 0.3, 1.0);
+  }
+  return col;
+}
+
+void main() {
+  vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  float perPx = D / uScale;            // city pixels per device pixel
+  vec2 at = (uCam + (frag - uRes * 0.5) / uScale) * D;
+  vec2 j = vec2(max(perPx, 0.0)) * 0.5;
+  vec3 c = shade(at + j * vec2(-0.25, -0.75)) + shade(at + j * vec2(0.75, -0.25))
+         + shade(at + j * vec2(-0.75, 0.25)) + shade(at + j * vec2(0.25, 0.75));
+  c *= 0.25;
+  c = 1.0 - exp(-c * 2.1);             // soft shoulder, so lit streets never clip
+  o = vec4(c, 1.0);
+}`;

@@ -1,0 +1,52 @@
+{
+  "name": "Skrunda",
+  "country": "Latvia",
+  "blurb": "One small town, one river. Everybody knows everybody, so nobody can hide.",
+  "places": [
+    {
+      "name": "Centrs",
+      "x": 524,
+      "y": 490
+    },
+    {
+      "name": "Stacija",
+      "x": 475,
+      "y": 388
+    },
+    {
+      "name": "Estrāde",
+      "x": 651,
+      "y": 566
+    },
+    {
+      "name": "Lidlauks",
+      "x": 294,
+      "y": 305
+    },
+    {
+      "name": "Zivju dīķi",
+      "x": 86,
+      "y": 617
+    },
+    {
+      "name": "Venta",
+      "x": 435,
+      "y": 559
+    },
+    {
+      "name": "Ciecere",
+      "x": 1071,
+      "y": 423
+    },
+    {
+      "name": "Kušaiņi",
+      "x": 967,
+      "y": 316
+    },
+    {
+      "name": "Krievu kalns",
+      "x": 883,
+      "y": 628
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "name": "Tallinn",
+  "country": "Estonia",
+  "blurb": "A walled old town in the middle of everything. Hard to take, harder to leave.",
+  "places": [
+    {
+      "name": "Pelgulinn",
+      "x": 145,
+      "y": 402
+    },
+    {
+      "name": "Uus Maailm",
+      "x": 434,
+      "y": 822
+    },
+    {
+      "name": "Tõnismäe",
+      "x": 530,
+      "y": 702
+    },
+    {
+      "name": "Kassisaba",
+      "x": 376,
+      "y": 644
+    },
+    {
+      "name": "Kelmiküla",
+      "x": 383,
+      "y": 525
+    },
+    {
+      "name": "Toompea",
+      "x": 518,
+      "y": 511
+    },
+    {
+      "name": "Vanalinn",
+      "x": 596,
+      "y": 496
+    },
+    {
+      "name": "Põhja-Tallinn",
+      "x": 28,
+      "y": 132
+    },
+    {
+      "name": "Karjamaa",
+      "x": 133,
+      "y": 86
+    },
+    {
+      "name": "Krulli kvartal",
+      "x": 264,
+      "y": 236
+    },
+    {
+      "name": "Kalamaja",
+      "x": 446,
+      "y": 269
+    },
+    {
+      "name": "Veerenni",
+      "x": 682,
+      "y": 875
+    },
+    {
+      "name": "Tatari",
+      "x": 625,
+      "y": 714
+    },
+    {
+      "name": "Sibulaküla",
+      "x": 729,
+      "y": 683
+    },
+    {
+      "name": "Keldrimäe",
+      "x": 890,
+      "y": 713
+    },
+    {
+      "name": "Kesklinn",
+      "x": 814,
+      "y": 748
+    },
+    {
+      "name": "Juhkentali",
+      "x": 955,
+      "y": 825
+    },
+    {
+      "name": "Maakri",
+      "x": 789,
+      "y": 637
+    },
+    {
+      "name": "Südalinn",
+      "x": 712,
+      "y": 577
+    },
+    {
+      "name": "All-linn",
+      "x": 618,
+      "y": 467
+    },
+    {
+      "name": "Kompassi",
+      "x": 818,
+      "y": 539
+    },
+    {
+      "name": "Raua",
+      "x": 980,
+      "y": 541
+    },
+    {
+      "name": "Sadama",
+      "x": 907,
+      "y": 381
+    },
+    {
+      "name": "Torupilli",
+      "x": 1039,
+      "y": 660
+    },
+    {
+      "name": "Kadriorg",
+      "x": 1151,
+      "y": 511
+    }
+  ]
+}
