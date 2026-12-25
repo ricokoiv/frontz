@@ -20,6 +20,7 @@ import {
   type Reach,
 } from "./labels";
 import {
+  gangName,
   joinLobby,
   type Lobby,
   type LobbyEvents,
@@ -125,6 +126,8 @@ const pick = {
   /** The Urlas Room style (urlas.ts). It never touches the rules. */
   urlas: inUrlas,
 };
+
+const myName = () => gangName(pick.name, homeGang(pick.urlas));
 
 let renderer: CityRenderer;
 let labels: Labels;
@@ -319,13 +322,6 @@ function previewTurf() {
 
 function start(e: Event) {
   e.preventDefault();
-  const name = ui.querySelector<HTMLInputElement>(".name input");
-  if (pick.name.trim() !== "" && name?.validity.valid === false) {
-    // The name is in the closed sheet: open it to say what's wrong.
-    ui.querySelector<HTMLElement>("#gang")?.showPopover();
-    name.reportValidity();
-    return;
-  }
   if (lobby === null) void begin();
   else if (lobby.host && lobby.seats.length > 1 && !starting)
     void begin(
@@ -455,7 +451,6 @@ type Stage = Parameters<typeof Match.start>[3];
 
 async function begin(stage?: Stage, shared?: Shared) {
   if (starting) return;
-  pick.name = pick.name.trim() || homeGang(pick.urlas);
   remindMe();
   starting = true;
   problem = "";
@@ -476,7 +471,7 @@ async function begin(stage?: Stage, shared?: Shared) {
     match = await Match.start(
       {
         city: pick.city,
-        gangName: pick.name,
+        gangName: myName(),
         difficulty: LEVELS[pick.level][0],
         shared,
       },
@@ -1303,9 +1298,6 @@ const gangSheet = () =>
         .value=${pick.name}
         autocomplete="off"
         spellcheck="false"
-        pattern="[A-Za-z0-9À-ÿ _.\\-]{3,20}"
-        title=${translateText("frontz.menu_name_rule")}
-        required
         @input=${(e: InputEvent) => {
           pick.name = (e.target as HTMLInputElement).value;
           paint();
@@ -1453,7 +1445,7 @@ const menu = () =>
             title=${translateText("frontz.menu_change")}
           >
             <i style="--c:${css(COLORS[pick.color])}"></i>
-            <b>${pick.name.trim() || homeGang(pick.urlas)}</b>
+            <b>${myName()}</b>
             <span
               >${translateText("frontz.menu_rivals", { level: LEVELS[pick.level][1] })}</span
             >
@@ -1945,7 +1937,7 @@ function hud(m: Match) {
               ${m.result.won ? `${pick.city.name} is yours` : `You lost ${pick.city.name}`}
             </h2>
             <p>
-              ${m.result.won ? `${me?.displayName() ?? pick.name} took it in ${clock(m.result.seconds)}.` : `${m.result.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
+              ${m.result.won ? `${me?.displayName() ?? myName()} took it in ${clock(m.result.seconds)}.` : `${m.result.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
               ${pick.urlas ? say(m.result.won ? "won" : "lost") : nothing}
             </p>
             <div class="row">
@@ -1978,7 +1970,7 @@ function paint() {
   // In the menu, whatever was just picked goes to the friends too.
   if (match === null)
     lobby?.set({
-      name: pick.name.trim() || homeGang(pick.urlas),
+      name: myName(),
       color: pick.color,
       city: pick.city.key,
       level: pick.level,

@@ -11,7 +11,11 @@ import {
   type Intent,
   IntentSchema,
   JoinUsernameSchema,
+  MAX_USERNAME_LENGTH,
+  MIN_USERNAME_LENGTH,
   type Player,
+  RENDERABLE_NAME_CHAR_RE,
+  RENDERABLE_NAME_HAS_ALNUM_RE,
   type StampedIntent,
   type Turn,
   TurnSchema,
@@ -41,6 +45,24 @@ const GUEST_MOVES = new Set<Intent["type"]>([
   "donate_troops",
   "donate_gold",
 ]);
+
+/**
+ * The name the engine gets for what a player typed. It takes few characters and
+ * no short names, and a name must never keep a match from starting.
+ */
+export function gangName(typed: string, fallback: string) {
+  let name = [...typed]
+    // š becomes s; ä stays.
+    .map((c) => (RENDERABLE_NAME_CHAR_RE.test(c) ? c : c.normalize("NFD")[0]))
+    .filter((c) => RENDERABLE_NAME_CHAR_RE.test(c))
+    .join("")
+    .trim()
+    .slice(0, MAX_USERNAME_LENGTH)
+    .trim();
+  if (!RENDERABLE_NAME_HAS_ALNUM_RE.test(name)) return fallback;
+  if (name.length < MIN_USERNAME_LENGTH) name += " crew";
+  return name;
+}
 
 /** The engine's checksum at a tick, to notice games that drift apart. */
 const CheckSchema = z.tuple([z.number(), z.number()]);
@@ -191,8 +213,6 @@ export class Lobby {
 
   /** What this player picked in the menu. Tells the others only what changed. */
   set(p: { name: string; color: number; city: string; level: number }) {
-    // A half-typed name waits until it is a name.
-    if (!JoinUsernameSchema.safeParse(p.name).success) return;
     if (this.host) {
       this.wants.set(this.me, { name: p.name, color: p.color });
       this.city = p.city;

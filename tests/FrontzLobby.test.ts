@@ -4,7 +4,9 @@ import {
   GameMapType,
   GameType,
 } from "@openfront/engine-api/game/GameTypes";
+import { JoinUsernameSchema } from "@openfront/engine-api/Schemas";
 import {
+  gangName,
   type LobbyEvents,
   Lobby,
   MAX_PLAYERS,
@@ -88,6 +90,19 @@ describe("Frontz lobby", () => {
       level: 0,
     });
     expect(guest.lobby.city).toBe("tallinn");
+  });
+
+  it.each([
+    ["Pärnu Boys", "Pärnu Boys"],
+    ["Šefid & co!", "Sefid  co"],
+    ["RK", "RK crew"],
+    ["  ", "Night Shift"],
+    ["🔥🔥🔥", "Night Shift"],
+    ["...", "Night Shift"],
+    ["A name that goes on and on", "A name that goes on"],
+  ])("makes a name the engine takes from %j", (typed, name) => {
+    expect(gangName(typed, "Night Shift")).toBe(name);
+    expect(JoinUsernameSchema.safeParse(name).success).toBe(true);
   });
 
   it("turns the last one away when it is full", () => {
