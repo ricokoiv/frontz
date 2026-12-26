@@ -1,7 +1,6 @@
-// Cloudflare: build with `npm run build`, then `npx wrangler deploy`.
+// Cloudflare Pages: build with `npm run build`, then `npx wrangler pages deploy`.
 {
   "name": "frontz",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
-  "assets": { "directory": "./dist" },
+  "pages_build_output_dir": "./dist",
 }
