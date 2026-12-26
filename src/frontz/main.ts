@@ -12,6 +12,7 @@ import { setStandaloneTranslations, translateText } from "../client/Translate";
 import type { PlayerView } from "../client/view";
 import { CITIES, type CityDef } from "./cities";
 import { cityStrips } from "./cityStrips";
+import { isDay, tintBar, toggleDay } from "./day";
 import "./flaps";
 import {
   crew,
@@ -114,6 +115,8 @@ setStandaloneTranslations(
     Object.entries(strings).map(([k, v]) => [`frontz.${k}`, v]),
   ),
 );
+
+tintBar();
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const cityCanvas = $<HTMLCanvasElement>("#city");
@@ -1318,6 +1321,8 @@ function togglePause() {
 const held = new Set<string>();
 addEventListener("keydown", (e) => {
   if (match === null || e.metaKey || e.ctrlKey || e.altKey) return;
+  // An open list or the sound panel has its own use for the keys.
+  if ((e.target as Element).closest("select, .mix") !== null) return;
   held.add(e.code);
   if (e.code === "KeyM") toggleSound();
   if (e.code === "KeyP") togglePause();
@@ -1356,16 +1361,26 @@ function toggleSound() {
   paint();
 }
 
-const soundButton = () => {
-  const label = translateText(
-    sound.isMuted() ? "frontz.sound_unmute" : "frontz.sound_mute",
-  );
-  return html`<button
+const iconButton = (label: string, icon: string, click: () => void) =>
+  html`<button
     type="button"
-    class="sound"
+    class="icon"
     title=${label}
     aria-label=${label}
-    @click=${toggleSound}
+    @click=${click}
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${icon} /></svg>
+  </button>`;
+
+/** Opens the sound panel. Its icon tells whether sound is on. */
+const soundButton = () => {
+  const label = translateText("frontz.sound");
+  return html`<button
+    type="button"
+    class="icon"
+    title=${label}
+    aria-label=${label}
+    popovertarget="mix"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path
@@ -1375,12 +1390,82 @@ const soundButton = () => {
   </button>`;
 };
 
+/** How much traffic and birdsong there is. Halfway is as the game was made. */
+const soundPanel = () =>
+  html`<section
+    id="mix"
+    class="mix"
+    popover
+    aria-label=${translateText("frontz.sound")}
+  >
+    ${(["traffic", "birds"] as const).map((what) => {
+      const share = Math.round(sound.mixOf(what) * 50);
+      return html`<label>
+        <span>${translateText(`frontz.sound_${what}`)}</span
+        ><b class="num">${share}%</b>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          .value=${String(share)}
+          style="--v:${share}%"
+          ?disabled=${sound.isMuted()}
+          @input=${(e: InputEvent) => {
+            const to = Number((e.target as HTMLInputElement).value);
+            sound.setMix(what, to / 50);
+            paint();
+          }}
+          @change=${() => {
+            if (what === "birds") sound.sing();
+          }}
+        />
+      </label>`;
+    })}
+    <button type="button" class="secondary" @click=${toggleSound}>
+      ${translateText(
+        sound.isMuted() ? "frontz.sound_unmute" : "frontz.sound_mute",
+      )}
+    </button>
+  </section>`;
+
+/** Goes over to the other light, map and all. */
+function switchDay() {
+  toggleDay();
+  sound.setLight();
+  if (match !== null) {
+    for (const [id, c] of colors) renderer.setColor(id, c);
+    // Under a match that lost its map there is nothing to colour yet.
+    if (shown !== null)
+      renderer.setOwners(match.view.frameData().tileState as Uint16Array);
+  } else if (preview !== null) {
+    renderer.setColor(1, COLORS[pick.color]);
+    renderer.setOwners(preview);
+  }
+  paint();
+}
+
+/** Shows the light it switches to: a sun by night, a moon by day. */
+const dayButton = () =>
+  iconButton(
+    translateText(isDay() ? "frontz.night_mode" : "frontz.day_mode"),
+    isDay()
+      ? "M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"
+      : "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400",
+    switchDay,
+  );
+
 // Every control in the interface answers with the same small click.
 ui.addEventListener("click", (e) => {
   if ((e.target as Element).closest("button, input") !== null)
     sound.play("click");
   // A clicked button would keep Space for itself; the map needs it back.
-  if (match !== null && e.detail > 0) input.focus();
+  // A list that just opened keeps the focus, or it would close again.
+  if (
+    match !== null &&
+    e.detail > 0 &&
+    !(e.target instanceof HTMLSelectElement)
+  )
+    input.focus();
 });
 
 // ── Test states (dev only) ───────────────────────────────────────────────
@@ -1497,7 +1582,9 @@ const gangSheet = () =>
       COLORS[pick.color],
       (c) =>
         html`<i style="--c:${css(c)}"></i
-          ><span>${COLOR_NAMES[COLORS.indexOf(c)]}</span>`,
+          ><span
+            >${c === COLORS[0] && isDay() ? "Black" : COLOR_NAMES[COLORS.indexOf(c)]}</span
+          >`,
       (c) => {
         pick.color = COLORS.indexOf(c);
         renderer.setColor(1, c);
@@ -1645,6 +1732,26 @@ const citySelect = () =>
     )}
   </select>`;
 
+/** The style, in the match bar. */
+const styleSelect = () =>
+  html`<select
+    class="opt"
+    name="style"
+    title=${translateText("frontz.style_switch")}
+    aria-label=${translateText("frontz.style")}
+    @change=${(e: Event) => {
+      setStyle((e.target as HTMLSelectElement).selectedIndex === 1);
+      input.focus();
+    }}
+  >
+    <option .selected=${!pick.urlas}>
+      ${translateText("frontz.style_street")}
+    </option>
+    <option .selected=${pick.urlas}>
+      ${translateText("frontz.style_urlas")}
+    </option>
+  </select>`;
+
 /** The board has a tile for every letter of the longest name. */
 const LONGEST = Math.max(...CITIES.map((c) => c.name.length));
 
@@ -1653,7 +1760,7 @@ const menu = () =>
       <header>
         <h1>Frontz</h1>
         ${pick.urlas ? html`<img class="crest" src=${logo} alt="Urlas Room" />` : nothing}
-        <div class="tools">${soundButton()}</div>
+        <div class="tools">${dayButton()}${soundButton()}</div>
       </header>
       <form class=${leaving === null ? "" : "away"} novalidate @submit=${start}>
         <div class="top">
@@ -1741,7 +1848,7 @@ const menu = () =>
         </div>
       </form>
     </main>
-    ${gangSheet()}`;
+    ${gangSheet()}${soundPanel()}`;
 
 /** The arrow keys go through the cities, wherever the focus is. */
 addEventListener("keydown", (e) => {
@@ -2098,9 +2205,15 @@ function hint(m: Match) {
   const v = m.view;
   if (surveying || surveyOn)
     return html`<section class="hint legend">
-      <p><i style="--t:#bdbdbd"></i>${translateText("frontz.terrain_fast")}</p>
-      <p><i style="--t:#4c4c4c"></i>${translateText("frontz.terrain_mid")}</p>
-      <p><i style="--t:#0c0c0c"></i>${translateText("frontz.terrain_slow")}</p>
+      <p>
+        <i style="--t:var(--fast)"></i>${translateText("frontz.terrain_fast")}
+      </p>
+      <p>
+        <i style="--t:var(--mid)"></i>${translateText("frontz.terrain_mid")}
+      </p>
+      <p>
+        <i style="--t:var(--slow)"></i>${translateText("frontz.terrain_slow")}
+      </p>
     </section>`;
   if (m.paused && m.shared?.host === false)
     return html`<section class="hint">
@@ -2195,14 +2308,7 @@ function hud(m: Match) {
       >
         ${translateText("frontz.terrain")}
       </button>
-      <button
-        class="opt"
-        title=${translateText("frontz.style_switch")}
-        aria-pressed=${pick.urlas}
-        @click=${() => setStyle(!pick.urlas)}
-      >
-        ${translateText("frontz.style")}
-      </button>
+      ${styleSelect()}
       ${
         leads
           ? html`<button
@@ -2217,7 +2323,7 @@ function hud(m: Match) {
             </button>`
           : nothing
       }
-      ${soundButton()}
+      ${dayButton()}${soundButton()}
       <button @click=${leave}>Leave</button>
     </div>
     ${hint(m)}
@@ -2225,7 +2331,7 @@ function hud(m: Match) {
       ${notes.map((n) => html`<p class=${n.tone}>${n.text}</p>`)}
     </div>
     ${alive ? html`${fights(m, me)}${dock(m, me)}${rivalCard(m, me)}` : nothing}
-    ${hoverTip(m)}
+    ${hoverTip(m)}${soundPanel()}
     ${
       m.result === null || endSeen
         ? nothing

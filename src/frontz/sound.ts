@@ -1,9 +1,12 @@
 /** All of the game's sound, made in the browser: there are no audio files. */
+import { isDay } from "./day";
 
 let ctx: AudioContext | undefined;
 let out: GainNode;
 let room: ConvolverNode;
 let air: GainNode;
+/** Turns the traffic down by day. */
+let hush: GainNode;
 let front: GainNode;
 let noise: AudioBuffer;
 let city = "newyork";
@@ -56,6 +59,33 @@ function loop(c: AudioContext, type: BiquadFilterType, hz: number, q = 0.7) {
   return { f, g };
 }
 
+/** How much of each there is, as the player set it: 0 is none, 1 is as made, 2 the most. */
+export type Ambience = "traffic" | "birds";
+const amount = (key: string) => {
+  const kept = Number(localStorage.getItem(`frontz-${key}`) ?? 1);
+  return kept >= 0 && kept <= 2 ? kept : 1;
+};
+const mix: Record<Ambience, number> = {
+  traffic: amount("traffic"),
+  birds: amount("birds"),
+};
+export const mixOf = (what: Ambience) => mix[what];
+
+export function setMix(what: Ambience, level: number) {
+  mix[what] = level;
+  localStorage.setItem(`frontz-${what}`, String(level));
+  setLight();
+}
+
+/** How loud the traffic is: by day it leaves room for the birds. */
+const traffic = () => mix.traffic * (isDay() ? 0.45 : 1);
+
+/** Call when day and night change over. */
+export function setLight() {
+  if (ctx !== undefined)
+    hush.gain.setTargetAtTime(traffic(), ctx.currentTime, 0.4);
+}
+
 /** Browsers only allow sound after a click or key, so the first one builds it. */
 function open() {
   if (muted) return;
@@ -81,7 +111,9 @@ function open() {
   // The city at rest: far traffic below, open air above, both slowly breathing.
   air = c.createGain();
   air.gain.value = 0.7;
-  air.connect(out);
+  hush = c.createGain();
+  hush.gain.value = traffic();
+  air.connect(hush).connect(out);
   for (const [type, hz, level, rate] of [
     ["lowpass", 170, 0.42, 0.043],
     ["bandpass", 620, 0.1, 0.071],
@@ -101,6 +133,7 @@ function open() {
   front.connect(out);
   front.connect(room);
   setTimeout(passing, 4000);
+  setTimeout(birds, 1000);
 }
 addEventListener("pointerdown", open);
 // On a phone only the end of a touch may start sound.
@@ -185,7 +218,7 @@ function hiss(
 }
 
 /** Far-off sirens: Europe's two notes, or the rising wail of the others. */
-function siren(level = 0.022) {
+function siren(level: number) {
   const c = ctx!;
   const o = c.createOscillator();
   o.type = "triangle";
@@ -194,7 +227,7 @@ function siren(level = 0.022) {
   f.frequency.value = 900;
   const pan = Math.random() * 1.6 - 0.8;
   const t = shape(o.connect(f), 9, level, {
-    attack: level > 0.03 ? 0.6 : 3.5,
+    attack: level > 0.05 ? 0.6 : 3.5,
     wet: 0.85,
     pan,
     panTo: -pan,
@@ -224,10 +257,11 @@ function siren(level = 0.022) {
 /** Every so often something goes by. */
 function passing() {
   setTimeout(passing, 5000 + Math.random() * 11000);
-  if (ctx?.state !== "running") return;
+  const loud = traffic();
+  if (ctx?.state !== "running" || loud === 0) return;
   const side = Math.random() < 0.5 ? -0.9 : 0.9;
   const roll = Math.random();
-  if (roll < 0.25) siren();
+  if (roll < 0.25) siren(0.022 * loud);
   else if (
     roll < 0.4 &&
     !["berlin", "seoul", "skrunda", "zurich"].includes(city)
@@ -237,17 +271,75 @@ function passing() {
       tone(
         hz,
         3.4,
-        0.035,
+        0.035 * loud,
         { attack: 0.5, wet: 0.9, pan: side / 2 },
         "sawtooth",
       );
   else
-    hiss(420, 5, 0.12, {
+    hiss(420, 5, 0.12 * loud, {
       attack: 2.4,
       to: 260,
       wet: 0.5,
       pan: side,
       panTo: -side,
+    });
+}
+
+/** Each song is a run of notes: when, from and to which pitch, and how long. */
+const SONGS: (() => [at: number, hz: number, to: number, secs: number][])[] = [
+  // A sparrow: a few plain chirps, never quite in time.
+  () =>
+    Array.from({ length: 2 + Math.floor(Math.random() * 4) }, (_, i) => [
+      i * 0.24 + Math.random() * 0.07,
+      3300 + Math.random() * 500,
+      4600,
+      0.07,
+    ]),
+  // A great tit: two notes, seesawing.
+  () =>
+    Array.from({ length: 6 }, (_, i) => [
+      i * 0.19,
+      i % 2 === 0 ? 4700 : 3600,
+      i % 2 === 0 ? 4600 : 3550,
+      0.13,
+    ]),
+  // A finch: a trill running downhill.
+  () =>
+    Array.from({ length: 12 }, (_, i) => [
+      i * 0.075,
+      5400 - i * 170,
+      4500 - i * 170,
+      0.06,
+    ]),
+  // A blackbird: slow, low and made up as it goes.
+  () =>
+    Array.from({ length: 5 }, (_, i) => {
+      const hz = 1700 + Math.random() * 1100;
+      return [i * 0.27, hz, hz * (0.8 + Math.random() * 0.45), 0.22];
+    }),
+];
+
+/** By day birds sing over the traffic, near and far. */
+function birds() {
+  setTimeout(birds, (1200 + Math.random() * 4300) / Math.max(0.5, mix.birds));
+  sing();
+}
+
+/** One bird, if it's day. More birds are both more often and louder. */
+export function sing() {
+  if (ctx?.state !== "running" || !isDay() || mix.birds === 0) return;
+  const loud = Math.sqrt(mix.birds);
+  const song = SONGS[Math.floor(Math.random() * SONGS.length)];
+  const far = Math.random();
+  const key = 0.92 + Math.random() * 0.16;
+  const pan = Math.random() * 1.6 - 0.8;
+  for (const [at, hz, to, secs] of song())
+    tone(hz * key, secs, (0.07 - 0.045 * far) * loud, {
+      at,
+      to: to * key,
+      attack: 0.012,
+      wet: 0.3 + 0.5 * far,
+      pan,
     });
 }
 

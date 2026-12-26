@@ -12,6 +12,11 @@
       content="Take the city, block by block. Fight rival gangs or your friends in New York, Seoul, Berlin, Tallinn and more."
     />
     <title>Frontz</title>
+    <!-- Before the first paint, so day mode doesn't start with a black flash. -->
+    <script>
+      if (localStorage.getItem("frontz-day") === "1")
+        document.documentElement.toggleAttribute("data-day", true);
+    </script>
     <!-- Link previews. They need the full address of the image. -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://frontz.mish.ee/" />

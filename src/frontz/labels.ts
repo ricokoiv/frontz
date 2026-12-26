@@ -5,6 +5,7 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import type { GameView, PlayerView } from "../client/view";
+import { byLight } from "./day";
 import type { CityRenderer, Rgb } from "./render";
 
 export const ICONS: Partial<Record<string, string>> = {
@@ -62,7 +63,10 @@ export interface Place {
   y: number;
 }
 
-export const css = (c: Rgb, a = 1) => `rgb(${c[0]} ${c[1]} ${c[2]} / ${a})`;
+export const css = (c: Rgb, a = 1) => `rgb(${byLight(c).join(" ")} / ${a})`;
+/** What is written, and what it stands on. By day css() swaps them. */
+const INK: Rgb = [255, 255, 255];
+const PAPER: Rgb = [0, 0, 0];
 /** The engine counts in thousands of troops; a gang counts heads. */
 export const crew = (troops: number) =>
   Math.floor(troops / 100).toLocaleString("en-US");
@@ -182,9 +186,9 @@ export class Labels {
         const [x, y] = this.r.toScreen(t.x + 0.5, t.y + 0.5);
         const left = Math.round(x - w / 2);
         const top = Math.round(y - 9);
-        c.fillStyle = "rgb(0 0 0 / 0.5)";
+        c.fillStyle = css(PAPER, 0.5);
         c.fillRect(left - 1, top - 1, w + 2, 20);
-        c.fillStyle = f.atMe ? "#ffffff" : "#000000";
+        c.fillStyle = f.atMe ? css(INK) : css(PAPER);
         c.fillRect(left, top, w, 18);
         c.fillStyle = css(f.color);
         c.fillRect(left, top, 4, 18);
@@ -194,7 +198,7 @@ export class Labels {
           text,
           left + 2 + w / 2,
           top + 13.5,
-          f.atMe ? "#000000" : "#ffffff",
+          f.atMe ? css(PAPER) : css(INK),
         );
       }
     }
@@ -260,7 +264,7 @@ export class Labels {
     const c = this.ctx;
     c.font = `600 14px "Satoshi", "Mona Sans Variable", sans-serif`;
     c.lineWidth = 4;
-    c.strokeStyle = "rgb(0 0 0 / 0.5)";
+    c.strokeStyle = css(PAPER, 0.5);
     const drawn: { x: number; y: number; w: number }[] = [];
     for (const p of places) {
       const [x, y] = this.r.toScreen(p.x, p.y);
@@ -270,7 +274,7 @@ export class Labels {
       )
         continue;
       drawn.push({ x, y, w });
-      this.text(p.name, x, y, "rgb(255 255 255 / 0.82)");
+      this.text(p.name, x, y, css(INK, 0.82));
     }
   }
 
@@ -363,7 +367,7 @@ export class Labels {
           );
         }
       } else if (type === UnitType.SAMMissile) {
-        c.fillStyle = "#ffffff";
+        c.fillStyle = css(INK);
         c.fillRect(sx - 2.5, sy - 3.5, 5, 7);
       } else if (
         type === UnitType.TransportShip ||
@@ -383,8 +387,8 @@ export class Labels {
         if (raid && s > 1.6) {
           c.font = `700 13px "Satoshi", "Mona Sans Variable", sans-serif`;
           c.lineWidth = 4;
-          c.strokeStyle = "rgb(0 0 0 / 0.5)";
-          this.number(crew(u.troops()), bx, by - 11, "#ffffff");
+          c.strokeStyle = css(PAPER, 0.5);
+          this.number(crew(u.troops()), bx, by - 11, css(INK));
         }
       }
     }
@@ -408,7 +412,7 @@ export class Labels {
         c.fillStyle = css(colors.get(p.smallID()) ?? [140, 140, 140]);
         c.fill();
         c.lineWidth = 2;
-        c.strokeStyle = "#000000";
+        c.strokeStyle = css(PAPER);
         c.stroke();
         if (!p.isMe()) continue;
       }
@@ -433,10 +437,10 @@ export class Labels {
         y > this.canvas.clientHeight + 60
       )
         continue;
-      c.strokeStyle = "rgb(0 0 0 / 0.5)";
+      c.strokeStyle = css(PAPER, 0.5);
       c.lineWidth = Math.max(2, px * 0.12);
       c.font = `${p.type() === PlayerType.Bot ? 500 : 700} expanded ${px}px "Satoshi", "Mona Sans Variable", sans-serif`;
-      this.text(p.displayName(), x, y, "#ffffff");
+      this.text(p.displayName(), x, y, css(INK));
       if (truce) {
         const side = px * 1.25;
         const left = x - c.measureText(p.displayName()).width / 2;
@@ -445,12 +449,7 @@ export class Labels {
       const small = Math.max(10, px * 0.6);
       c.font = `500 ${small}px "Satoshi", "Mona Sans Variable", sans-serif`;
       c.lineWidth = Math.max(2, small * 0.18);
-      this.number(
-        crew(p.troops()),
-        x,
-        y + small * 1.35,
-        "rgb(255 255 255 / 0.9)",
-      );
+      this.number(crew(p.troops()), x, y + small * 1.35, css(INK, 0.9));
     }
 
     if (only === 0) this.drawFronts(now);
@@ -482,17 +481,17 @@ export class Labels {
       c.moveTo(ax, ay);
       c.lineTo(bx, by);
       c.lineWidth = 5;
-      c.strokeStyle = "rgb(0 0 0 / 0.6)";
+      c.strokeStyle = css(PAPER, 0.6);
       c.stroke();
       c.lineWidth = 2;
-      c.strokeStyle = "#ffffff";
+      c.strokeStyle = css(INK);
       c.stroke();
       // On a short line it would sit on the names.
       if (Math.hypot(bx - ax, by - ay) < 180) continue;
       const [mx, my] = [(ax + bx) / 2, (ay + by) / 2];
       c.beginPath();
       c.arc(mx, my, 13, 0, Math.PI * 2);
-      c.fillStyle = "#000000";
+      c.fillStyle = css(PAPER);
       c.fill();
       this.handshake(mx, my, 16);
     }
@@ -506,11 +505,11 @@ export class Labels {
     c.translate(x - side / 2, y - side / 2);
     c.scale(side / 24, side / 24);
     c.lineCap = "round";
-    c.strokeStyle = "rgb(0 0 0 / 0.5)";
+    c.strokeStyle = css(PAPER, 0.5);
     c.lineWidth = 5;
     c.stroke(icon);
     c.lineWidth = 2.2;
-    c.strokeStyle = "#ffffff";
+    c.strokeStyle = css(INK);
     c.stroke(icon);
     c.restore();
   }
@@ -531,12 +530,12 @@ export class Labels {
     c.globalAlpha = faint ? 0.55 : 1;
     c.beginPath();
     c.rect(-size / 2, -size / 2, size, size);
-    c.fillStyle = "#000000";
+    c.fillStyle = css(PAPER);
     c.fill();
     c.lineWidth = Math.max(1.5, size * 0.08);
     c.strokeStyle = css(color);
     c.stroke();
-    c.strokeStyle = "#ffffff";
+    c.strokeStyle = css(INK);
     c.scale(size / 24, size / 24);
     c.translate(-12, -12);
     c.lineCap = "round";
@@ -546,8 +545,8 @@ export class Labels {
     if (level > 1) {
       c.font = `800 ${size * 0.5}px "Satoshi", "Mona Sans Variable", sans-serif`;
       c.lineWidth = 4;
-      c.strokeStyle = "#000000";
-      this.number(String(level), sx + size * 0.52, sy - size * 0.28, "#ffffff");
+      c.strokeStyle = css(PAPER);
+      this.number(String(level), sx + size * 0.52, sy - size * 0.28, css(INK));
     }
   }
 
@@ -590,7 +589,7 @@ export class Labels {
     c.save();
     c.translate(x, y);
     c.rotate(angle);
-    c.strokeStyle = c.fillStyle = "#ffffff";
+    c.strokeStyle = c.fillStyle = css(INK);
     c.lineCap = "round";
     c.lineWidth = size * 0.18;
     c.beginPath();
@@ -640,7 +639,7 @@ export class Labels {
         size * 0.16,
       );
     }
-    c.fillStyle = "#ffffff";
+    c.fillStyle = css(INK);
     c.fill();
     c.lineWidth = Math.max(1.5, size * 0.22);
     c.strokeStyle = css(color);

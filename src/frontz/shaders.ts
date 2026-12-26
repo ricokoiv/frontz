@@ -98,6 +98,7 @@ uniform vec2 uCam;      // centre, tiles
 uniform float uScale;   // device pixels per tile
 uniform vec2 uRes;
 uniform float uTime;
+uniform bool uDay;
 uniform int uMe;
 uniform int uPicked;    // the gang pointed out in the standings
 uniform float uSpot;    // 0 to 1: how far the rest is dimmed for it
@@ -141,11 +142,44 @@ float noise(vec2 p) {
              mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
 }
 
-// Off the map: a chart's grid, a line every 50 tiles, just above black.
+// Off the map: a chart's grid, a line every 50 tiles, just off the page.
 vec3 margin(vec2 cp) {
   vec2 t = cp / D / 50.0;
   vec2 d = abs(fract(t - 0.5) - 0.5) * 50.0 * uScale;
-  return vec3(0.030 * (1.0 - smoothstep(0.5, 1.5, min(d.x, d.y))));
+  float line = 1.0 - smoothstep(0.5, 1.5, min(d.x, d.y));
+  return uDay ? vec3(0.955 - 0.045 * line) : vec3(0.030 * line);
+}
+
+// The city by day: a paper model, its turf washed in the gang's colour. These
+// are the colours on screen, where the night's are light still to be exposed.
+vec3 daylight(vec2 cp, vec4 b, int kind, vec3 gang, float owned, float mine, float rimmed) {
+  if (kind == ${KIND.water}) {
+    float swell = noise(cp / 150.0 + uTime * 0.02) * 0.65 + noise(cp / 52.0 - uTime * 0.03) * 0.35;
+    float ripple = smoothstep(0.62, 0.95, noise(vec2(cp.x * 0.10, cp.y * 0.55 + uTime * 0.5)));
+    return mix(vec3(0.70, 0.77, 0.82), vec3(0.74, 0.81, 0.85), swell)
+         + 0.05 * ripple * (1.0 - 0.7 * smoothstep(0.7, 1.8, D / uScale));
+  }
+  float tone;
+  if (kind == ${WALL}) {
+    float up = floor(b.a * 255.0 + 0.5);
+    vec2 cell = vec2(floor(cp.x / 3.0), floor(up / 2.0));
+    float pane = step(0.45, hash(cell + b.b * 517.0)) * step(0.5, fract(up / 2.0 + 0.25));
+    tone = 0.68 - mix(pane * 0.16, 0.045, smoothstep(0.5, 1.6, D / uScale));
+  } else if (kind == ${ROOF}) {
+    float a = b.a * 255.0;
+    float rim = a >= 128.0 ? 1.0 : 0.0;
+    float h = (a - 128.0 * rim) * 2.0;
+    tone = 0.80 + 0.07 * b.b + min(h * 0.0004, 0.05) + 0.06 * rim;
+  } else {
+    if (kind == ${KIND.avenue}) tone = 1.0;
+    else if (kind == ${KIND.street}) tone = 0.965;
+    else if (kind == ${KIND.park}) tone = 0.77 + 0.10 * noise(cp / 2.6);
+    else if (kind == ${KIND.rail}) tone = 0.80 - 0.10 * step(0.5, fract((cp.x + cp.y) / 4.0));
+    else tone = 0.89;
+    tone *= 1.0 - 0.16 * b.a;
+  }
+  float wash = 0.34 + 0.06 * mine + 0.28 * rimmed;
+  return tone * mix(vec3(1.0), gang, owned * wash);
 }
 
 vec3 shade(vec2 cp) {
@@ -169,12 +203,16 @@ vec3 shade(vec2 cp) {
   // How close the turf's edge is: there the blurred turf isn't this gang's alone.
   vec3 around = 0.5 * (textureLod(uTurf, tuv, 1.6).rgb + textureLod(uTurf, tuv, 2.8).rgb);
   float rimmed = owned * smoothstep(0.01, 0.26, distance(around, gang));
+  // Black turf by day adds no light to the blur: go by how much of it is held.
+  if (uDay) rimmed = max(rimmed, owned * smoothstep(0.02, 0.45, 1.0 - 0.5 * (near.a + far.a)));
   float fill = 0.030 + 0.190 * rimmed * rimmed;
   vec3 lamps = vec3(0.594);
   vec3 light = mix(lamps * 0.85, gang * (1.0 + 0.45 * mine), owned);
   vec3 col;
 
-  if (kind == ${KIND.water}) {
+  if (uDay) {
+    col = daylight(cp, b, kind, gang, owned, mine, rimmed);
+  } else if (kind == ${KIND.water}) {
     float r1 = noise(vec2(cp.x * 0.10, cp.y * 0.55 + uTime * 0.5));
     // Waves too small for the screen would be speckle.
     float ripple = smoothstep(0.62, 0.95, r1) * (1.0 - 0.7 * smoothstep(0.7, 1.8, D / uScale));
@@ -247,13 +285,15 @@ vec3 shade(vec2 cp) {
     vec2 off = fract(cp / 26.0) - 0.3 - 0.4 * vec2(hash(car + 3.0), hash(car + 9.0));
     float turn = sin(uTime * 4.5 + hash(car) * 6.28);
     vec3 lamp = turn > 0.0 ? vec3(1.0, 0.05, 0.08) : vec3(0.08, 0.22, 1.0);
-    col = col * 0.4 + lamp * abs(turn) * step(0.45, hash(car + 17.0)) * 0.9 * exp(-dot(off, off) * 16.0);
+    float glow = abs(turn) * step(0.45, hash(car + 17.0)) * 0.9 * exp(-dot(off, off) * 16.0);
+    col = uDay ? mix(col * 0.75, lamp, glow) : col * 0.4 + lamp * glow;
   }
 
   // Terrain view: the paler the ground, the faster it falls.
   if (uSurvey > 0.0 && kind != ${KIND.water}) {
     int hard = int(texelFetch(uTerrain, max(at - ivec2(0, kind == ${WALL} ? 2 : 0), ivec2(0)), 0).r * 255.0 + 0.5);
     float tone = hard <= 1 ? 0.60 : hard == 2 ? 0.15 : 0.022;
+    if (uDay) tone = hard <= 1 ? 0.96 : hard == 2 ? 0.68 : 0.40;
     vec3 flat_ = mix(vec3(tone), gang * tone * 1.3, owned * 0.3);
     col = mix(col, flat_ * (kind == ${WALL} ? 0.75 : 1.0), uSurvey * 0.94);
   }
@@ -262,16 +302,22 @@ vec3 shade(vec2 cp) {
   if (kind != ${KIND.water}) {
     float r = clamp(2.6 / uScale, 0.30, 0.95);
     float edge = 1.0 - smoothstep(r * 0.55, r, lead);
-    if (id > 0) col = mix(col, mix(gang, vec3(1.0), 0.12 + 0.55 * mine), edge * 0.92);
+    if (id > 0) col = mix(col, mix(gang, vec3(uDay ? 0.0 : 1.0), 0.12 + 0.55 * mine), edge * 0.92);
     float heat = texture(uHeat, tuv).r;
-    col += mix(gang, vec3(0.870), 0.45) * heat * heat * 0.42;
+    if (uDay) col = mix(col, gang, heat * heat * 0.5);
+    else col += mix(gang, vec3(0.870), 0.45) * heat * heat * 0.42;
     // Muzzle flashes where the fight is.
     vec2 spot = floor(cp / 6.0);
     float shot = step(0.93, hash(spot + floor(uTime * 14.0) * 7.3));
     vec2 off = fract(cp / 6.0) - 0.5;
-    col += vec3(1.4) * shot * step(0.45, heat) * exp(-dot(off, off) * 22.0) * clamp(uScale / 4.0, 0.3, 1.0);
+    float flash = shot * step(0.45, heat) * exp(-dot(off, off) * 22.0) * clamp(uScale / 4.0, 0.3, 1.0);
+    col = uDay ? mix(col, vec3(0.05), flash) : col + 1.4 * flash;
   }
-  if (uSpot > 0.0) col = mix(col, id == uPicked ? col * 1.5 + gang * 0.16 : col * 0.3, uSpot);
+  if (uSpot > 0.0) {
+    vec3 picked = uDay ? mix(col, gang, 0.35) : col * 1.5 + gang * 0.16;
+    vec3 rest = uDay ? mix(col, vec3(0.955), 0.7) : col * 0.3;
+    col = mix(col, id == uPicked ? picked : rest, uSpot);
+  }
   return col;
 }
 
@@ -283,6 +329,6 @@ void main() {
   vec3 c = shade(at + j * vec2(-0.25, -0.75)) + shade(at + j * vec2(0.75, -0.25))
          + shade(at + j * vec2(-0.75, 0.25)) + shade(at + j * vec2(0.25, 0.75));
   c *= 0.25;
-  c = 1.0 - exp(-c * 2.1);             // soft shoulder, so lit streets never clip
+  if (!uDay) c = 1.0 - exp(-c * 2.1);  // soft shoulder, so lit streets never clip
   o = vec4(c, 1.0);
 }`;

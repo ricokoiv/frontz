@@ -1,5 +1,6 @@
 import { DETAIL } from "./cityLayer";
 import type { Strip } from "./cityPixels";
+import { byLight, isDay } from "./day";
 import { BAKE, CITY, FULLSCREEN, TURF } from "./shaders";
 
 export type Rgb = readonly [number, number, number];
@@ -275,7 +276,7 @@ export class CityRenderer {
   }
 
   setColor(id: number, c: Rgb) {
-    this.palette.set([...c, 255], id * 4);
+    this.palette.set([...byLight(c), 255], id * 4);
     this.sendPalette();
   }
 
@@ -443,6 +444,7 @@ export class CityRenderer {
     gl.uniform1f(this.u(p, "uScale"), this.cam.scale * dpr);
     gl.uniform2f(this.u(p, "uRes"), w, h);
     gl.uniform1f(this.u(p, "uTime"), time);
+    gl.uniform1i(this.u(p, "uDay"), +isDay());
     gl.uniform1i(this.u(p, "uMe"), this.me);
     gl.uniform1i(this.u(p, "uPicked"), this.spot.id);
     gl.uniform1f(this.u(p, "uSpot"), this.spot.on);

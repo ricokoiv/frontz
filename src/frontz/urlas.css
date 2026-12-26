@@ -4,8 +4,11 @@
  */
 [data-urlas] {
   --beer: #e39a1c;
-  /* Two white stripes on black, 18px. */
-  --stripes: repeating-linear-gradient(#fff 0 4px, #000 4px 10px);
+  /* Two white stripes on black, 18px. By day, black on white. */
+  --stripes: repeating-linear-gradient(
+    var(--white) 0 4px,
+    var(--black) 4px 10px
+  );
 }
 /* Cloth: the same components, black on white. */
 [data-urlas] :is(.card, .sheet) {
@@ -22,6 +25,9 @@
   width: 58px;
   height: 58px;
 }
+[data-day] .crest {
+  filter: invert(1);
+}
 
 /* Start screen: the seam of a track pant runs down the edge. */
 [data-urlas] .menu {
@@ -32,13 +38,13 @@
   position: fixed;
   inset: 0 0 0 auto;
   width: 40px;
-  /* The last 40% is black, so no stripe touches the edge of the screen. */
+  /* The last 40% is plain, so no stripe touches the edge of the screen. */
   background: linear-gradient(
     90deg,
-    #fff 20%,
-    #000 20% 40%,
-    #fff 40% 60%,
-    #000 60%
+    var(--white) 20%,
+    var(--black) 20% 40%,
+    var(--white) 40% 60%,
+    var(--black) 60%
   );
 }
 [data-urlas] .sheet {
@@ -58,6 +64,10 @@
   inset: -18px 0 auto;
   height: 14px;
   background: var(--stripes);
+}
+/* A pale map would show between the stripes and the dock. */
+[data-day][data-urlas] .dock::before {
+  height: 18px;
 }
 [data-urlas] .about {
   margin-bottom: 18px;
@@ -107,24 +117,38 @@
 [data-urlas] .send input::-webkit-slider-thumb {
   width: 11px;
   height: 14px;
-  background: linear-gradient(90deg, #fff 4px, #000 4px 7px, #fff 7px);
+  background: linear-gradient(
+    90deg,
+    var(--white) 4px,
+    var(--black) 4px 7px,
+    var(--white) 7px
+  );
 }
 [data-urlas] .send input::-moz-range-thumb {
   width: 11px;
   height: 14px;
-  background: linear-gradient(90deg, #fff 4px, #000 4px 7px, #fff 7px);
+  background: linear-gradient(
+    90deg,
+    var(--white) 4px,
+    var(--black) 4px 7px,
+    var(--white) 7px
+  );
 }
 [data-urlas] .end {
   background:
     linear-gradient(
       112deg,
       transparent 67%,
-      #fff 67% 72%,
-      #000 72% 77%,
-      #fff 77% 82%,
+      var(--white) 67% 72%,
+      var(--black) 72% 77%,
+      var(--white) 77% 82%,
       transparent 82%
     ),
-    linear-gradient(0deg, #000 0, rgb(0 0 0 / 0.6) 100%);
+    linear-gradient(
+      0deg,
+      var(--black) 0,
+      color-mix(in srgb, var(--black) 60%, transparent) 100%
+    );
 }
 
 /* Litres run longer than dollars. */
