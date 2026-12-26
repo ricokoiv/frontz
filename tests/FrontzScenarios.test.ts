@@ -51,7 +51,7 @@ async function open(key: string, city: (typeof CITIES)[number]) {
     infiniteGold: false,
     winThresholdTenths: 650,
     streetMoves: true,
-    disabledUnits: [UnitType.HydrogenBomb, UnitType.MIRV, UnitType.Warship],
+    disabledUnits: [UnitType.MIRV, UnitType.Warship],
   });
   let winner: unknown;
   const onTick = (
@@ -142,7 +142,10 @@ describe.each(CITIES)("Frontz test states in %s", (...city) => {
     }
   });
 
-  test("a raid lands without a lawyer and is called off with one", async () => {
+  test.each([
+    ["raid", UnitType.AtomBomb],
+    ["sweep", UnitType.HydrogenBomb],
+  ] as const)("a %s lands unless there is a lawyer", async (_, unit) => {
     for (const [key, lands] of [
       ["raided", true],
       ["lawyer", false],
@@ -152,13 +155,17 @@ describe.each(CITIES)("Frontz test states in %s", (...city) => {
       run(300, [
         {
           type: "build_unit",
-          unit: UnitType.AtomBomb,
+          unit,
           tile: home,
           clientID: FOE,
         },
       ]);
       expect(game.stats().stats()[FOE]?.bombs).toBeDefined();
       expect(game.hasFallout(home)).toBe(lands);
+      // The next sweep costs more, landed or not. Raids stay as they are.
+      expect(game.unitInfo(unit).cost(game, game.player(gangID(1)))).toBe(
+        unit === UnitType.HydrogenBomb ? 1_500_000n : 150_000n,
+      );
     }
   });
 });

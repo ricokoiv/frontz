@@ -26,6 +26,8 @@ export const URLAS_ICONS: Partial<Record<string, string>> = {
     "M5 4h4l1.500 4.500L8 10.500c1 2.500 3 4.500 5.500 5.500l2-2.500L20 15v4c0 1-1 2-2 2C10 20.500 3.500 14 3 6c0-1 1-2 2-2M14 4.500a6 6 0 0 1 5.500 5.500",
   // A speaker, crossed out.
   raid: "M4 9.500v5h3.500L13 19V5L7.500 9.500zM16.500 9.500l5 5M21.500 9.500l-5 5",
+  // A stage, crossed out.
+  sweep: "M3 20V8l9-4.500L21 8v12M3 8h18M2 20h20M9 11.500l6 6M15 11.500l-6 6",
   // Through the door.
   sleepers:
     "M11 3.500h9v17h-9M11 3.500v4M11 16.500v4M3 12h11M10.500 8.500 14 12l-3.500 3.500",

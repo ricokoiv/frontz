@@ -371,8 +371,18 @@ export class EngineConfig extends Config {
           () => (this.streetPrices() ? 150_000 : 750_000),
           UnitType.AtomBomb,
         );
-      case UnitType.HydrogenBomb:
-        return this.costWrapper(() => 5_000_000, UnitType.HydrogenBomb);
+      case UnitType.HydrogenBomb: {
+        const first = this.costWrapper(() =>
+          this.streetPrices() ? 1_000_000 : 5_000_000,
+        );
+        // By launches, not units owned: a bomb is gone once it lands.
+        return (game: Game, player: Player, extraUnits: number = 0) => {
+          const price = first(game, player);
+          if (!this.streetPrices() || price === 0n) return price;
+          const used = player.unitsConstructed(type) + extraUnits;
+          return price + BigInt(used) * 500_000n;
+        };
+      }
       case UnitType.MIRV:
         return (game: Game, player: Player) => {
           if (

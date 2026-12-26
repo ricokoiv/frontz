@@ -73,8 +73,8 @@ const HOLD_AT = 40;
 /** Share of the city that wins, in tenths of a percent. OpenFront's 80% drags. */
 const WIN_TENTHS = 650;
 
-/** No navy, and one size of police raid: the atom bomb, silo and SAM in new clothes. */
-const DISABLED = [UnitType.HydrogenBomb, UnitType.MIRV, UnitType.Warship];
+/** No navy. Police raids and sweeps are the atom and hydrogen bomb in new clothes. */
+const DISABLED = [UnitType.MIRV, UnitType.Warship];
 
 export function newGame(
   o: Pick<MatchOptions, "city" | "difficulty">,

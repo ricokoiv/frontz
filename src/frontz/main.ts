@@ -67,7 +67,7 @@ const LEVELS: [Difficulty, string][] = [
   [Difficulty.Hard, "Hard"],
   [Difficulty.Impossible, "Brutal"],
 ];
-/** Buildings first, then the moves aimed at a rival. Keys 1 to 9, in order. */
+/** Buildings first, then the moves aimed at a rival. Keys 1 to 9 and 0, in order. */
 const TOOLS = [
   { key: UnitType.City, text: "safehouse" },
   { key: UnitType.Factory, text: "garage" },
@@ -78,17 +78,26 @@ const TOOLS = [
   { key: "raid", text: "raid" },
   { key: "sleepers", text: "sleepers" },
   { key: "gang_war", text: "gang_war" },
+  { key: "sweep", text: "sweep" },
 ] as const;
 type Tool = (typeof TOOLS)[number];
 const AIMED = 6;
 const isAimed = (t: Tool) => TOOLS.indexOf(t) >= AIMED;
+/** The police's work: an inside man calls it in, a lawyer calls it off. */
+const isPolice = (t: Tool) => t.key === "raid" || t.key === "sweep";
+const isBust = (type: UnitType) =>
+  type === UnitType.AtomBomb || type === UnitType.HydrogenBomb;
+/** The key that picks a tool: the tenth is 0. */
+const keyOf = (t: Tool) => (TOOLS.indexOf(t) + 1) % 10;
 /** What the engine builds for a tool; the street moves build nothing. */
 const unitOf = (t: Tool) =>
   t.key === "raid"
     ? UnitType.AtomBomb
-    : t.key === "sleepers" || t.key === "gang_war"
-      ? null
-      : t.key;
+    : t.key === "sweep"
+      ? UnitType.HydrogenBomb
+      : t.key === "sleepers" || t.key === "gang_war"
+        ? null
+        : t.key;
 /** A text in Urlas Room's words, when that style is on and has them. */
 const say = (key: string, params?: Record<string, string>) => {
   if (pick.urlas) {
@@ -651,7 +660,10 @@ const seen = {
   note: -1,
   attacks: new Set<string>(),
   units: new Set<number>(),
-  raids: new Map<number, { tile: number; mine: boolean; atMe: boolean }>(),
+  raids: new Map<
+    number,
+    { tile: number; sweep: boolean; mine: boolean; atMe: boolean }
+  >(),
   ended: false,
 };
 
@@ -712,22 +724,29 @@ function react(m: Match, changed: number[]) {
 
   const flying = new Map<
     number,
-    { tile: number; mine: boolean; atMe: boolean }
+    { tile: number; sweep: boolean; mine: boolean; atMe: boolean }
   >();
   for (const u of v.units()) {
     const tile = u.targetTile();
-    if (u.type() !== UnitType.AtomBomb || tile === undefined) continue;
+    if (!isBust(u.type()) || tile === undefined) continue;
     const known = seen.raids.get(u.id());
     const o = v.owner(tile);
     const raid = known ?? {
       tile,
+      sweep: u.type() === UnitType.HydrogenBomb,
       mine: u.owner().isMe(),
       atMe: o.isPlayer() && o.isMe(),
     };
     flying.set(u.id(), raid);
     if (known !== undefined) continue;
     const at = { x: v.x(tile), y: v.y(tile) };
-    if (raid.atMe) m.note(say("raid_incoming"), "bad", "siren", at);
+    if (raid.atMe)
+      m.note(
+        say(raid.sweep ? "sweep_incoming" : "raid_incoming"),
+        "bad",
+        "siren",
+        at,
+      );
     else if (raid.mine) sound.play("siren");
   }
   for (const [id, raid] of seen.raids) {
@@ -735,7 +754,7 @@ function react(m: Match, changed: number[]) {
     const x = v.x(raid.tile);
     if (v.hasFallout(raid.tile)) {
       sound.play("raid", panOf(x));
-      ring(x, v.y(raid.tile), [255, 255, 255], 150);
+      ring(x, v.y(raid.tile), [255, 255, 255], raid.sweep ? 400 : 150);
     } else if (raid.atMe) m.note(say("raid_called_off"), "good", "truce");
     else if (raid.mine) m.note(say("raid_stopped"), "bad", "betrayed");
   }
@@ -827,7 +846,7 @@ function onTick(changed: number[]) {
       .then(
         (list) => {
           for (const b of list)
-            costs.set(b.type === UnitType.AtomBomb ? "raid" : b.type, b.cost);
+            costs.set(TOOLS.find((t) => unitOf(t) === b.type)!.key, b.cost);
         },
         () => {},
       );
@@ -1088,13 +1107,11 @@ async function hover(sx: number, sy: number) {
   paint();
 }
 
-/** Costs known, cash in hand, and for a raid an inside man to call it in. */
+/** Costs known, cash in hand, and for the police an inside man to call it in. */
 function canUse(t: Tool, me: PlayerView) {
   const cost = costs.get(t.key);
   return (
-    cost !== undefined &&
-    me.gold() >= cost &&
-    (t.key !== "raid" || hasInsider(me))
+    cost !== undefined && me.gold() >= cost && (!isPolice(t) || hasInsider(me))
   );
 }
 const hasInsider = (me: PlayerView) =>
@@ -1105,15 +1122,15 @@ function reaches(m: Match): Reach[] {
   const v = m.view;
   const cfg = v.config();
   const out: Reach[] = [];
-  const blast = cfg.nukeMagnitudes(UnitType.AtomBomb).outer;
+  const blast = (type: UnitType) => cfg.nukeMagnitudes(type).outer;
   for (const u of v.units()) {
     const type = u.type();
     const mine = u.owner().isMe();
     const color = colorFor(u.owner());
-    if (type === UnitType.AtomBomb) {
+    if (isBust(type)) {
       const t = u.targetTile();
       if (t !== undefined)
-        out.push({ x: v.x(t), y: v.y(t), r: blast, color, threat: true });
+        out.push({ x: v.x(t), y: v.y(t), r: blast(type), color, threat: true });
       continue;
     }
     if (type !== UnitType.DefensePost && type !== UnitType.SAMLauncher)
@@ -1122,7 +1139,10 @@ function reaches(m: Match): Reach[] {
       renderer.survey > 0.5 ||
       hovered === u.id() ||
       (building?.key === type && mine) ||
-      (building?.key === "raid" && type === UnitType.SAMLauncher && !mine);
+      (building !== null &&
+        isPolice(building) &&
+        type === UnitType.SAMLauncher &&
+        !mine);
     if (!relevant) continue;
     const r =
       type === UnitType.DefensePost
@@ -1134,7 +1154,8 @@ function reaches(m: Match): Reach[] {
     const r = {
       [UnitType.DefensePost as string]: cfg.defensePostRange(),
       [UnitType.SAMLauncher as string]: cfg.samRange(1),
-      raid: blast,
+      raid: blast(UnitType.AtomBomb),
+      sweep: blast(UnitType.HydrogenBomb),
       sleepers: cfg.sleeperSpread(),
     }[building.key];
     if (r !== undefined)
@@ -1303,8 +1324,8 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyC") goHome();
   if (e.code === "Minus") setRatio(ratio - 0.05);
   if (e.code === "Equal") setRatio(ratio + 0.05);
-  const n = Number(e.key);
-  if (n >= 1 && n <= TOOLS.length) toggleBuild(TOOLS[n - 1]);
+  const tool = TOOLS.find((t) => e.key === String(keyOf(t)));
+  if (tool !== undefined) toggleBuild(tool);
   else if (e.key === "Escape") {
     building = asked = ghost = card = null;
     paint();
@@ -1833,11 +1854,10 @@ function standings(m: Match) {
 
 /** One tool: its key, how many you have, its name and price, and what it still needs. */
 function slot(t: Tool, me: PlayerView) {
-  const i = TOOLS.indexOf(t);
   const cost = costs.get(t.key);
   const unit = isAimed(t) ? null : unitOf(t);
   const owned = unit === null ? 0 : me.units(unit).length;
-  const lacking = t.key === "raid" && !hasInsider(me);
+  const lacking = isPolice(t) && !hasInsider(me);
   const short = cost !== undefined && me.gold() < cost;
   const needs = lacking
     ? say("tool_needs_insider", { name: nameOf(t) })
@@ -1847,7 +1867,7 @@ function slot(t: Tool, me: PlayerView) {
   const about = translateText("frontz.tool_key", {
     name: nameOf(t),
     does: doesOf(t),
-    key: i + 1,
+    key: keyOf(t),
   });
   // aria-disabled, not disabled: the keyboard can still reach what it says.
   return html`<button
@@ -1858,16 +1878,18 @@ function slot(t: Tool, me: PlayerView) {
     aria-disabled=${!canUse(t, me)}
     @click=${() => toggleBuild(t)}
   >
-    <kbd>${i + 1}</kbd>
+    <kbd>${keyOf(t)}</kbd>
     ${owned > 0 ? html`<span class="owned num">×${owned}</span>` : nothing}
     <svg viewBox="0 0 24 24" aria-hidden="true">
       ${svg`<path d=${(pick.urlas ? URLAS_ICONS[t.key] : undefined) ?? ICONS[t.key]!} />`}
     </svg>
     <b>${nameOf(t)}</b>
-    <small class="num">${cost === undefined ? "" : cash(cost)}</small>
+    <small class="num"
+      >${cost === undefined ? "" : cash(cost).replace(".00", "")}</small
+    >
     ${short ? html`<i class="saved" style="width:${(Number(me.gold()) / Number(cost)) * 100}%"></i>` : nothing}
     <span class="about" aria-hidden="true">
-      <strong>${nameOf(t)}</strong><kbd>${i + 1}</kbd>
+      <strong>${nameOf(t)}</strong><kbd>${keyOf(t)}</kbd>
       <span>${doesOf(t)}.</span>
       ${needs === "" ? nothing : html`<em>${needs}.</em>`}
       ${touch.matches && building === t ? html`<em>${translateText(isAimed(t) ? "frontz.hint_aim_touch" : "frontz.hint_place_touch")}</em>` : nothing}

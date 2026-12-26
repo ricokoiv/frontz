@@ -22,6 +22,9 @@ export const ICONS: Partial<Record<string, string>> = {
   [UnitType.SAMLauncher]:
     "M3.500 8.500h17V19h-17zM9 8.500V5.500h6v3M3.500 13h17",
   raid: "M6 18.500v-5.500a6 6 0 0 1 12 0v5.500M4 18.500h16M12 3.500V2M4.800 6.500l-1.100-1M19.200 6.500l1.100-1",
+  // The raid's siren, with a shield around it.
+  sweep:
+    "M12 2.500l8.500 3v6c0 5-3.500 8.500-8.500 10.500-5-2-8.500-5.500-8.500-10.500v-6zM8.500 15.500v-3a3.500 3.500 0 0 1 7 0v3M7 15.500h10M12 7V6",
   sleepers:
     "M12 9.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6.500 14a5.500 5.500 0 0 1 11 0M3 18h18M6 21h12",
   gang_war:
@@ -345,6 +348,20 @@ export class Labels {
         this.vehicle(vx, vy, nose, Math.max(5, s * 1.6), color, false);
       } else if (type === UnitType.AtomBomb) {
         this.chopper(sx, sy, angle, Math.max(9, s * 2.4), now);
+      } else if (type === UnitType.HydrogenBomb) {
+        // A sweep comes as three, the outer two a little behind.
+        const size = Math.max(10, s * 2.8);
+        for (const side of [-1, 1, 0]) {
+          const back = side === 0 ? 0 : size * 2.4;
+          const out = side * size * 2.2;
+          this.chopper(
+            sx - Math.cos(angle) * back - Math.sin(angle) * out,
+            sy - Math.sin(angle) * back + Math.cos(angle) * out,
+            angle,
+            size,
+            now + side * 90,
+          );
+        }
       } else if (type === UnitType.SAMMissile) {
         c.fillStyle = "#ffffff";
         c.fillRect(sx - 2.5, sy - 3.5, 5, 7);
