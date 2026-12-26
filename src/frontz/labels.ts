@@ -80,10 +80,10 @@ export class Labels {
   private tagsAt = 0;
   private ctx: CanvasRenderingContext2D;
   /** Where each moving unit was and is, to glide it between ticks. */
-  /** Where each van is drawn: a little behind where it is. */
-  private readonly vans = new Map<
+  /** Where each van and boat is drawn, a little behind where it is, and its wake. */
+  private readonly glides = new Map<
     number,
-    { x: number; y: number; at: number }
+    { x: number; y: number; wx: number; wy: number; at: number }
   >();
   private moves = new Map<
     number,
@@ -326,25 +326,16 @@ export class Labels {
         this.moves.set(u.id(), m);
       }
       const t = Math.min(1, (now - m.at) / 110);
-      const [sx, sy] = this.r.toScreen(
-        m.x0 + (m.x - m.x0) * t,
-        m.y0 + (m.y - m.y0) * t,
-      );
+      const gx = m.x0 + (m.x - m.x0) * t;
+      const gy = m.y0 + (m.y - m.y0) * t;
+      const [sx, sy] = this.r.toScreen(gx, gy);
       const angle = Math.atan2(m.y - m.y0, m.x - m.x0);
       if (type === UnitType.Train) {
         // One van per delivery: skip the carriages.
         if (u.trainType() !== TrainType.Engine) continue;
-        // It goes tile by tile, so a slanted street would be a staircase: draw
-        // it gliding after that spot instead, nose towards it.
-        const to = [m.x0 + (m.x - m.x0) * t, m.y0 + (m.y - m.y0) * t];
-        const van = this.vans.get(u.id()) ?? { x: to[0], y: to[1], at: now };
-        const k = 1 - Math.exp((van.at - now) / 160);
-        van.x += (to[0] - van.x) * k;
-        van.y += (to[1] - van.y) * k;
-        van.at = now;
-        this.vans.set(u.id(), van);
-        const [vx, vy] = this.r.toScreen(van.x, van.y);
-        const nose = Math.atan2(to[1] - van.y, to[0] - van.x);
+        const g = this.glide(u.id(), gx, gy, now);
+        const [vx, vy] = this.r.toScreen(g.x, g.y);
+        const nose = Math.atan2(gy - g.y, gx - g.x);
         this.vehicle(vx, vy, nose, Math.max(5, s * 1.6), color, false);
       } else if (type === UnitType.AtomBomb) {
         this.chopper(sx, sy, angle, Math.max(9, s * 2.4), now);
@@ -356,10 +347,12 @@ export class Labels {
         type === UnitType.TradeShip
       ) {
         const raid = type === UnitType.TransportShip;
+        const g = this.glide(u.id(), gx, gy, now);
+        const [bx, by] = this.r.toScreen(g.x, g.y);
         this.vehicle(
-          sx,
-          sy,
-          angle,
+          bx,
+          by,
+          Math.atan2(g.y - g.wy, g.x - g.wx),
           Math.max(raid ? 9 : 6, s * (raid ? 2.6 : 1.8)),
           color,
           true,
@@ -368,14 +361,14 @@ export class Labels {
           c.font = `700 13px "Satoshi", "Mona Sans Variable", sans-serif`;
           c.lineWidth = 4;
           c.strokeStyle = "rgb(0 0 0 / 0.5)";
-          this.number(crew(u.troops()), sx, sy - 11, "#ffffff");
+          this.number(crew(u.troops()), bx, by - 11, "#ffffff");
         }
       }
     }
     for (const id of this.moves.keys())
       if (!seen.has(id)) {
         this.moves.delete(id);
-        this.vans.delete(id);
+        this.glides.delete(id);
       }
 
     this.drawPulses(now);
@@ -531,6 +524,27 @@ export class Labels {
       c.strokeStyle = "#000000";
       this.number(String(level), sx + size * 0.52, sy - size * 0.28, "#ffffff");
     }
+  }
+
+  /**
+   * Vans and boats go tile by tile, so a slanted route would be a staircase:
+   * they glide after their spot instead. A boat also points away from its wake,
+   * a second point gliding after it, which turns it slower still.
+   */
+  private glide(id: number, x: number, y: number, now: number) {
+    const g = this.glides.get(id) ?? { x, y, wx: x, wy: y, at: now };
+    const k = 1 - Math.exp((g.at - now) / 160);
+    g.x += (x - g.x) * k;
+    g.y += (y - g.y) * k;
+    // The wake never catches up, so a boat keeps its heading when paused.
+    if (Math.hypot(g.x - g.wx, g.y - g.wy) > 0.5) {
+      const w = 1 - Math.exp((g.at - now) / 300);
+      g.wx += (g.x - g.wx) * w;
+      g.wy += (g.y - g.wy) * w;
+    }
+    g.at = now;
+    this.glides.set(id, g);
+    return g;
   }
 
   /** The police fly in. */
