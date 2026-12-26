@@ -31,9 +31,9 @@ export const URLAS_ICONS: Partial<Record<string, string>> = {
   // Through the door.
   sleepers:
     "M11 3.500h9v17h-9M11 3.500v4M11 16.500v4M3 12h11M10.500 8.500 14 12l-3.500 3.500",
-  // A cassette.
-  gang_war:
-    "M2.500 5.500h19v13h-19zM8 13.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4M16 13.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4M10 11.500h4M6.500 18.500 8 16h8l1.500 2.500",
+  // A boat with a mast, on the air.
+  speedboat:
+    "M2.500 15h19l-3 5H5.500zM12 15V7.500M9.500 15l2.500-7.500 2.500 7.500M8.500 9.500a4.500 4.500 0 0 1 0-6M15.500 9.500a4.500 4.500 0 0 0 0-6",
 };
 
 /** A 1.5 litre bottle, filled, in a 9 by 21 box. */

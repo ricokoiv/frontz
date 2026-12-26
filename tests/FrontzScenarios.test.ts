@@ -52,7 +52,7 @@ async function open(key: string, city: (typeof CITIES)[number]) {
     infiniteGold: false,
     winThresholdTenths: 650,
     streetMoves: true,
-    disabledUnits: [UnitType.MIRV, UnitType.Warship],
+    disabledUnits: [UnitType.MIRV],
   });
   let winner: unknown;
   const onTick = (

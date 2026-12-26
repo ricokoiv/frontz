@@ -3,7 +3,6 @@ import {
   PlayerType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
-import type { StreetMove } from "@openfront/engine-api/Schemas";
 import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
 import { frontz as strings } from "../resources/lang/en.json";
 import { CITIES } from "../src/frontz/cities";
@@ -21,6 +20,7 @@ const cfg = new EngineConfig(
 const units: Record<string, UnitType> = {
   raid: UnitType.AtomBomb,
   sweep: UnitType.HydrogenBomb,
+  speedboat: UnitType.Warship,
 };
 /** Someone who has built nothing yet. */
 const nobody = {
@@ -33,8 +33,8 @@ const nobody = {
 test("the guide's prices are the engine's", () => {
   for (const [key, price] of Object.entries(PRICES)) {
     const real =
-      key === "sleepers" || key === "gang_war"
-        ? cfg.streetMoveCost(key as StreetMove, [])
+      key === "sleepers"
+        ? cfg.streetMoveCost(key, [])
         : cfg
             .unitInfo(units[key] ?? (key as UnitType))
             .cost({} as never, nobody as never);

@@ -15,7 +15,7 @@ export const PRICES: Record<string, number> = {
   [UnitType.MissileSilo]: 250_000,
   raid: 150_000,
   sleepers: 100_000,
-  gang_war: 300_000,
+  speedboat: 250_000,
   sweep: 1_000_000,
 };
 

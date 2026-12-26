@@ -9,7 +9,7 @@ import { html, nothing, render, svg } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { frontz as strings } from "../../resources/lang/en.json";
 import { setStandaloneTranslations, translateText } from "../client/Translate";
-import type { PlayerView } from "../client/view";
+import type { PlayerView, UnitView } from "../client/view";
 import { CITIES, type CityDef } from "./cities";
 import { cityStrips } from "./cityStrips";
 import { isDay, tintBar, toggleDay } from "./day";
@@ -80,9 +80,9 @@ const TOOLS = [
   { key: UnitType.DefensePost, text: "lookout" },
   { key: UnitType.SAMLauncher, text: "lawyer" },
   { key: UnitType.MissileSilo, text: "insider" },
+  { key: "speedboat", text: "speedboat" },
   { key: "raid", text: "raid" },
   { key: "sleepers", text: "sleepers" },
-  { key: "gang_war", text: "gang_war" },
   { key: "sweep", text: "sweep" },
 ] as const;
 type Tool = (typeof TOOLS)[number];
@@ -102,9 +102,11 @@ const unitOf = (t: Tool) =>
     ? UnitType.AtomBomb
     : t.key === "sweep"
       ? UnitType.HydrogenBomb
-      : t.key === "sleepers" || t.key === "gang_war"
-        ? null
-        : t.key;
+      : t.key === "speedboat"
+        ? UnitType.Warship
+        : t.key === "sleepers"
+          ? null
+          : t.key;
 /** A text in Urlas Room's words, when that style is on and has them. */
 const say = (key: string, params?: Record<string, string>) => {
   if (pick.urlas) {
@@ -169,6 +171,8 @@ let building: Tool | null = null;
 /** A tapped tool that can't be used yet: only its description opens. */
 let asked: Tool | null = null;
 let ghost: Ghost | null = null;
+/** Your speedboat waiting for orders, and the water it can get to. */
+let steer: { id: number; water: Uint8Array } | null = null;
 let costs = new Map<string, bigint>();
 /** The terrain view: held with Space, or switched on in the clock bar. */
 let surveying = false;
@@ -664,7 +668,7 @@ function leave() {
   match?.stop();
   match = null;
   lobby?.leaveMatch();
-  building = asked = ghost = card = tip = glide = null;
+  building = asked = ghost = steer = card = tip = glide = null;
   labels.fronts.clear();
   point(0);
   before = null;
@@ -725,16 +729,21 @@ function react(m: Match, changed: number[]) {
   }
 
   for (const { move, by, tile } of m.hits.splice(0))
-    m.note(
-      say(move === "sleepers" ? "sleepers_in" : "gang_war_on_you", {
-        name: by,
-      }),
-      "bad",
-      "betrayed",
-      { x: v.x(tile), y: v.y(tile) },
-    );
+    m.note(say(`${move}_in`, { name: by }), "bad", "betrayed", {
+      x: v.x(tile),
+      y: v.y(tile),
+    });
+  for (const { what, name, gold } of m.boats.splice(0)) {
+    const text = say(what, { name, cash: cash(gold) });
+    // A busy speedboat takes one after another; once at a time is enough.
+    if (m.notes.some((n) => n.text === text && v.ticks() - n.tick < 120))
+      continue;
+    if (what === "cargo_taken") m.note(text, "good", "truce");
+    else m.note(text, "bad", "betrayed");
+  }
+  if (steer !== null && steered(me) === undefined) steer = ghost = null;
 
-  const units = me.units().filter((u) => ICONS[u.type()] !== undefined);
+  const units = me.units().filter(isOwned);
   for (const u of units) {
     if (seen.units.has(u.id())) continue;
     const x = v.x(u.tile());
@@ -787,6 +796,40 @@ function react(m: Match, changed: number[]) {
   for (const t of changed) if ((state[t] & 0xfff) === id) taken++;
   sound.taking(taken);
   sound.setZoom(renderer.cam.scale);
+}
+
+/** What you own on the map: buildings, and speedboats. */
+const isOwned = (u: UnitView) =>
+  ICONS[u.type()] !== undefined || u.type() === UnitType.Warship;
+
+const steered = (me: PlayerView) =>
+  me.units(UnitType.Warship).find((u) => u.id() === steer?.id);
+
+/** Your speedboat at a spot on the screen. */
+function boatAt(me: PlayerView, sx: number, sy: number) {
+  const v = match!.view;
+  let near = touch.matches ? 30 : 20;
+  let found: UnitView | undefined;
+  for (const u of me.units(UnitType.Warship)) {
+    const [x, y] = renderer.toScreen(v.x(u.tile()) + 0.5, v.y(u.tile()) + 0.5);
+    const d = Math.hypot(x - sx, y - sy);
+    if (d < near) [near, found] = [d, u];
+  }
+  return found;
+}
+
+/** All the water you can get to from a tile without going ashore. */
+function waterFrom(v: Match["view"], tile: number) {
+  const water = new Uint8Array(v.width() * v.height());
+  water[tile] = 1;
+  const queue = [tile];
+  for (let t = queue.pop(); t !== undefined; t = queue.pop())
+    for (const n of v.neighbors(t)) {
+      if (water[n] === 1 || !v.isWater(n)) continue;
+      water[n] = 1;
+      queue.push(n);
+    }
+  return water;
 }
 
 /** Your crew runs from your turf to the block you clicked. */
@@ -908,26 +951,21 @@ async function act(sx: number, sy: number) {
   if (!me.isAlive()) return;
   if (building !== null) {
     const tool = building;
-    if (tool.key === "sleepers" || tool.key === "gang_war") {
+    if (tool.key === "sleepers") {
       const o = v.owner(tile);
       if (!o.isPlayer() || o.isMe() || me.isAlliedWith(o)) return;
-      if (tool.key === "gang_war" && !(await hasNeighbour(v, o))) {
-        match?.note(say("gang_war_alone", { name: o.displayName() }));
-        return;
-      }
-      if (match === null || building !== tool) return;
       match.send({
         type: "street_move",
         move: tool.key,
         tile,
         troops: Math.floor(me.troops() * ratio),
       });
-      const said =
-        tool.key === "sleepers" ? "sleepers_out" : "gang_war_started";
-      match.note(say(said, { name: o.displayName() }), "good", "attack", {
-        x: at[0],
-        y: at[1],
-      });
+      match.note(
+        say("sleepers_out", { name: o.displayName() }),
+        "good",
+        "attack",
+        { x: at[0], y: at[1] },
+      );
       building = ghost = null;
       paint();
       return;
@@ -945,6 +983,25 @@ async function act(sx: number, sy: number) {
       match.send({ type: "build_unit", unit: type, tile });
     else return;
     building = ghost = null;
+    paint();
+    return;
+  }
+  const boat = boatAt(me, sx, sy);
+  if (boat !== undefined && boat.id() !== steer?.id) {
+    steer = { id: boat.id(), water: waterFrom(v, boat.tile()) };
+    ghost = tip = null;
+    sound.play("click");
+    paint();
+    return;
+  }
+  if (steer !== null) {
+    // Anywhere it can't go only lets go of it: no attack by accident.
+    if (boat === undefined && steer.water[tile] === 1) {
+      match.send({ type: "move_warship", unitIds: [steer.id], tile });
+      sound.play("attack", panOf(at[0]));
+      ring(at[0] + 0.5, at[1] + 0.5, myColor(), 38);
+    }
+    steer = ghost = null;
     paint();
     return;
   }
@@ -1008,23 +1065,6 @@ function sendCrew(tile: number, by: "attack" | "boat") {
         },
   );
   sendOff(me, v.x(tile), v.y(tile));
-}
-
-/** Whether a gang war can start: some gang other than yours borders this one. */
-async function hasNeighbour(v: Match["view"], p: PlayerView) {
-  const { borderTiles } = await p.borderTiles();
-  for (const t of borderTiles)
-    for (const n of v.neighbors(t)) {
-      const o = v.owner(n);
-      if (
-        o.isPlayer() &&
-        !o.isMe() &&
-        o.type() === PlayerType.Nation &&
-        o.smallID() !== p.smallID()
-      )
-        return true;
-    }
-  return false;
 }
 
 /** Around the pointer, but clear of the edges and the dock, facts and all. */
@@ -1112,7 +1152,12 @@ async function hover(sx: number, sy: number) {
           icon: tool.key,
           x: at[0],
           y: at[1],
-          ok: isPolice(tool) ? !mine : mine,
+          ok:
+            tool.key === "speedboat"
+              ? v.isWater(tile)
+              : isPolice(tool)
+                ? !mine
+                : mine,
           routes,
         };
         tip = null;
@@ -1149,22 +1194,32 @@ async function hover(sx: number, sy: number) {
     paint();
     return;
   }
+  if (steer !== null) {
+    const ok = steer.water[tile] === 1;
+    ghost = { icon: "speedboat", x: at[0], y: at[1], ok, routes: [] };
+    tip = null;
+    return;
+  }
   const o = v.owner(tile);
   if (o.isPlayer() && !o.isMe()) eyed = o.smallID();
   let near = 5;
   hovered = -1;
   for (const u of v.units()) {
-    if (ICONS[u.type()] === undefined) continue;
+    if (!isOwned(u)) continue;
     const d = Math.hypot(v.x(u.tile()) - at[0], v.y(u.tile()) - at[1]);
     if (d >= near) continue;
     near = d;
     hovered = u.id();
-    const tool = TOOLS.find((t) => t.key === u.type())!;
+    const tool = TOOLS.find((t) => unitOf(t) === u.type())!;
     tip = {
       x: sx + 16,
       y: sy + 18,
       name: nameOf(tool),
-      crew: u.owner().isMe() ? doesOf(tool) : u.owner().displayName(),
+      crew: !u.owner().isMe()
+        ? u.owner().displayName()
+        : tool.key === "speedboat"
+          ? translateText("frontz.speedboat_yours")
+          : doesOf(tool),
       color: css(colorFor(u.owner())),
     };
   }
@@ -1186,15 +1241,19 @@ async function hover(sx: number, sy: number) {
   paint();
 }
 
-/** Costs known, cash in hand, and for the police an inside man to call it in. */
+/** Costs known, cash in hand, and the building it takes. */
 function canUse(t: Tool, me: PlayerView) {
   const cost = costs.get(t.key);
-  return (
-    cost !== undefined && me.gold() >= cost && (!isPolice(t) || hasInsider(me))
-  );
+  return cost !== undefined && me.gold() >= cost && lacks(t, me) === null;
 }
-const hasInsider = (me: PlayerView) =>
-  me.units(UnitType.MissileSilo).some((u) => !u.isUnderConstruction());
+/** The building a tool can't do without, while you have none that works. */
+function lacks(t: Tool, me: PlayerView) {
+  const has = (type: UnitType) =>
+    me.units(type).some((u) => !u.isUnderConstruction());
+  if (isPolice(t) && !has(UnitType.MissileSilo)) return "insider";
+  if (t.key === "speedboat" && !has(UnitType.Port)) return "docks";
+  return null;
+}
 
 /** Everyone who'd get a raid of yours called off, open for business or not. */
 const rivalLawyers = (m: Match) =>
@@ -1221,6 +1280,16 @@ function reaches(m: Match): Reach[] {
         out.push({ x: v.x(t), y: v.y(t), r: blast(type), color, threat: true });
       continue;
     }
+    if (type === UnitType.Warship) {
+      if (hovered === u.id() || steer?.id === u.id())
+        out.push({
+          x: v.x(u.tile()),
+          y: v.y(u.tile()),
+          r: cfg.warshipTargettingRange(),
+          color,
+        });
+      continue;
+    }
     if (type !== UnitType.DefensePost && type !== UnitType.SAMLauncher)
       continue;
     const relevant =
@@ -1238,21 +1307,22 @@ function reaches(m: Match): Reach[] {
       against.has(u) && !u.isUnderConstruction() && !u.isInCooldown();
     out.push({ x: v.x(u.tile()), y: v.y(u.tile()), r, color, barred });
   }
-  if (ghost !== null && building !== null) {
+  if (ghost !== null && (building !== null || steer !== null)) {
     const r = {
+      speedboat: cfg.warshipTargettingRange(),
       [UnitType.DefensePost as string]: cfg.defensePostRange(),
       [UnitType.SAMLauncher as string]: cfg.samRange(1),
       raid: blast(UnitType.AtomBomb),
       sweep: blast(UnitType.HydrogenBomb),
       sleepers: cfg.sleeperSpread(),
-    }[building.key];
+    }[building?.key ?? "speedboat"];
     if (r !== undefined)
       out.push({
         x: ghost.x,
         y: ghost.y,
         r,
         color: ghost.ok ? [255, 255, 255] : NO,
-        threat: isAimed(building),
+        threat: building === null || isAimed(building),
       });
   }
   return out;
@@ -1272,7 +1342,7 @@ function toggleBuild(type: Tool) {
   if (usable) building = building === type ? null : type;
   else if (touch.matches) building = null;
   else return;
-  ghost = null;
+  ghost = steer = null;
   paint();
   // The mouse may well be still, so don't wait for it to move.
   if (mouse !== null) {
@@ -1424,7 +1494,7 @@ addEventListener("keydown", (e) => {
   const tool = TOOLS.find((t) => e.key === String(keyOf(t)));
   if (tool !== undefined) toggleBuild(tool);
   else if (e.key === "Escape") {
-    building = asked = ghost = card = null;
+    building = asked = ghost = steer = card = null;
     paint();
   } else if (e.code === "Space" && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault();
@@ -2110,18 +2180,23 @@ function standings(m: Match) {
   </ol>`;
 }
 
+/** Where a tool goes, as its hints call it: a rival, your turf or the water. */
+const whereTo = (t: Tool) =>
+  t.key === "speedboat" ? "water" : isAimed(t) ? "aim" : "place";
+
 /** One tool: its key, how many you have, its name and price, and what it still needs. */
 function slot(t: Tool, me: PlayerView) {
   const cost = costs.get(t.key);
-  const unit = isAimed(t) ? null : unitOf(t);
+  const unit = isAimed(t) && t.key !== "speedboat" ? null : unitOf(t);
   const owned = unit === null ? 0 : me.units(unit).length;
-  const lacking = isPolice(t) && !hasInsider(me);
+  const lacking = lacks(t, me);
   const short = cost !== undefined && me.gold() < cost;
-  const needs = lacking
-    ? say("tool_needs_insider", { name: nameOf(t) })
-    : short
-      ? translateText("frontz.tool_short", { cash: cash(cost - me.gold()) })
-      : "";
+  const needs =
+    lacking !== null
+      ? say(`tool_needs_${lacking}`, { name: nameOf(t) })
+      : short
+        ? translateText("frontz.tool_short", { cash: cash(cost - me.gold()) })
+        : "";
   const about = translateText("frontz.tool_key", {
     name: nameOf(t),
     does: doesOf(t),
@@ -2150,7 +2225,7 @@ function slot(t: Tool, me: PlayerView) {
       <strong>${nameOf(t)}</strong><kbd>${keyOf(t)}</kbd>
       <span>${doesOf(t)}.</span>
       ${needs === "" ? nothing : html`<em>${needs}.</em>`}
-      ${touch.matches && building === t ? html`<em>${translateText(isAimed(t) ? "frontz.hint_aim_touch" : "frontz.hint_place_touch")}</em>` : nothing}
+      ${touch.matches && building === t ? html`<em>${translateText(`frontz.hint_${whereTo(t)}_touch`)}</em>` : nothing}
     </span>
   </button>`;
 }
@@ -2516,14 +2591,20 @@ function hint(m: Match) {
         ${
           (ghost?.flight?.stop ?? -1) !== -1
             ? say("hint_barred")
-            : translateText(
-                isAimed(building) ? "frontz.hint_aim" : "frontz.hint_place",
-                { does: doesOf(building) },
-              )
+            : translateText(`frontz.hint_${whereTo(building)}`, {
+                does: doesOf(building),
+              })
         }
       </p>
     </section>`;
   }
+  if (steer !== null)
+    return html`<section class="hint">
+      <h2>${say("tool_speedboat")}</h2>
+      <p>
+        ${translateText(touch.matches ? "frontz.hint_steer_touch" : "frontz.hint_steer")}
+      </p>
+    </section>`;
   if (
     m.me?.isAlive() === true &&
     m.share(m.me) < 0.006 &&
@@ -2699,6 +2780,7 @@ function frame(now: number) {
   renderer.survey +=
     (want - renderer.survey) * (calm ? 1 : Math.min(1, dt * 16));
   if (Math.abs(want - renderer.survey) < 0.01) renderer.survey = want;
+  labels.steered = steer?.id ?? 0;
   const spot = renderer.spot;
   if (pointed !== 0) spot.id = pointed;
   spot.on = calm

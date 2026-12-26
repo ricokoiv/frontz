@@ -235,7 +235,7 @@ export class NationWarshipBehavior {
         if (
           this.game.hasUnitNearby(
             target,
-            90,
+            this.game.config().warshipPatrolRange(),
             UnitType.Warship,
             this.player.id(),
             true,
@@ -244,7 +244,8 @@ export class NationWarshipBehavior {
             const patrolTile = p.warshipState().patrolTile;
             return (
               patrolTile !== undefined &&
-              this.game.manhattanDist(target, patrolTile) < 90
+              this.game.manhattanDist(target, patrolTile) <
+                this.game.config().warshipPatrolRange()
             );
           }).length > 0
         ) {

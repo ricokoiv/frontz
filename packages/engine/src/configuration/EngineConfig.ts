@@ -761,12 +761,9 @@ export class EngineConfig extends Config {
     return 50;
   }
 
+  /** Frontz: about half of OpenFront's, for rivers. So is warshipTargettingRange. */
   warshipPatrolRange(): number {
-    return 100;
-  }
-
-  warshipTargettingRange(): number {
-    return 130;
+    return 60;
   }
 
   warshipShellAttackRate(): number {

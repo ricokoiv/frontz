@@ -4,6 +4,7 @@ import {
   TrainType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
+import { maxHealthWithVeterancy } from "@openfront/engine-lib/game/Veterancy";
 import { ROAD_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
 import type { GameView, PlayerView, UnitView } from "../client/view";
 import { byLight } from "./day";
@@ -34,8 +35,9 @@ export const ICONS: Partial<Record<string, string>> = {
     "M12 2.500l8.500 3v6c0 5-3.500 8.500-8.500 10.500-5-2-8.500-5.500-8.500-10.500v-6zM8.500 15.500v-3a3.500 3.500 0 0 1 7 0v3M7 15.500h10M12 7V6",
   sleepers:
     "M12 9.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6.500 14a5.500 5.500 0 0 1 11 0M3 18h18M6 21h12",
-  gang_war:
-    "M4 4l12 12M20 4 8 16M5.500 14.500l4 4M18.500 14.500l-4 4M4 20l3-3M20 20l-3-3",
+  // Bow up, with its wake. Not under UnitType.Warship: those are drawn as buildings.
+  speedboat:
+    "M2.500 12.500 21.500 9l-4 7.500H5zM8 11.500l2-4.500h4l1.500 3M2.500 20c2 0 2-1.200 4-1.200s2 1.200 4 1.200 2-1.200 4-1.200 2 1.200 4 1.200",
   // The ring around a rival: over the border, by water, crew to a friend.
   attack: "M3.500 12h11M10.500 7.500l4.500 4.500-4.500 4.500M19.500 4v16",
   boat: "M3.500 15h17l-2.500 4.500H6zM11.500 15V4l6 7.500h-6",
@@ -154,6 +156,8 @@ export interface Front {
 export class Labels {
   /** By attack id. */
   fronts = new Map<string, Front>();
+  /** The speedboat about to get its orders, or 0. */
+  steered = 0;
   /** Where each front's tags are drawn, on their way to its spots. */
   private tags = new Map<string, { x: number; y: number }[]>();
   private tagsAt = 0;
@@ -609,6 +613,36 @@ export class Labels {
             now + side * 90,
           );
         }
+      } else if (type === UnitType.Shell) {
+        c.beginPath();
+        c.arc(sx, sy, Math.max(1.5, s * 0.35), 0, Math.PI * 2);
+        c.fillStyle = css(INK);
+        c.fill();
+      } else if (type === UnitType.Warship) {
+        const g = this.glide(u.id(), gx, gy, now);
+        const [bx, by] = this.r.toScreen(g.x, g.y);
+        const nose = Math.atan2(g.y - g.wy, g.x - g.wx);
+        this.speedboat(bx, by, nose, Math.max(12, s * 3), color);
+        if (u.id() === this.steered) {
+          c.beginPath();
+          c.arc(bx, by, Math.max(18, s * 4.5), 0, Math.PI * 2);
+          c.lineWidth = 2;
+          c.strokeStyle = css(INK);
+          c.stroke();
+        }
+        const max = maxHealthWithVeterancy(
+          view.config().unitInfo(type).maxHealth ?? 1,
+          u.veterancy(),
+          view.config().warshipVeterancyHealthBonus(),
+        );
+        if (u.health() < max) {
+          const w = Math.max(20, s * 5);
+          const top = by - Math.max(12, s * 3) - 5;
+          c.fillStyle = css(PAPER, 0.7);
+          c.fillRect(bx - w / 2 - 1, top - 1, w + 2, 5);
+          c.fillStyle = css(color);
+          c.fillRect(bx - w / 2, top, (w * u.health()) / max, 3);
+        }
       } else if (type === UnitType.SAMMissile) {
         c.fillStyle = css(INK);
         c.fillRect(sx - 2.5, sy - 3.5, 5, 7);
@@ -883,6 +917,44 @@ export class Labels {
     c.moveTo(0, -size);
     c.lineTo(0, size);
     c.stroke();
+    c.restore();
+  }
+
+  private speedboat(
+    x: number,
+    y: number,
+    angle: number,
+    size: number,
+    color: Rgb,
+  ) {
+    const c = this.ctx;
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    // Its wake, so it reads as fast next to a cargo boat.
+    c.beginPath();
+    c.moveTo(-size * 1.9, -size * 0.6);
+    c.lineTo(-size * 0.8, -size * 0.15);
+    c.moveTo(-size * 1.9, size * 0.6);
+    c.lineTo(-size * 0.8, size * 0.15);
+    c.lineWidth = Math.max(1, size * 0.1);
+    c.strokeStyle = css(INK, 0.5);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(size * 1.1, 0);
+    c.lineTo(size * 0.1, size * 0.38);
+    c.lineTo(-size * 0.85, size * 0.34);
+    c.lineTo(-size * 0.85, -size * 0.34);
+    c.lineTo(size * 0.1, -size * 0.38);
+    c.closePath();
+    c.fillStyle = css(color);
+    c.fill();
+    c.lineWidth = Math.max(1.5, size * 0.12);
+    c.strokeStyle = css(INK);
+    c.stroke();
+    // The windscreen.
+    c.fillStyle = css(PAPER);
+    c.fillRect(-size * 0.25, -size * 0.2, size * 0.3, size * 0.4);
     c.restore();
   }
 

@@ -2,7 +2,6 @@ import {
   Difficulty,
   GameMapSize,
   GameMapType,
-  PlayerType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import {
@@ -28,18 +27,26 @@ import { configOf, gangID, layOut, SCENARIOS } from "../src/frontz/scenarios";
 import { scriptedGameStart } from "./util/ScriptedGame";
 
 const ME = "HUMAN001";
-const DIR = "resources/maps/frontzzurich";
-const read = (f: string) => new Uint8Array(fs.readFileSync(`${DIR}/${f}`));
-const files = () => ({
-  map: GameMapType.FrontzZurich,
-  mapSize: GameMapSize.Normal,
-  manifest: JSON.parse(fs.readFileSync(`${DIR}/manifest.json`, "utf8")),
-  mapBin: read("map.bin"),
-  map4xBin: read("map4x.bin"),
-});
+const ZURICH = GameMapType.FrontzZurich;
+const HARBOUR = GameMapType.FrontzHongKong;
+const files = (map = ZURICH) => {
+  const dir = `resources/maps/${map === ZURICH ? "frontzzurich" : "frontzhongkong"}`;
+  const read = (f: string) => new Uint8Array(fs.readFileSync(`${dir}/${f}`));
+  return {
+    map,
+    mapSize: GameMapSize.Normal,
+    manifest: JSON.parse(fs.readFileSync(`${dir}/manifest.json`, "utf8")),
+    mapBin: read("map.bin"),
+    map4xBin: read("map4x.bin"),
+  };
+};
 
 /** The late game, with every gang's lookouts left out of `built`. */
-async function open(lookouts: boolean, difficulty = Difficulty.Medium) {
+async function open(
+  lookouts: boolean,
+  difficulty = Difficulty.Medium,
+  city = ZURICH,
+) {
   const late = SCENARIOS.late;
   const s = {
     ...late,
@@ -49,7 +56,7 @@ async function open(lookouts: boolean, difficulty = Difficulty.Medium) {
   };
   const start = {
     ...scriptedGameStart({
-      gameMap: GameMapType.FrontzZurich,
+      gameMap: city,
       gameMapSize: GameMapSize.Normal,
       difficulty,
       ...configOf(s),
@@ -73,7 +80,7 @@ async function open(lookouts: boolean, difficulty = Difficulty.Medium) {
   const editor = await createGameRunner(
     { ...start, players: [], scenario: undefined },
     undefined,
-    files(),
+    files(city),
     quiet,
     true,
   );
@@ -83,7 +90,7 @@ async function open(lookouts: boolean, difficulty = Difficulty.Medium) {
     height: map.height(),
     isLand: (t) => map.isLand(t),
     isShore: (t) => map.isShore(t),
-    gangs: files().manifest.nations.map(
+    gangs: files(city).manifest.nations.map(
       (n: { name: string; coordinates: [number, number] }) => ({
         name: n.name,
         at: n.coordinates,
@@ -95,7 +102,7 @@ async function open(lookouts: boolean, difficulty = Difficulty.Medium) {
     start,
     editor.snapshot(),
     ME,
-    files(),
+    files(city),
     quiet,
   );
   let turnNumber = 0;
@@ -121,16 +128,14 @@ async function open(lookouts: boolean, difficulty = Difficulty.Medium) {
 
 const post = (p: Player) => p.units(UnitType.DefensePost)[0].tile();
 
-test("each street move costs more every time, on its own count", async () => {
+test("a street move costs more every time", async () => {
   const { gr, me, foe, play } = await open(false);
   const tile = foe.units(UnitType.City)[0].tile();
   // Looked up every time: the last move may have taken the one before.
   const spot = () => [...foe.borderTiles()][0];
   expect(play("sleepers", tile)).toBe(100_000);
   expect(play("sleepers", spot())).toBe(200_000);
-  expect(play("gang_war", spot())).toBe(300_000);
-  expect(play("gang_war", spot())).toBe(600_000);
-  expect(me.streetMovesUsed()).toEqual([2, 2]);
+  expect(me.streetMovesUsed()).toEqual([2]);
   const again = await createGameRunnerFromSnapshot(
     scriptedGameStart(),
     gr.snapshot(),
@@ -138,13 +143,13 @@ test("each street move costs more every time, on its own count", async () => {
     files(),
     () => {},
   );
-  expect(again.game.player(me.id()).streetMovesUsed()).toEqual([2, 2]);
+  expect(again.game.player(me.id()).streetMovesUsed()).toEqual([2]);
 });
 
 test("a move that can't happen is free and doesn't count", async () => {
   const { me, play } = await open(false);
-  expect(play("gang_war", [...me.borderTiles()][0])).toBeLessThanOrEqual(0);
-  expect(me.streetMovesUsed()).toEqual([0, 0]);
+  expect(play("sleepers", [...me.borderTiles()][0])).toBeLessThanOrEqual(0);
+  expect(me.streetMovesUsed()).toEqual([0]);
 });
 
 test("sleepers take the building they surface at, unless it has a lookout", async () => {
@@ -161,7 +166,7 @@ test("sleepers take the building they surface at, unless it has a lookout", asyn
   const watched = await open(true);
   const at = post(watched.foe);
   watched.play("sleepers", at + 10);
-  expect(watched.me.streetMovesUsed()).toEqual([1, 0]);
+  expect(watched.me.streetMovesUsed()).toEqual([1]);
   // Close enough for a pocket, too far for an attack that just began.
   expect(watched.game.owner(at).id()).toBe(watched.foe.id());
 });
@@ -212,19 +217,6 @@ test.each(["left alone", "after another attack", "hit back at"])(
     expect(game.owner(tile + 3).id()).toBe(foe.id());
   },
 );
-
-test("a gang war takes less than a third of each neighbour's crew", async () => {
-  const { game, me, foe, play } = await open(false);
-  const crews = new Map(game.players().map((p) => [p, p.troops()]));
-  play("gang_war", [...foe.borderTiles()][0]);
-  const joined = foe.incomingAttacks().map((a) => a.attacker());
-  expect(joined.length).toBeGreaterThan(0);
-  expect(joined.includes(me)).toBe(false);
-  for (const p of joined) {
-    expect(p.type()).toBe(PlayerType.Nation);
-    expect(p.troops()).toBeGreaterThan(crews.get(p)! * 0.66);
-  }
-});
 
 test("whoever a move is aimed at is told who and where", async () => {
   const { me, foe, play, told } = await open(false);
@@ -306,4 +298,74 @@ test("aiming a raid tells whether a lawyer gets it called off", async () => {
   }
   // Both answers came up.
   expect(new Set(said).size).toBe(2);
+});
+
+/** You at the harbour, with a speedboat right beside your docks. */
+async function afloat() {
+  const m = await open(true, Difficulty.Easy, HARBOUR);
+  const { game, me, turn } = m;
+  const docks = me.units(UnitType.Port)[0].tile();
+  const water = [...game.circleSearch(docks, 60)].filter(
+    (t) => game.isWater(t) && me.canBuild(UnitType.Warship, t) !== false,
+  );
+  const spot = water[Math.floor(water.length / 2)];
+  const before = me.gold();
+  turn({
+    type: "build_unit",
+    unit: UnitType.Warship,
+    tile: spot,
+    clientID: ME,
+  });
+  for (let i = 0; i < 4; i++) turn();
+  const [boat] = me.units(UnitType.Warship);
+  return { ...m, boat, spot, water, paid: Number(before - me.gold()) };
+}
+
+test("a speedboat costs its price and goes where it's sent", async () => {
+  const { game, boat, water, turn, paid } = await afloat();
+  // Less what came in meanwhile.
+  expect(paid).toBeGreaterThan(200_000);
+  expect(paid).toBeLessThanOrEqual(250_000);
+  const start = boat.tile();
+  const to = water.reduce((a, b) =>
+    game.manhattanDist(b, start) > game.manhattanDist(a, start) ? b : a,
+  );
+  turn({ type: "move_warship", unitIds: [boat.id()], tile: to, clientID: ME });
+  turn();
+  expect(boat.warshipState().patrolTile).toBe(to);
+  for (let i = 0; i < 50; i++) turn();
+  expect(boat.tile()).not.toBe(start);
+});
+
+test("a speedboat sinks a rival's crew boat and robs its cargo boat", async () => {
+  const { game, me, foe, boat, turn } = await afloat();
+  const near = [...game.circleSearch(boat.tile(), 15)].filter((t) =>
+    game.isWater(t),
+  );
+  const crew = foe.buildUnit(
+    UnitType.TransportShip,
+    near[0],
+    { troops: 1000, targetTile: me.units(UnitType.Port)[0].tile() },
+    true,
+  );
+  for (let i = 0; i < 40 && crew.isActive(); i++) turn();
+  expect(crew.isActive()).toBe(false);
+  expect(crew.destroyer()?.id()).toBe(me.id());
+
+  const cargo = foe.buildUnit(
+    UnitType.TradeShip,
+    near[0],
+    { targetUnit: foe.units(UnitType.Port)[0] },
+    true,
+  );
+  for (let i = 0; i < 60 && cargo.owner() !== me; i++) turn();
+  expect(cargo.owner().id()).toBe(me.id());
+});
+
+test("rivals buy speedboats too", async () => {
+  const { game, me, turn } = await open(true, Difficulty.Hard, HARBOUR);
+  const theirs = () =>
+    game.units(UnitType.Warship).some((u) => u.owner() !== me);
+  for (let i = 0; i < 3000 && !theirs(); i++) turn();
+  expect(theirs()).toBe(true);
 });

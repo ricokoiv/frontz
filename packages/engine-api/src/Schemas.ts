@@ -731,7 +731,7 @@ export const CrowdControlIntentSchema = z.object({
     .optional(),
 });
 
-export const StreetMoves = ["sleepers", "gang_war"] as const;
+export const StreetMoves = ["sleepers"] as const;
 export type StreetMove = (typeof StreetMoves)[number];
 /** The DisplayEvent a street move's target gets: { move, by, tile }. */
 export const STREET_MOVE_MESSAGE = "street_move";
@@ -742,7 +742,7 @@ export const StreetMoveIntentSchema = z.object({
   move: z.enum(StreetMoves),
   // Any tile of the rival it is aimed at.
   tile: zb.uint(),
-  // Sent in as sleepers; a gang_war uses none of the player's.
+  // Sent in as sleepers.
   troops: zb.float({ min: 0 }),
 });
 

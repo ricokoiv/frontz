@@ -1,11 +1,9 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   Difficulty,
   PlayerType,
   Structures,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
-import { StreetMove } from "@openfront/engine-api/Schemas";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { Game, Player } from "../../game/Game";
 import { StreetMoveExecution } from "../StreetMoveExecution";
@@ -21,8 +19,6 @@ const ODDS: Record<Difficulty, number | null> = {
 };
 /** No moves against a player this many gangs are fighting already. */
 const ENOUGH_ATTACKERS = 2;
-/** Fewer neighbours than this aren't worth a gang war's price. */
-const MIN_GANG_WAR_NEIGHBOURS = 2;
 /** Sleepers go in with at least this share of the target's troops. */
 const MIN_SLEEPER_RATIO = 0.1;
 
@@ -42,9 +38,11 @@ export function maybeStreetMove(
   if (streetMoves !== true || odds === null || mg.isSpawnImmunityActive())
     return;
   if (!random.chance(odds)) return;
-  const affords = (move: StreetMove) =>
-    player.gold() >= mg.config().streetMoveCost(move, player.streetMovesUsed());
-  if (!affords("sleepers") && !affords("gang_war")) return;
+  if (
+    player.gold() <
+    mg.config().streetMoveCost("sleepers", player.streetMovesUsed())
+  )
+    return;
 
   const target = nukes.findBestNukeTarget();
   if (
@@ -56,16 +54,8 @@ export function maybeStreetMove(
   ) {
     return;
   }
-  const play = (move: StreetMove, tile: TileRef, troops: number) =>
-    mg.addExecution(new StreetMoveExecution(player, move, tile, troops));
-
-  if (affords("gang_war") && worthGangWar(player, target)) {
-    play("gang_war", target.borderTiles().values().next().value!, 0);
-    return;
-  }
   const troops = attacks.strikeTroops(target);
-  if (!affords("sleepers") || troops < target.troops() * MIN_SLEEPER_RATIO)
-    return;
+  if (troops < target.troops() * MIN_SLEEPER_RATIO) return;
   // The building is the prize, and a lookout would keep it safe.
   const open = target
     .units(Structures.types)
@@ -79,7 +69,14 @@ export function maybeStreetMove(
         ),
     );
   if (open.length > 0)
-    play("sleepers", random.randElement(open).tile(), troops);
+    mg.addExecution(
+      new StreetMoveExecution(
+        player,
+        "sleepers",
+        random.randElement(open).tile(),
+        troops,
+      ),
+    );
 }
 
 /** How many gangs are fighting a player now; tribes don't count. */
@@ -90,20 +87,4 @@ function attackersOf(target: Player): number {
       .map((a) => a.attacker())
       .filter((p) => p.type() !== PlayerType.Bot),
   ).size;
-}
-
-/** Only on someone bigger, with enough neighbours to turn on them. */
-function worthGangWar(player: Player, target: Player): boolean {
-  if (target.numTilesOwned() <= player.numTilesOwned()) return false;
-  const neighbours = target
-    .nearby()
-    .filter(
-      (p) =>
-        p.isPlayer() &&
-        p !== player &&
-        p.type() === PlayerType.Nation &&
-        !p.isOnSameTeam(target) &&
-        p.sharesBorderWith(target),
-    );
-  return neighbours.length >= MIN_GANG_WAR_NEIGHBOURS;
 }

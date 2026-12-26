@@ -73,8 +73,8 @@ const HOLD_AT = 40;
 /** Share of the city that wins, in tenths of a percent. OpenFront's 80% drags. */
 export const WIN_TENTHS = 650;
 
-/** No navy. Police raids and sweeps are the atom and hydrogen bomb in new clothes. */
-const DISABLED = [UnitType.MIRV, UnitType.Warship];
+/** Police raids, sweeps and speedboats are the atom bomb, hydrogen bomb and warship in new clothes. */
+const DISABLED = [UnitType.MIRV];
 
 export function newGame(
   o: Pick<MatchOptions, "city" | "difficulty">,
@@ -124,10 +124,24 @@ function steadyTimer(tick: () => void, ms: number): () => void {
   return () => w.terminate();
 }
 
+/** The engine's messages about boats, by their key and the unit they name. */
+const BOAT_NEWS: Partial<Record<string, Match["boats"][number]["what"]>> = {
+  "events_display.unit_destroyed unit_type.warship": "speedboat_sunk",
+  "events_display.unit_destroyed unit_type.boat": "crew_sunk",
+  "events_display.trade_ship_captured": "cargo_lost",
+  "events_display.received_gold_from_captured_ship": "cargo_taken",
+};
+
 export class Match {
   notes: Note[] = [];
   /** Street moves that just landed on the player, for the page to announce. */
   hits: { move: StreetMove; by: string; tile: number }[] = [];
+  /** What speedboats just did to the player's boats, or won them. */
+  boats: {
+    what: "speedboat_sunk" | "crew_sunk" | "cargo_lost" | "cargo_taken";
+    name: string;
+    gold: bigint;
+  }[] = [];
   /** Player ids waiting for an answer to their truce offer. */
   offers = new Map<number, number>();
   result: { won: boolean; winner: string; seconds: number } | null = null;
@@ -371,6 +385,14 @@ export class Match {
     for (const e of u[GameUpdateType.DisplayEvent]) {
       if (e.message === STREET_MOVE_MESSAGE && e.playerID === mine)
         this.hits.push(e.params as unknown as (typeof this.hits)[number]);
+      const what =
+        BOAT_NEWS[e.message] ?? BOAT_NEWS[`${e.message} ${e.params?.unit}`];
+      if (what !== undefined && e.playerID === mine)
+        this.boats.push({
+          what,
+          name: String(e.params?.name ?? ""),
+          gold: e.goldAmount ?? 0n,
+        });
     }
     for (const r of u[GameUpdateType.AllianceRequest]) {
       if (r.recipientID === mine) this.offers.set(r.requestorID, r.createdAt);

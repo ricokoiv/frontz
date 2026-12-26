@@ -178,8 +178,7 @@ export class Config {
 
   /** Each use of a move adds its first price again; `used` is per StreetMoves. */
   streetMoveCost(move: StreetMove, used: readonly number[]): bigint {
-    const first = move === "sleepers" ? 100_000n : 300_000n;
-    return first * BigInt((used[StreetMoves.indexOf(move)] ?? 0) + 1);
+    return 100_000n * BigInt((used[StreetMoves.indexOf(move)] ?? 0) + 1);
   }
 
   /** Radius of the ground a sleeper pocket takes at once: at most 1% of the turf. */
@@ -194,6 +193,11 @@ export class Config {
 
   defensePostRange(): number {
     return 30;
+  }
+
+  /** How far a speedboat sees and shoots. */
+  warshipTargettingRange(): number {
+    return 70;
   }
 
   isUnitDisabled(unitType: UnitType): boolean {

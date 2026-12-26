@@ -35,6 +35,7 @@ const GUEST_MOVES = new Set<Intent["type"]>([
   "cancel_attack",
   "boat",
   "cancel_boat",
+  "move_warship",
   "build_unit",
   "upgrade_structure",
   "street_move",

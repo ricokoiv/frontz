@@ -1,9 +1,5 @@
 import { TileRef } from "@openfront/engine-api/game/GameMap";
-import {
-  MessageType,
-  PlayerType,
-  UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+import { MessageType, UnitType } from "@openfront/engine-api/game/GameTypes";
 import {
   STREET_MOVE_MESSAGE,
   StreetMove,
@@ -15,7 +11,6 @@ import {
   zPlayerRef,
   zTile,
 } from "@openfront/engine-lib/snapshot/SnapshotType";
-import { assertNever } from "@openfront/engine-lib/Util";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
@@ -30,18 +25,14 @@ export const SLEEPER_POCKETS = 3;
 /** Pockets keep at least this far apart, and never overlap. */
 const SLEEPER_GAP = 12;
 const SLEEPER_AIM_ATTEMPTS = 60;
-/** Share of its troops, in percent, each neighbour throws into a gang war. */
-export const GANG_WAR_PERCENT = 30;
 
 /**
- * Frontz's own moves, for games with gameConfig.streetMoves. Both cost gold,
+ * Frontz's own moves, for games with gameConfig.streetMoves. They cost gold,
  * more with every use, and are aimed at a rival by any tile they hold:
  * - sleepers: the player's troops surface in pockets inside the rival's land.
  *   Each takes the blocks and buildings around it at once, except near a
  *   lookout (DefensePost): there it starts from a single tile. A pocket stands
  *   surrounded until a rival takes its middle (Player.sleeperCells).
- * - gang_war: every nation next door drops its truce with the rival and attacks.
- *   The rival's own AI answers; an equal attack back would only cancel out.
  */
 export class StreetMoveExecution implements Execution {
   constructor(
@@ -70,16 +61,7 @@ export class StreetMoveExecution implements Execution {
       .config()
       .streetMoveCost(this.move, this.player.streetMovesUsed());
     if (this.player.gold() < cost) return;
-    switch (this.move) {
-      case "sleepers":
-        if (!this.sleepers(mg, ticks, target)) return;
-        break;
-      case "gang_war":
-        if (!this.gangWar(mg, target)) return;
-        break;
-      default:
-        assertNever(this.move);
-    }
+    if (!this.sleepers(mg, ticks, target)) return;
     this.player.removeGold(cost);
     this.player.recordStreetMove(this.move);
     // Frontz's client reads the params and writes its own line (Match.hits).
@@ -144,34 +126,6 @@ export class StreetMoveExecution implements Execution {
           target.id(),
           edge ?? spot,
           false,
-        ),
-      );
-    }
-    return true;
-  }
-
-  private gangWar(mg: Game, target: Player): boolean {
-    const rivals = target
-      .nearby()
-      .filter(
-        (p): p is Player =>
-          p.isPlayer() &&
-          p !== this.player &&
-          p.type() === PlayerType.Nation &&
-          !p.isOnSameTeam(target) &&
-          p.sharesBorderWith(target),
-      );
-    if (rivals.length === 0) return false;
-    for (const rival of rivals) {
-      const truce = rival.allianceWith(target);
-      if (truce !== null) rival.breakAlliance(truce);
-      rival.updateRelation(target, -100);
-      target.updateRelation(rival, -100);
-      mg.addExecution(
-        new AttackExecution(
-          (rival.troops() * GANG_WAR_PERCENT) / 100,
-          rival,
-          target.id(),
         ),
       );
     }
