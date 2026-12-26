@@ -163,10 +163,13 @@ vec3 shade(vec2 cp) {
 
   if (kind == ${KIND.water}) {
     float r1 = noise(vec2(cp.x * 0.10, cp.y * 0.55 + uTime * 0.5));
-    float ripple = smoothstep(0.62, 0.95, r1);
+    // Waves too small for the screen would be speckle.
+    float ripple = smoothstep(0.62, 0.95, r1) * (1.0 - 0.7 * smoothstep(0.7, 1.8, D / uScale));
     vec4 wide = textureLod(uTurf, tuv, 4.0);
-    // Deep harbour blue: the one tint in a black and white city.
-    col = vec3(0.013, 0.042, 0.066) + vec3(0.016, 0.036, 0.048) * ripple;
+    // Deep sea blue, greener than the blue gang: the one tint in a black and white city.
+    float swell = noise(cp / 150.0 + uTime * 0.02) * 0.65 + noise(cp / 52.0 - uTime * 0.03) * 0.35;
+    col = mix(vec3(0.004, 0.066, 0.112), vec3(0.008, 0.108, 0.166), swell);
+    col += vec3(0.018, 0.064, 0.080) * ripple;
     col += (near.rgb + wide.rgb) * 0.028 * (0.4 + 0.9 * ripple);
   } else if (kind == ${WALL}) {
     float up = floor(b.a * 255.0 + 0.5);
