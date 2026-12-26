@@ -182,6 +182,66 @@ function point(id: number) {
   eyed = 0;
   pointed = id;
 }
+/** Where the camera was before a held name took it out to the whole city. */
+let before: { x: number; y: number; scale: number } | null = null;
+/** A mouse is on a gang's name. */
+let named = false;
+/**
+ * A gang's name: under the mouse it lights that gang alone, held it also
+ * shows the whole city.
+ */
+const findable = (p: PlayerView) =>
+  html`<span
+    class="find"
+    @contextmenu=${(e: Event) => e.preventDefault()}
+    @pointerenter=${(e: PointerEvent) => {
+      if (e.pointerType === "touch" || before !== null) return;
+      named = true;
+      point(p.smallID());
+    }}
+    @pointerdown=${(e: PointerEvent) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      clearTimeout(pointTimer);
+      const id = p.smallID();
+      // A finger may be about to slide the list instead.
+      pointTimer = setTimeout(
+        () => {
+          point(id);
+          before = { ...renderer.cam };
+          glide = {
+            x: renderer.w / 2,
+            y: renderer.h / 2,
+            scale: renderer.minScale(),
+            rate: 9,
+          };
+          paint();
+        },
+        e.pointerType === "touch" ? 200 : 0,
+      );
+    }}
+    >${p.displayName()}</span
+  >`;
+// On the window: the name itself may be gone by the time the finger lifts.
+for (const type of ["pointerup", "pointercancel", "blur"])
+  addEventListener(type, (e) => {
+    clearTimeout(pointTimer);
+    if (before === null) return;
+    named =
+      e instanceof PointerEvent &&
+      e.pointerType !== "touch" &&
+      ui.querySelector(".find:hover") !== null;
+    if (!named) point(0);
+    glide = { ...before, rate: 9 };
+    before = null;
+    paint();
+  });
+// Not pointerleave: a row that goes away under the mouse never sends one.
+addEventListener("pointerover", (e) => {
+  if (!named || before !== null) return;
+  if ((e.target as Element).closest(".find") !== null) return;
+  named = false;
+  point(0);
+});
 let tip: {
   /** The gang it describes, to list its truces. */
   gang?: number;
@@ -553,6 +613,7 @@ function leave() {
   building = asked = ghost = card = tip = glide = null;
   labels.fronts.clear();
   point(0);
+  before = null;
   surveyOn = false;
   ratio = RATIO;
   if (shown !== null) {
@@ -1662,7 +1723,7 @@ function truceList(p: PlayerView) {
     ${all.map(
       (o) =>
         html`<b style="--c:${css(colorFor(o))}"
-          >${o.isMe() ? translateText("frontz.you") : o.displayName()}</b
+          >${o.isMe() ? translateText("frontz.you") : findable(o)}</b
         >`,
     )}
   </div>`;
@@ -1837,20 +1898,17 @@ function fights(m: Match, me: PlayerView) {
   const name = (id: number) => {
     const p = m.view.playerBySmallID(id);
     return p.isPlayer()
-      ? { name: p.displayName(), c: css(colorFor(p)) }
+      ? { name: findable(p), c: css(colorFor(p)) }
       : { name: "open blocks", c: "#8a8a8a" };
   };
-  const incoming = me
-    .incomingAttacks()
-    .filter((a) => !a.retreating)
-    .slice(0, 3);
-  const outgoing = me.outgoingAttacks().slice(0, 3);
+  const incoming = me.incomingAttacks().filter((a) => !a.retreating);
+  const outgoing = me.outgoingAttacks();
   return html`<div class="fights">
     ${[...m.offers.keys()].map((id) => {
       const p = m.view.playerBySmallID(id);
       if (!p.isPlayer()) return nothing;
       return html`<div style="--c:${css(colorFor(p))}">
-        <span>${p.displayName()} wants a truce</span>
+        <span>${findable(p)} wants a truce</span>
         <button
           @click=${() => {
             m.send({ type: "allianceRequest", recipient: p.id() });
@@ -1957,7 +2015,7 @@ function rivalCard(m: Match, me: PlayerView) {
     </section>`;
   }
   return html`<section
-    class="card"
+    class=${before === null ? "card" : "card aside"}
     style="left:${card.x}px;top:${card.y}px;--c:${css(colorFor(p))}"
     aria-label=${p.displayName()}
   >

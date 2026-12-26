@@ -39,8 +39,8 @@ export class CityRenderer {
   private heat = new Uint8Array(0);
   private hot = new Set<number>();
   private pickPixel = new Uint8Array(4);
-  private w = 0;
-  private h = 0;
+  w = 0;
+  h = 0;
 
   constructor(private canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", {

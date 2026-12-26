@@ -966,6 +966,16 @@ flap-board .lower {
   display: grid;
   gap: 2px;
   justify-items: center;
+  max-height: min(196px, 30vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+/* Held, it shows where that gang is. */
+.find {
+  cursor: pointer;
+  text-decoration: underline dotted 1px;
+  text-underline-offset: 3px;
 }
 .fights > div {
   pointer-events: auto;
@@ -980,6 +990,9 @@ flap-board .lower {
 }
 .fights > div > span:last-child {
   padding-right: 10px;
+}
+.fights > div > span + span {
+  margin-left: 10px;
 }
 .fights .in {
   font-weight: 700;
@@ -1133,7 +1146,7 @@ flap-board .lower {
   font-size: 12px;
   line-height: 18px;
 }
-.truces span {
+.truces > span {
   color: var(--soft);
   font-weight: 450;
 }
@@ -1147,6 +1160,10 @@ flap-board .lower {
   height: 8px;
   margin-right: 6px;
   background: var(--c);
+}
+/* Out of the way while a held name shows its gang on the map. */
+.card.aside {
+  opacity: 0.25;
 }
 .card .truces {
   padding: 0 12px 8px;
@@ -1452,11 +1469,18 @@ flap-board .lower {
   .control + .standings ~ .hint {
     top: 77px;
   }
+  /* Two and a half rows: the half one says there is more to scroll to. */
   .fights {
     bottom: calc(var(--dock) + 8px);
+    max-width: calc(100% - 2 * var(--side));
+    max-height: 96px;
+    justify-items: stretch;
+  }
+  .fights button:first-of-type {
+    margin-left: auto;
   }
   .feed {
-    bottom: calc(var(--dock) + 92px);
+    bottom: calc(var(--dock) + 110px);
   }
 }
 /* Room for a finger. */
