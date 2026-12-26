@@ -33,15 +33,16 @@ function table() {
     };
     return w;
   };
-  const sit = (me: string, name: string, color = 0) => {
+  const sit = (me: string, name: string, color = 0, version = 1) => {
     const w = wire(me);
     const on = {
       change: vi.fn(),
       start: vi.fn<LobbyEvents["start"]>(),
       over: vi.fn(),
       closed: vi.fn(),
+      outdated: vi.fn(),
     };
-    const lobby = new Lobby(w, "host", on);
+    const lobby = new Lobby(w, "host", on, version);
     lobby.set({ name, color, city: "parnu", level: 2 });
     for (const [peer, o] of wires) {
       o.onJoin(me);
@@ -112,6 +113,22 @@ describe("Frontz lobby", () => {
     const late = t.sit("late", "Too late");
     expect(host.lobby.seats).toHaveLength(MAX_PLAYERS);
     expect(late.on.closed).toHaveBeenCalledWith("full");
+  });
+
+  it("seats nobody on another version, and says who has to reload", () => {
+    const t = table();
+    const host = t.sit("host", "Host", 0, 5);
+    const old = t.sit("old", "Old", 0, 4);
+    expect(old.on.closed).toHaveBeenCalledWith("older");
+    expect(host.on.outdated).not.toHaveBeenCalled();
+    const fresh = t.sit("fresh", "Fresh", 0, 6);
+    expect(fresh.on.closed).toHaveBeenCalledWith("newer");
+    expect(host.on.outdated).toHaveBeenCalled();
+    // Not even one that skips the question.
+    fresh.wire.send({ t: "hello", name: "Fresh", color: 0 }, "host");
+    expect(host.lobby.seats).toHaveLength(1);
+    t.sit("same", "Same", 0, 5);
+    expect(host.lobby.seats).toHaveLength(2);
   });
 
   it("gives every player the same turns, with each move under its own name", () => {

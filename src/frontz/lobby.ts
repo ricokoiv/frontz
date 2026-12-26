@@ -80,6 +80,12 @@ const SeatSchema = z.object({
 });
 export type Seat = z.infer<typeof SeatSchema>;
 
+/**
+ * Said first, by the guest and then the host. Never change it: every version
+ * must understand it, whatever else they say differently.
+ */
+const VersionSchema = z.object({ t: z.literal("version"), v: z.number() });
+
 const FromGuest = z.discriminatedUnion("t", [
   z.object({
     t: z.literal("hello"),
@@ -114,7 +120,10 @@ const FromHost = z.discriminatedUnion("t", [
   z.object({ t: z.literal("pause"), on: z.boolean() }),
   z.object({ t: z.literal("over") }),
 ]);
-type Message = z.input<typeof FromGuest> | z.input<typeof FromHost>;
+type Message =
+  | z.input<typeof VersionSchema>
+  | z.input<typeof FromGuest>
+  | z.input<typeof FromHost>;
 
 /** The direct connections between browsers. Tests put a fake one here. */
 export interface Wire {
@@ -158,8 +167,10 @@ export interface LobbyEvents {
   start(shared: Shared): void;
   /** Guest: the host ended the match. */
   over(): void;
-  /** Guest: the lobby is gone, or had no room. */
-  closed(why: "gone" | "full"): void;
+  /** Guest: the lobby is gone, had no room, or this version is not the host's. */
+  closed(why: "gone" | "full" | "older" | "newer"): void;
+  /** Host: someone with a newer version tried to join. */
+  outdated(): void;
 }
 
 export class Lobby {
@@ -168,6 +179,8 @@ export class Lobby {
   city = "";
   level = 1;
   playing = false;
+  /** Host: who has the same version. Nobody else gets a seat. */
+  private same = new Set<string>();
   /** Host: what each player asked to be. */
   private wants = new Map<string, { name: string; color: number }>();
   /** Host: the client ids of the players still in the match. */
@@ -184,20 +197,23 @@ export class Lobby {
     private wire: Wire,
     readonly hostPeer: string,
     private on: LobbyEvents,
+    private version = __VERSION__,
   ) {
     wire.onData = (data, from) => {
-      if (this.host) this.fromGuest(data, from);
-      else if (from === hostPeer) this.fromHost(data);
+      if (!this.host && from !== hostPeer) return;
+      const v = VersionSchema.safeParse(data);
+      if (v.success) this.meet(v.data.v, from);
+      else if (this.host) this.fromGuest(data, from);
+      else this.fromHost(data);
     };
     wire.onJoin = (peer) => {
-      if (this.host || peer !== hostPeer) return;
-      this.connected = true;
-      if (this.hello !== null) wire.send(this.hello, hostPeer);
+      if (!this.host && peer === hostPeer) this.sayVersion(hostPeer);
     };
     wire.onLeave = (peer) => {
       if (this.host) {
         this.drop(peer);
         this.wants.delete(peer);
+        this.same.delete(peer);
         this.arrange();
         on.change();
       } else if (peer === hostPeer) on.closed("gone");
@@ -342,9 +358,25 @@ export class Lobby {
     });
   }
 
+  private sayVersion(to: string) {
+    this.wire.send({ t: "version", v: this.version } satisfies Message, to);
+  }
+
+  /** Two versions could play by different rules, so only the same one gets in. */
+  private meet(v: number, from: string) {
+    if (this.host) {
+      this.sayVersion(from);
+      if (v === this.version) this.same.add(from);
+      else if (v > this.version) this.on.outdated();
+    } else if (v === this.version) {
+      this.connected = true;
+      if (this.hello !== null) this.wire.send(this.hello, from);
+    } else this.on.closed(v > this.version ? "older" : "newer");
+  }
+
   private fromGuest(data: unknown, from: string) {
     const r = FromGuest.safeParse(data);
-    if (!r.success) return;
+    if (!r.success || !this.same.has(from)) return;
     const m = r.data;
     if (m.t === "hello") {
       if (!this.wants.has(from) && this.wants.size >= MAX_PLAYERS) {

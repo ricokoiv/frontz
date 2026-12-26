@@ -66,6 +66,8 @@ export default defineConfig(({ command }) => ({
   },
   server: { port: 9100, fs: { allow: [root] } },
   define: {
+    // Friends can only play on the same build. The later one is the newer.
+    __VERSION__: String(Date.now()),
     __ASSET_MANIFEST__: "{}",
     __LANG_COVERAGE__: "{}",
     "process.env.GAME_ENV": JSON.stringify(

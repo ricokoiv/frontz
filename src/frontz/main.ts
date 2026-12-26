@@ -367,9 +367,11 @@ const events: LobbyEvents = {
   closed(why) {
     if (match !== null && match.result === null) leave();
     quitLobby();
-    problem = translateText(
-      why === "full" ? "frontz.lobby_full" : "frontz.lobby_gone",
-    );
+    problem = translateText(`frontz.lobby_${why}`);
+    paint();
+  },
+  outdated() {
+    problem = translateText("frontz.lobby_outdated");
     paint();
   },
 };
@@ -1434,8 +1436,6 @@ const cityArrow = (step: 1 | -1) =>
     </svg>
   </button>`;
 
-/** The board has a tile for every letter of the longest name. */
-const LONGEST = Math.max(...CITIES.map((c) => c.name.length));
 /** Every city at once. */
 const citySelect = () =>
   html`<select
@@ -1453,6 +1453,8 @@ const citySelect = () =>
     )}
   </select>`;
 
+/** The board has a tile for every letter of the longest name. */
+const LONGEST = Math.max(...CITIES.map((c) => c.name.length));
 
 const menu = () =>
   html`<main class="menu">
