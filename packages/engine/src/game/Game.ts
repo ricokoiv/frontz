@@ -478,6 +478,9 @@ export interface Player extends PlayerLike {
   /** Times each of StreetMoves was used, in that order. */
   streetMovesUsed(): readonly number[];
   recordStreetMove(move: StreetMove): void;
+  /** The middle of each sleeper pocket, for as long as this player holds it. */
+  sleeperCells(): ReadonlySet<TileRef>;
+  addSleeperCell(tile: TileRef): void;
 
   // Targeting
   canTarget(other: Player): boolean;

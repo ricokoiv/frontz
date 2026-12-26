@@ -142,6 +142,62 @@ float noise(vec2 p) {
              mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
 }
 
+bool raided(ivec2 t) {
+  return (texelFetch(uOwner, clamp(t, ivec2(0), textureSize(uOwner, 0) - 1), 0).r & 8192u) != 0u;
+}
+
+// How much of the ground around a point was raided, 0 to 1. A raid leaves its
+// rim in crumbs: over a few tiles they make one smooth edge.
+float raidedAround(vec2 t) {
+  ivec2 i = ivec2(floor(t));
+  // Well outside or well inside, which is nearly everywhere, nine tiles tell.
+  int near = 0;
+  for (int k = 0; k < 9; k++) near += int(raided(i + ivec2(k % 3 - 1, k / 3 - 1) * 2));
+  if (near == 0 || near == 9) return float(near / 9);
+  float hit = 0.0;
+  float all = 0.0;
+  for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+    vec2 d = vec2(i + ivec2(x, y)) + 0.5 - t;
+    float w = max(1.0 - dot(d, d) / 9.0, 0.0);
+    w *= w;
+    all += w;
+    if (raided(i + ivec2(x, y))) hit += w;
+  }
+  return hit / all;
+}
+
+// The patrol cars around a point: each has a red and a blue lamp back to back,
+// going round. They park in the streets only.
+vec3 patrols(vec2 p) {
+  const float GAP = 68.0;
+  vec3 sum = vec3(0.0);
+  vec2 cell = floor(p / GAP);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 c = cell + vec2(x, y);
+    // Two tries at finding a street.
+    for (int n = 0; n < 2; n++) {
+      vec2 seed = c + float(n) * 31.0;
+      vec2 car = (c + 0.1 + 0.8 * vec2(hash(seed + 3.0), hash(seed + 9.0))) * GAP;
+      vec2 d = p - car;
+      float far = length(d);
+      if (far > GAP) continue;
+      vec4 b = texelFetch(uBaked, clamp(ivec2(car), ivec2(0), textureSize(uBaked, 0) - 1), 0);
+      int kind = int(b.r * 255.0 + 0.5);
+      if (kind != ${KIND.street} && kind != ${KIND.avenue}) continue;
+      if (!raided(ivec2(car / D))) continue;
+      float turn = uTime * (3.2 + hash(seed)) + hash(seed + 5.0) * 6.28;
+      float facing = dot(d / max(far, 0.01), vec2(cos(turn), sin(turn)));
+      float reach = 1.0 - far / GAP;
+      reach *= reach / (1.0 + far * 0.05);
+      vec2 beam = pow(clamp(vec2(facing, -facing), 0.0, 1.0), vec2(4.0)) * 2.6 + 0.16;
+      sum += (vec3(1.0, 0.06, 0.05) * beam.x + vec3(0.07, 0.24, 1.0) * beam.y) * reach;
+      sum += vec3(0.9, 0.95, 1.0) * exp(-far * far * 0.35) * 1.4;
+      break;
+    }
+  }
+  return sum;
+}
+
 // Off the map: a chart's grid, a line every 50 tiles, just off the page.
 vec3 margin(vec2 cp) {
   vec2 t = cp / D / 50.0;
@@ -278,15 +334,27 @@ vec3 shade(vec2 cp) {
     col += (near.rgb * 0.035 + far.rgb * 0.03) * (1.0 - 0.6 * owned);
   }
 
-  // Where the police went in: taped off, under red and blue lights.
+  // Where the police went in: the blocks go dark, and patrol cars light the streets.
   ivec2 at = clamp(ivec2(tile), ivec2(0), textureSize(uOwner, 0) - 1);
-  if (kind != ${KIND.water} && (texelFetch(uOwner, at, 0).r & 8192u) != 0u) {
-    vec2 car = floor(cp / 26.0);
-    vec2 off = fract(cp / 26.0) - 0.3 - 0.4 * vec2(hash(car + 3.0), hash(car + 9.0));
-    float turn = sin(uTime * 4.5 + hash(car) * 6.28);
-    vec3 lamp = turn > 0.0 ? vec3(1.0, 0.05, 0.08) : vec3(0.08, 0.22, 1.0);
-    float glow = abs(turn) * step(0.45, hash(car + 17.0)) * 0.9 * exp(-dot(off, off) * 16.0);
-    col = uDay ? mix(col * 0.75, lamp, glow) : col * 0.4 + lamp * glow;
+  float hit = kind == ${KIND.water} ? 0.0 : raidedAround(tile);
+  float shut = smoothstep(0.14, 0.24, hit);
+  if (hit > 0.0) {
+    float up = kind == ${WALL} ? floor(b.a * 255.0 + 0.5) : 0.0;
+    // The light comes from the street: it climbs the walls and misses the roofs.
+    float lit = kind == ${WALL} ? 0.9 * exp(-up * 0.07)
+              : kind == ${ROOF} ? 0.10
+              : kind == ${KIND.street} || kind == ${KIND.avenue} ? 1.0 : 0.6;
+    vec3 beams = patrols(ground) * lit;
+    float grey = dot(col, vec3(0.30, 0.59, 0.11));
+    vec3 dark = mix(col, vec3(grey), 0.7) * (uDay ? vec3(0.62, 0.66, 0.74) : vec3(0.34, 0.39, 0.52));
+    // Paper is too pale to add light to: by day the beams stain it instead.
+    float most = max(max(beams.r, beams.g), max(beams.b, 0.001));
+    vec3 there = uDay ? mix(dark, beams / most, 0.85 * (1.0 - exp(-most * 1.3)))
+                      : dark + beams * (0.35 + 3.0 * grey);
+    col = mix(col, there, shut);
+    // The cordon goes round the crumbs, not through them.
+    float tape = 1.0 - smoothstep(1.0, 2.2, abs(hit - 0.19) * 5.0 * uScale);
+    col = mix(col, uDay ? vec3(0.16, 0.24, 0.55) : vec3(0.30, 0.46, 0.95), tape * 0.8);
   }
 
   // Terrain view: the paler the ground, the faster it falls.
@@ -301,7 +369,7 @@ vec3 shade(vec2 cp) {
   // Turf lines: where the gang changes within a screen-sized step.
   if (kind != ${KIND.water}) {
     float r = clamp(2.6 / uScale, 0.30, 0.95);
-    float edge = 1.0 - smoothstep(r * 0.55, r, lead);
+    float edge = (1.0 - smoothstep(r * 0.55, r, lead)) * (1.0 - smoothstep(0.02, 0.16, hit));
     if (id > 0) col = mix(col, mix(gang, vec3(uDay ? 0.0 : 1.0), 0.12 + 0.55 * mine), edge * 0.92);
     float heat = texture(uHeat, tuv).r;
     if (uDay) col = mix(col, gang, heat * heat * 0.5);

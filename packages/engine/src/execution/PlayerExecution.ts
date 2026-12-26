@@ -247,6 +247,12 @@ export class PlayerExecution implements Execution {
     });
   }
 
+  /** A sleeper pocket has to be fought for, not just surrounded. */
+  private holdsCell(tiles: readonly TileRef[]): boolean {
+    const cells = this.player.sleeperCells();
+    return cells.size > 0 && tiles.some((t) => cells.has(t));
+  }
+
   private executeSecondaryPass(
     clusters: readonly TileRef[][],
     boxes: Int32Array,
@@ -952,6 +958,7 @@ export class PlayerExecution implements Execution {
         false,
         (tile) => this.mg.ownerID(tile) === this.player.smallID(),
       );
+      if (knownCaptor === undefined && this.holdsCell(tiles)) return false;
       if (this.player.numTilesOwned() === tiles.length) {
         this.mg.conquerPlayer(capturing, this.player);
       }
@@ -1008,6 +1015,7 @@ export class PlayerExecution implements Execution {
         if (componentCaptor === null) {
           continue;
         }
+        if (knownCaptor === undefined && this.holdsCell(tiles)) continue;
         anyRemoved = true;
         if (this.player.numTilesOwned() === tiles.length) {
           this.mg.conquerPlayer(componentCaptor, this.player);

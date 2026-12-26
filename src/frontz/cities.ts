@@ -17,7 +17,7 @@ export const CITIES: CityDef[] = [
     name: "Pärnu",
     view: { x: 450, y: 390 },
     blurb:
-      "The whole town, beach to bog, split by one river. Hold the bridges and you hold summer.",
+      "The whole town, beach to bog, split by one river. No bridges: cross by boat or hold your bank.",
   },
   {
     key: "skrunda",

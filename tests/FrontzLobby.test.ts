@@ -11,6 +11,7 @@ import {
   Lobby,
   MAX_PLAYERS,
   type Shared,
+  upToDate,
   type Wire,
 } from "../src/frontz/lobby";
 import { scriptedGameStart } from "./util/ScriptedGame";
@@ -229,4 +230,20 @@ describe("Frontz lobby", () => {
     host.lobby.close();
     expect(b.on.closed).toHaveBeenCalledWith("gone");
   });
+});
+
+test("the host learns whether friends would get the same version", async () => {
+  const serve = (body: string, status = 200) =>
+    vi.stubGlobal("fetch", async () => new Response(body, { status }));
+  serve("5");
+  expect(await upToDate(5)).toBe(true);
+  expect(await upToDate(4)).toBe(false);
+  // No such file: a dev server sends the page, a host its 404.
+  serve("<!doctype html>");
+  expect(await upToDate(5)).toBeUndefined();
+  serve("", 404);
+  expect(await upToDate(5)).toBeUndefined();
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+  expect(await upToDate(5)).toBeUndefined();
+  vi.unstubAllGlobals();
 });

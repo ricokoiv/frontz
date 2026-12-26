@@ -69,6 +69,8 @@ export class NukeExecution implements Execution {
     this.pathFinder = UniversalPathFinding.Parabola(mg, {
       increment: this.speed,
       directionUp: this.rocketDirectionUp,
+      // The police fly straight there. Only warheads fall in an arc.
+      distanceBasedHeight: this.nukeType === UnitType.MIRVWarhead,
     });
   }
 

@@ -4,9 +4,15 @@ import {
   TrainType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
-import type { GameView, PlayerView } from "../client/view";
+import { ROAD_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
+import type { GameView, PlayerView, UnitView } from "../client/view";
 import { byLight } from "./day";
 import type { CityRenderer, Rgb } from "./render";
+import { join, type Point, snap, straighten } from "./routes";
+
+// "handshake" from Lucide (lucide.dev), ISC licence.
+const HANDSHAKE =
+  "m11 17 2 2a1 1 0 1 0 3-3M14 14l2.5 2.5a1 1 0 1 0 3-3l-3.880-3.880a3 3 0 0 0-4.240 0l-.880.880a1 1 0 1 1-3-3l2.810-2.810a5.790 5.790 0 0 1 7.060-.870l.470.280a2 2 0 0 0 1.420.250L21 4M21 3l1 11h-2M3 3 2 14l6.500 6.500a1 1 0 1 0 3-3M3 4h8";
 
 export const ICONS: Partial<Record<string, string>> = {
   [UnitType.City]: "M4 12 12 5l8 7M6.5 10.5V19h11v-8.5M10.5 19v-4.5h3V19",
@@ -30,9 +36,13 @@ export const ICONS: Partial<Record<string, string>> = {
     "M12 9.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6.500 14a5.500 5.500 0 0 1 11 0M3 18h18M6 21h12",
   gang_war:
     "M4 4l12 12M20 4 8 16M5.500 14.500l4 4M18.500 14.500l-4 4M4 20l3-3M20 20l-3-3",
-  // "handshake" from Lucide (lucide.dev), ISC licence.
-  truce:
-    "m11 17 2 2a1 1 0 1 0 3-3M14 14l2.5 2.5a1 1 0 1 0 3-3l-3.880-3.880a3 3 0 0 0-4.240 0l-.880.880a1 1 0 1 1-3-3l2.810-2.810a5.790 5.790 0 0 1 7.060-.870l.470.280a2 2 0 0 0 1.420.250L21 4M21 3l1 11h-2M3 3 2 14l6.500 6.500a1 1 0 1 0 3-3M3 4h8",
+  // The ring around a rival: over the border, by water, crew to a friend.
+  attack: "M3.500 12h11M10.500 7.500l4.500 4.500-4.500 4.500M19.500 4v16",
+  boat: "M3.500 15h17l-2.500 4.500H6zM11.500 15V4l6 7.500h-6",
+  help: "M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M3 19.500a6 6 0 0 1 12 0M18.500 8v6M15.500 11h6",
+  // Struck through.
+  betray: `${HANDSHAKE}M3 21 21 3`,
+  truce: HANDSHAKE,
 };
 const paths = new Map<string, Path2D>();
 /** What stands on the map: the plain icons, with a theme's own on top. */
@@ -42,11 +52,68 @@ export function setIcons(own: typeof ICONS = {}) {
 }
 setIcons();
 
+interface Wait {
+  left: number;
+  total: number;
+}
+/** Ticks until a building works: still being set up, or used and not ready again. */
+function waitOf(u: UnitView, view: GameView): Wait | null {
+  const cfg = view.config();
+  const type = u.type();
+  let from: number;
+  let total: number;
+  if (u.isUnderConstruction()) {
+    from = u.state.constructionStartTick ?? view.ticks();
+    total = cfg.unitInfo(type).constructionDuration ?? 0;
+  } else if (
+    (type === UnitType.MissileSilo || type === UnitType.SAMLauncher) &&
+    u.isInCooldown()
+  ) {
+    from = Math.min(...u.missileTimerQueue());
+    total =
+      type === UnitType.SAMLauncher ? cfg.SAMCooldown() : cfg.SiloCooldown();
+  } else return null;
+  return { left: Math.max(0, from + total - view.ticks()), total };
+}
+
+/** The stretches straightened so far in the match, by their tiles. */
+const laid = new WeakMap<GameView, Map<string, Point[]>>();
+
+/** What a route from the engine adds to the lines there, in tiles. */
+function lay(view: GameView, tiles: number[], lines: Point[][]): Point[][] {
+  let known = laid.get(view);
+  // Every spot the pointer passes with a building in hand adds a few.
+  if (known === undefined || known.size > 1000)
+    laid.set(view, (known = new Map()));
+  const isRoad = (x: number, y: number) => {
+    const t = view.ref(Math.floor(x), Math.floor(y));
+    return view.isLand(t) && view.magnitude(t) === ROAD_MAGNITUDE;
+  };
+  const route = tiles.map((t) => ({ x: view.x(t) + 0.5, y: view.y(t) + 0.5 }));
+  return join(route, lines, isRoad, (part) => {
+    const key = part.map((p) => `${p.x},${p.y}`).join();
+    let line = known.get(key);
+    if (line === undefined) known.set(key, (line = straighten(part, isRoad)));
+    return line;
+  });
+}
+
+/** One set of lines for all the routes: each adds only what isn't there yet. */
+function layAll(view: GameView, routes: Iterable<number[]>, there: Point[][]) {
+  const lines = [...there];
+  for (const tiles of routes) lines.push(...lay(view, tiles, lines));
+  return lines.slice(there.length);
+}
+
 export interface Ghost {
   icon: string;
   x: number;
   y: number;
   ok: boolean;
+  /** The van routes it would add, tile by tile. */
+  routes: number[][];
+  /** A raid's way there, and the step where a lawyer stops it, or -1. */
+  flight?: { way: number[]; stop: number };
 }
 /** A circle of ground something covers, in tiles. */
 export interface Reach {
@@ -56,12 +123,17 @@ export interface Reach {
   color: Rgb;
   /** Dashed: about to happen, not standing cover. */
   threat?: boolean;
+  /** Hatched: what you're aiming comes to nothing here. */
+  barred?: boolean;
 }
 export interface Place {
   name: string;
   x: number;
   y: number;
 }
+
+/** What can't be done. */
+export const NO: Rgb = [255, 120, 100];
 
 export const css = (c: Rgb, a = 1) => `rgb(${byLight(c).join(" ")} / ${a})`;
 /** What is written, and what it stands on. By day css() swaps them. */
@@ -94,7 +166,14 @@ export class Labels {
   >();
   private moves = new Map<
     number,
-    { x0: number; y0: number; x: number; y: number; at: number }
+    {
+      x0: number;
+      y0: number;
+      x: number;
+      y: number;
+      at: number;
+      from: { x: number; y: number };
+    }
   >();
 
   private pulses: {
@@ -112,6 +191,131 @@ export class Labels {
     private r: CityRenderer,
   ) {
     this.ctx = canvas.getContext("2d")!;
+  }
+
+  /** The way vans take between buildings, and the same cut up by gang. */
+  private lines: Point[][] = [];
+  private linesOf: { view: GameView; rails: string } | null = null;
+  private ghostLines: { routes: number[][]; path: Path2D } | null = null;
+  private routes = new Map<number, Path2D>();
+
+  /** Called once a tick; the routes only move with the camera in between. */
+  setRoutes(view: GameView) {
+    this.routes.clear();
+    const rails = [...view.railroads().keys()].join();
+    if (this.linesOf?.view !== view || this.linesOf.rails !== rails) {
+      this.linesOf = { view, rails };
+      this.lines = layAll(view, view.railroads().values(), []);
+      this.ghostLines = null;
+    }
+    for (const line of this.lines) {
+      let id = 0;
+      let path: Path2D | undefined;
+      for (let i = 1; i < line.length; i++) {
+        const [a, b] = [line[i - 1], line[i]];
+        const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y));
+        for (let k = 0; k < steps; k++) {
+          const x = a.x + ((b.x - a.x) * k) / steps;
+          const y = a.y + ((b.y - a.y) * k) / steps;
+          // It changes colour at a border, but not on a bridge, which is nobody's.
+          const owner =
+            view.ownerID(view.ref(Math.floor(x), Math.floor(y))) || id;
+          if (path !== undefined && owner === id) continue;
+          path?.lineTo(x, y);
+          id = owner;
+          path = this.routes.get(id);
+          if (path === undefined) this.routes.set(id, (path = new Path2D()));
+          path.moveTo(x, y);
+        }
+        path?.lineTo(b.x, b.y);
+      }
+    }
+  }
+
+  /** The ground where a raid would be called off, as one hatched area. */
+  private drawBarred(areas: Reach[]) {
+    if (areas.length === 0) return;
+    const c = this.ctx;
+    const s = this.r.cam.scale;
+    const all = new Path2D();
+    for (const a of areas) {
+      const [x, y] = this.r.toScreen(a.x + 0.5, a.y + 0.5);
+      all.moveTo(x + a.r * s, y);
+      all.arc(x, y, a.r * s, 0, Math.PI * 2);
+    }
+    c.save();
+    c.lineWidth = 3;
+    c.strokeStyle = css(NO, 0.9);
+    c.stroke(all);
+    // Where two overlap, the line between them goes.
+    c.clip(all);
+    c.fillStyle = css(NO, 0.16);
+    c.fill(all);
+    c.beginPath();
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    // Tied to the ground, so the hatching doesn't swim when the map moves.
+    const [ox, oy] = this.r.toScreen(0, 0);
+    const gap = 12;
+    for (let x = ((ox + oy) % gap) - gap; x < w + h; x += gap) {
+      c.moveTo(x, 0);
+      c.lineTo(x - h, h);
+    }
+    c.lineWidth = 1.5;
+    c.strokeStyle = css(NO, 0.45);
+    c.stroke();
+    c.restore();
+  }
+
+  /** The way a raid would fly, up to where it's called off. */
+  private drawFlight(
+    view: GameView,
+    { way, stop }: { way: number[]; stop: number },
+  ) {
+    const c = this.ctx;
+    const line = new Path2D();
+    const seen = stop === -1 ? way : way.slice(0, stop + 1);
+    for (const [i, t] of seen.entries()) {
+      const p = { x: view.x(t) + 0.5, y: view.y(t) + 0.5 };
+      if (i === 0) line.moveTo(p.x, p.y);
+      else line.lineTo(p.x, p.y);
+    }
+    this.drawRoute(line, stop === -1 ? INK : NO, true);
+    if (stop === -1) return;
+    const [x, y] = this.r.toScreen(
+      view.x(way[stop]) + 0.5,
+      view.y(way[stop]) + 0.5,
+    );
+    c.beginPath();
+    c.moveTo(x - 7, y - 7);
+    c.lineTo(x + 7, y + 7);
+    c.moveTo(x + 7, y - 7);
+    c.lineTo(x - 7, y + 7);
+    c.lineWidth = 7;
+    c.strokeStyle = css(PAPER);
+    c.stroke();
+    c.lineWidth = 3;
+    c.strokeStyle = css(NO);
+    c.stroke();
+  }
+
+  /** Faint: always there, so it stays behind the buildings and the vans. */
+  private drawRoute(path: Path2D, color: Rgb, dashed = false, faint = false) {
+    const c = this.ctx;
+    const s = this.r.cam.scale;
+    const [x, y] = this.r.toScreen(0, 0);
+    c.save();
+    c.translate(x, y);
+    c.scale(s, s);
+    c.lineJoin = "round";
+    const wide = Math.max(1.5, Math.min(faint ? 2 : 3, s * 0.5));
+    c.lineWidth = (wide + (faint ? 2 : 3)) / s;
+    c.strokeStyle = css(PAPER, faint ? 0.45 : 0.7);
+    c.stroke(path);
+    c.lineWidth = wide / s;
+    c.strokeStyle = css(color, faint ? 0.6 : 1);
+    if (dashed) c.setLineDash([5 / s, 6 / s]);
+    c.stroke(path);
+    c.restore();
   }
 
   private begin() {
@@ -295,7 +499,9 @@ export class Labels {
     const s = this.r.cam.scale;
     const seen = new Set<number>();
 
+    this.drawBarred(reaches.filter((a) => a.barred));
     for (const a of reaches) {
+      if (a.barred) continue;
       const [x, y] = this.r.toScreen(a.x + 0.5, a.y + 0.5);
       c.beginPath();
       c.arc(x, y, a.r * s, 0, Math.PI * 2);
@@ -307,6 +513,21 @@ export class Labels {
       c.stroke();
     }
     c.setLineDash([]);
+
+    for (const [id, path] of this.routes)
+      if (only === 0 || only === id)
+        this.drawRoute(path, colors.get(id) ?? [200, 200, 200], false, true);
+    if (ghost !== null && ghost.routes.length > 0) {
+      if (this.ghostLines?.routes !== ghost.routes) {
+        const path = new Path2D();
+        for (const line of layAll(view, ghost.routes, this.lines))
+          for (const [i, p] of line.entries())
+            if (i === 0) path.moveTo(p.x, p.y);
+            else path.lineTo(p.x, p.y);
+        this.ghostLines = { routes: ghost.routes, path };
+      }
+      this.drawRoute(this.ghostLines.path, [255, 255, 255], true);
+    }
 
     for (const u of view.units()) {
       if (only !== 0 && u.owner().smallID() !== only) {
@@ -320,13 +541,18 @@ export class Labels {
       const type = u.type();
       const icon = paths.get(type);
       if (icon !== undefined) {
-        this.plate(icon, x, y, color, u.level(), u.isUnderConstruction());
+        const wait = waitOf(u, view);
+        this.plate(icon, x, y, color, u.level(), wait !== null);
+        if (wait !== null) this.countdown(x, y, color, wait);
         continue;
       }
       seen.add(u.id());
       let m = this.moves.get(u.id());
       if (m === undefined)
-        this.moves.set(u.id(), (m = { x0: x, y0: y, x, y, at: now }));
+        this.moves.set(
+          u.id(),
+          (m = { x0: x, y0: y, x, y, at: now, from: { x, y } }),
+        );
       else if (m.x !== x || m.y !== y) {
         const t = Math.min(1, (now - m.at) / 110);
         m = {
@@ -335,20 +561,37 @@ export class Labels {
           x,
           y,
           at: now,
+          from: m.from,
         };
         this.moves.set(u.id(), m);
       }
       const t = Math.min(1, (now - m.at) / 110);
       const gx = m.x0 + (m.x - m.x0) * t;
       const gy = m.y0 + (m.y - m.y0) * t;
-      const [sx, sy] = this.r.toScreen(gx, gy);
-      const angle = Math.atan2(m.y - m.y0, m.x - m.x0);
+      let [sx, sy] = this.r.toScreen(gx, gy);
+      let angle = Math.atan2(m.y - m.y0, m.x - m.x0);
+      const target = u.targetTile();
+      if (
+        target !== undefined &&
+        (type === UnitType.AtomBomb || type === UnitType.HydrogenBomb)
+      ) {
+        // Its spots are whole tiles, a little off its line: keep it on there.
+        const { from } = m;
+        angle = Math.atan2(
+          view.y(target) + 0.5 - from.y,
+          view.x(target) + 0.5 - from.x,
+        );
+        const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
+        const along = (gx - from.x) * ux + (gy - from.y) * uy;
+        [sx, sy] = this.r.toScreen(from.x + ux * along, from.y + uy * along);
+      }
       if (type === UnitType.Train) {
         // One van per delivery: skip the carriages.
         if (u.trainType() !== TrainType.Engine) continue;
-        const g = this.glide(u.id(), gx, gy, now);
+        const to = snap({ x: gx, y: gy }, this.lines);
+        const g = this.glide(u.id(), to.x, to.y, now);
         const [vx, vy] = this.r.toScreen(g.x, g.y);
-        const nose = Math.atan2(gy - g.y, gx - g.x);
+        const nose = Math.atan2(to.y - g.y, to.x - g.x);
         this.vehicle(vx, vy, nose, Math.max(5, s * 1.6), color, false);
       } else if (type === UnitType.AtomBomb) {
         this.chopper(sx, sy, angle, Math.max(9, s * 2.4), now);
@@ -454,12 +697,13 @@ export class Labels {
 
     if (only === 0) this.drawFronts(now);
 
+    if (ghost?.flight !== undefined) this.drawFlight(view, ghost.flight);
     if (ghost !== null) {
       this.plate(
         paths.get(ghost.icon)!,
         ghost.x + 0.5,
         ghost.y + 0.5,
-        ghost.ok ? [255, 255, 255] : [255, 120, 100],
+        ghost.ok ? [255, 255, 255] : NO,
         1,
         !ghost.ok,
       );
@@ -514,6 +758,36 @@ export class Labels {
     c.restore();
   }
 
+  /** Under a building that doesn't work yet: how far along, and seconds to go. */
+  private countdown(x: number, y: number, color: Rgb, { left, total }: Wait) {
+    const c = this.ctx;
+    const [sx, sy] = this.r.toScreen(x, y);
+    const size = this.plateSize();
+    const top = sy + size / 2 + 3;
+    c.fillStyle = css(PAPER);
+    c.fillRect(sx - size / 2 - 1, top, size + 2, 5);
+    c.fillStyle = css(color);
+    c.fillRect(
+      sx - size / 2,
+      top + 1,
+      total === 0 ? size : size * (1 - left / total),
+      3,
+    );
+    c.font = `700 12px "Satoshi", "Mona Sans Variable", sans-serif`;
+    c.lineWidth = 4;
+    c.strokeStyle = css(PAPER);
+    this.number(
+      `${Math.max(1, Math.ceil(left / 10))}s`,
+      sx,
+      top + 17,
+      css(INK),
+    );
+  }
+
+  private plateSize() {
+    return Math.max(14, Math.min(24, this.r.cam.scale * 4));
+  }
+
   private plate(
     icon: Path2D,
     x: number,
@@ -524,7 +798,7 @@ export class Labels {
   ) {
     const c = this.ctx;
     const [sx, sy] = this.r.toScreen(x, y);
-    const size = Math.max(14, Math.min(24, this.r.cam.scale * 4));
+    const size = this.plateSize();
     c.save();
     c.translate(sx, sy);
     c.globalAlpha = faint ? 0.55 : 1;

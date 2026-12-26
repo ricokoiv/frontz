@@ -188,6 +188,7 @@ export class PlayerImpl implements Player {
     { version: number; owned: number }
   >();
   public _tiles = new TileSet();
+  public _sleeperCells = new Set<TileRef>();
 
   public pastOutgoingAllianceRequests: AllianceRequest[] = [];
   private _expiredAlliances: Alliance[] = [];
@@ -971,6 +972,14 @@ export class PlayerImpl implements Player {
     this._streetMovesUsed = StreetMoves.map(
       (m, i) => (this._streetMovesUsed[i] ?? 0) + (m === move ? 1 : 0),
     );
+  }
+
+  sleeperCells(): ReadonlySet<TileRef> {
+    return this._sleeperCells;
+  }
+
+  addSleeperCell(tile: TileRef): void {
+    this._sleeperCells.add(tile);
   }
 
   createAllianceRequest(recipient: Player): AllianceRequest | null {
@@ -2045,6 +2054,7 @@ export class PlayerImpl implements Player {
       rottedAtTick: this.rottedAtTick,
       betrayalCount: this._betrayalCount,
       streetMovesUsed: [...this._streetMovesUsed],
+      sleeperCells: [...this._sleeperCells],
       embargoes: [...this.embargoes.values()].map((e) => ({
         target: w.player(e.target),
         createdAt: e.createdAt,
@@ -2119,6 +2129,7 @@ export class PlayerImpl implements Player {
     this.rottedAtTick = s.rottedAtTick;
     this._betrayalCount = s.betrayalCount;
     this._streetMovesUsed = [...s.streetMovesUsed];
+    this._sleeperCells = new Set(s.sleeperCells);
     this.embargoes = new Map();
     for (const e of s.embargoes) {
       this.embargoes.set(r.playerID(e.target), {
@@ -2177,12 +2188,14 @@ export class PlayerImpl implements Player {
 
 export const PlayerSnapshot = snapshotType({
   name: "Player",
-  version: 3,
+  version: 4,
   migrations: {
     // v1 had no scenario nations, so none was playable.
     1: (d) => ({ ...d, playable: false }),
     // v2 didn't count street moves: their price was flat.
     2: (d) => ({ ...d, streetMovesUsed: [] }),
+    // v3 let sleeper pockets fall once their attack was over.
+    3: (d) => ({ ...d, sleeperCells: [] }),
   },
   schema: z.object({
     smallID: zInt(),
@@ -2202,6 +2215,7 @@ export const PlayerSnapshot = snapshotType({
     rottedAtTick: zInt(),
     betrayalCount: zInt(),
     streetMovesUsed: z.array(zInt()),
+    sleeperCells: z.array(zTile()),
     embargoes: z.array(
       z.object({
         target: zPlayerRef(),

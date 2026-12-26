@@ -16,12 +16,14 @@ import {
   STREET_MOVE_MESSAGE,
   type StreetMove,
 } from "@openfront/engine-api/Schemas";
+import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
 import type { Player } from "@openfront/engine/game/Game";
 import {
   createGameRunner,
   createGameRunnerFromSnapshot,
 } from "@openfront/engine/GameRunner";
 import fs from "fs";
+import { flight } from "../src/frontz/raids";
 import { configOf, gangID, layOut, SCENARIOS } from "../src/frontz/scenarios";
 import { scriptedGameStart } from "./util/ScriptedGame";
 
@@ -164,6 +166,53 @@ test("sleepers take the building they surface at, unless it has a lookout", asyn
   expect(watched.game.owner(at).id()).toBe(watched.foe.id());
 });
 
+test.each(["left alone", "after another attack", "hit back at"])(
+  "a surrounded sleeper pocket stands: %s",
+  async (then) => {
+    const { gr, game, me, foe, turn } = await open(false);
+    const inland = [...foe.tiles()].filter(
+      (t, i) =>
+        i % 97 === 0 &&
+        [...game.circleSearch(t, 40)].every((n) => game.owner(n) === foe),
+    );
+    const tile = inland[Math.floor(inland.length / 2)];
+    const troops = 50_000;
+    turn({
+      type: "street_move",
+      move: "sleepers",
+      tile,
+      troops,
+      clientID: ME,
+    });
+    for (let i = 0; i < 10; i++) turn();
+    expect(me.sleeperCells().size).toBe(3);
+    if (then === "after another attack")
+      turn({ type: "attack", targetID: foe.id(), troops: 1000, clientID: ME });
+    if (then === "hit back at")
+      game.addExecution(new AttackExecution(60_000, foe, me.id()));
+    for (let i = 0; i < 250; i++) turn();
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    expect(game.owner(tile).id()).toBe(me.id());
+
+    const again = await createGameRunnerFromSnapshot(
+      scriptedGameStart(),
+      gr.snapshot(),
+      ME,
+      files(),
+      () => {},
+    );
+    expect(again.game.player(me.id()).sleeperCells()).toEqual(
+      me.sleeperCells(),
+    );
+    // Pockets that grew together stand while one middle does; with all of them
+    // taken, the rest is surrounded like any other ground.
+    for (const t of [...me.sleeperCells()]) foe.conquer(t);
+    expect(me.sleeperCells().size).toBe(0);
+    for (let i = 0; i < 45; i++) turn();
+    expect(game.owner(tile + 3).id()).toBe(foe.id());
+  },
+);
+
 test("a gang war takes less than a third of each neighbour's crew", async () => {
   const { game, me, foe, play } = await open(false);
   const crews = new Map(game.players().map((p) => [p, p.troops()]));
@@ -199,4 +248,62 @@ test.each([
     .filter((p) => p !== me)
     .flatMap((p) => p.streetMovesUsed());
   expect(used.some((n) => n > 0)).toBe(plays);
+});
+
+test("aiming a raid tells whether a lawyer gets it called off", async () => {
+  const { game, me, foe, turn } = await open(false);
+  const type = UnitType.AtomBomb;
+  const cfg = game.config();
+  const said: boolean[] = [];
+  // Around a lawyer, from right on top to well out of reach.
+  const center = foe.units(UnitType.SAMLauncher)[0].tile();
+  for (const [dx, dy] of [
+    [0, 0],
+    [60, 0],
+    [0, 80],
+    [-90, 0],
+    [0, -100],
+    [130, 40],
+    [-160, 60],
+    [-200, 0],
+  ]) {
+    const [x, y] = [game.x(center) + dx, game.y(center) + dy];
+    if (!game.isValidCoord(x, y)) continue;
+    const tile = game.ref(x, y);
+    const from = me.canBuild(type, tile);
+    if (from === false || game.hasFallout(tile) || !game.isLand(tile)) continue;
+    const silo = me.units(UnitType.MissileSilo).find((u) => u.tile() === from)!;
+    const lawyers = game
+      .units(UnitType.SAMLauncher)
+      .filter((u) => u.owner() !== me && !me.isFriendly(u.owner() as Player));
+    const { way, stop } = flight(
+      game,
+      cfg,
+      lawyers,
+      { tile: from, lastDeparture: silo.lastDeparture() },
+      tile,
+      type,
+      game.ticks(),
+    );
+    turn({ type: "build_unit", unit: type, tile, clientID: ME });
+    for (let i = 0; i < 5 && me.units(type).length === 0; i++) turn();
+    // It flies the way that was drawn, and that way is straight.
+    expect(me.units(type)[0].trajectory()).toEqual(way);
+    const [fx, fy] = [game.x(from), game.y(from)];
+    const [lx, ly] = [x - fx, y - fy];
+    for (const t of way)
+      expect(
+        Math.abs((game.x(t) - fx) * ly - (game.y(t) - fy) * lx) /
+          Math.hypot(lx, ly),
+      ).toBeLessThan(1.5);
+    let lands = false;
+    for (let i = 0; i < 120; i++) {
+      turn();
+      lands ||= game.hasFallout(tile);
+    }
+    said.push(stop === -1);
+    expect({ dx, dy, lands }).toEqual({ dx, dy, lands: stop === -1 });
+  }
+  // Both answers came up.
+  expect(new Set(said).size).toBe(2);
 });

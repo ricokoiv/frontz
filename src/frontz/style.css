@@ -7,6 +7,8 @@
   --soft: rgb(255 255 255 / 0.66);
   /* A lobby friends can join. */
   --live: #3ddc84;
+  /* Growth past its best. */
+  --slowing: #ff9f43;
   /* What stands on the start screen's map, and the same under the mouse. */
   --tile: rgb(52 52 52 / 0.8);
   --tile-lit: rgb(84 84 84 / 0.9);
@@ -43,6 +45,7 @@
   --soft: rgb(0 0 0 / 0.66);
   --faint: rgb(0 0 0 / 0.14);
   --live: #12924f;
+  --slowing: #b45309;
   --tile: rgb(222 222 222 / 0.88);
   --tile-lit: rgb(200 200 200 / 0.95);
   --pressed: #333;
@@ -265,6 +268,19 @@ flap-board .lower {
   margin-left: auto;
   font-size: 13px;
   color: var(--soft);
+}
+.lobby .version {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.lobby .version:has(button) {
+  color: var(--slowing);
+}
+.lobby .version button {
+  padding: 0;
+  font-weight: 700;
+  text-decoration: underline;
 }
 .lobby .primary {
   width: 100%;
@@ -904,6 +920,10 @@ flap-board .lower {
   font-stretch: 112%;
   letter-spacing: -0.03em;
 }
+/* Room for $888.8M, so the tools beside it stay put as it grows. */
+.money .big {
+  min-width: 6ch;
+}
 .stat .big small {
   font-size: 12px;
   font-weight: 450;
@@ -918,6 +938,12 @@ flap-board .lower {
   color: var(--soft);
   font-size: 12px;
   line-height: 16px;
+}
+.crew .rising {
+  color: var(--live);
+}
+.crew .slowing {
+  color: var(--slowing);
 }
 .send .cap b {
   color: var(--white);
@@ -1190,7 +1216,7 @@ flap-board .lower {
   justify-content: center;
   gap: 10px;
   /* The clock's buttons sit in the bar's right end: --clock keeps them clear. */
-  --clock: 460px;
+  --clock: 494px;
   padding: 0 var(--clock) 0 var(--side);
   background: var(--black);
   border-bottom: 1px solid var(--faint);
@@ -1255,18 +1281,44 @@ flap-board .lower {
   display: none;
 }
 
+/* A ring around the spot that was clicked, its facts standing next to it. */
 .card {
   position: absolute;
   z-index: 2;
+  width: 232px;
+  height: 232px;
+  translate: -50% -50%;
+}
+.card .facts {
+  position: absolute;
   width: 200px;
-  max-height: calc(100dvh - 16px);
+  max-height: 232px;
   overflow-y: auto;
   pointer-events: auto;
   background: color-mix(in srgb, var(--black) 92%, transparent);
   border-top: 3px solid var(--c);
 }
+.card:is(.left, .right) .facts {
+  top: 50%;
+  translate: 0 -50%;
+}
+.card.right .facts {
+  left: calc(100% + 8px);
+}
+.card.left .facts {
+  right: calc(100% + 8px);
+}
+.card:is(.above, .below) .facts {
+  left: 16px;
+}
+.card.below .facts {
+  top: calc(100% + 8px);
+}
+.card.above .facts {
+  bottom: calc(100% + 8px);
+}
 .card h2 {
-  padding: 9px 12px 0;
+  padding: 9px 12px;
   font-size: 14px;
   font-weight: 700;
   font-stretch: 112%;
@@ -1276,7 +1328,8 @@ flap-board .lower {
   display: grid;
   grid-template-columns: 1fr auto;
   row-gap: 2px;
-  padding: 4px 12px 8px;
+  margin-top: -5px;
+  padding: 0 12px 8px;
   font-size: 12px;
 }
 .card dt {
@@ -1287,18 +1340,53 @@ flap-board .lower {
   text-align: right;
 }
 .card button {
+  position: absolute;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--black) 92%, transparent);
+}
+/* Each covers the whole ring and is cut to its slice, clicks included. */
+.card .slice {
+  inset: 0;
+  padding: 0;
+}
+.slice svg {
   display: block;
   width: 100%;
-  height: 30px;
-  padding: 0 12px;
-  font-size: 12px;
-  text-align: left;
-  font-weight: 600;
-  border-top: 1px solid var(--faint);
+  height: 100%;
 }
-.card button:disabled {
-  color: var(--soft);
+.slice text {
+  fill: currentColor;
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+.slice tspan {
   font-weight: 450;
+}
+.card :is(.icon, .hub svg) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+.hub svg {
+  width: 24px;
+  height: 24px;
+}
+.slice:disabled svg {
+  opacity: 0.45;
+}
+.card .hub {
+  inset: 84px;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--c);
+  border-radius: 50%;
+}
+/* An outline would be cut off with the rest of the slice. */
+.card button:focus-visible {
+  outline: 0;
+  background: var(--white);
+  color: var(--black);
 }
 @media (hover: hover) {
   .card button:enabled:hover {
@@ -1351,6 +1439,7 @@ flap-board .lower {
   padding: 0 12px 8px;
 }
 .tip .num {
+  white-space: normal;
   color: var(--soft);
   font-weight: 450;
 }
@@ -1671,9 +1760,6 @@ flap-board .lower {
   }
   .standings button {
     min-height: 28px;
-  }
-  .card button {
-    height: 40px;
   }
   .fights button {
     height: 36px;

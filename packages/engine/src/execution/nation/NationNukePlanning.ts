@@ -334,8 +334,7 @@ export function isTrajectoryInterceptableBySam(
   const speed = game.config().nukeSpeed(UnitType.AtomBomb);
   const pathFinder = UniversalPathFinding.Parabola(game, {
     increment: speed,
-    distanceBasedHeight: true, // Atom/Hydrogen bombs use distance-based height
-    directionUp: true, // AI nukes always go "up" for now
+    distanceBasedHeight: false, // Straight there, as NukeExecution flies them
   });
 
   const trajectory = pathFinder.findPath(spawnTile, targetTile) ?? [];
@@ -519,11 +518,10 @@ export function planSamSalvo(
         UnitType.AtomBomb,
         coveringSamIds,
       );
-      // Compute actual parabolic flight time in ticks
+      // Compute actual flight time in ticks
       const pathFinder = UniversalPathFinding.Parabola(game, {
         increment: nukeSpeed,
-        distanceBasedHeight: true,
-        directionUp: true,
+        distanceBasedHeight: false,
       });
       const trajectory = pathFinder.findPath(silo.tile(), targetTile) ?? [];
       if (trajectory.length === 0) continue;

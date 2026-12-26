@@ -72,7 +72,7 @@
 [data-urlas] .about {
   margin-bottom: 18px;
 }
-[data-urlas] .card {
+[data-urlas] .card .facts {
   background: var(--stripes) top / 100% 18px no-repeat #fff;
   border-top: 0;
   padding-top: 18px;
@@ -93,6 +93,10 @@
     background: var(--white);
     color: var(--black);
   }
+}
+/* Litres run longer than dollars: room for 100,000 L and the bottle. */
+.money .big:has(.beer) {
+  min-width: 8ch;
 }
 /* Goldmine, in the only bottle size there is. */
 .beer {

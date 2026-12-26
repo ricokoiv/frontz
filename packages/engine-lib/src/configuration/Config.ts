@@ -470,6 +470,14 @@ export class Config {
     return unitType === UnitType.HydrogenBomb ? 1000 : 150;
   }
 
+  defaultNukeTargetableRange(): number {
+    return 150;
+  }
+
+  defaultSamMissileSpeed(): number {
+    return 12;
+  }
+
   samRange(level: number): number {
     // rational growth function (level 1 = 70, level 5 just above hydro range, asymptotically approaches 150)
     return this.maxSamRange() - 480 / (level + 5);

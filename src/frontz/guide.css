@@ -1,0 +1,240 @@
+/* How to play: hairline panels whose pictures fade into the page. */
+.guide {
+  width: min(1080px, 100vw - 2 * var(--side));
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--edge));
+  margin: auto;
+  padding: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  color: var(--white);
+  background: var(--black);
+  border: 1px solid var(--faint);
+  --line: 1px solid color-mix(in srgb, var(--white) 11%, transparent);
+  --gap: clamp(18px, 2.6vw, 32px);
+}
+.guide::backdrop {
+  background: color-mix(in srgb, var(--black) 72%, transparent);
+}
+.guide svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.guide header {
+  padding: var(--gap);
+}
+.guide h2 {
+  font-size: clamp(28px, 3.4vw, 42px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.guide header p {
+  max-width: 58ch;
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+/* Stays in reach however far the page is scrolled. */
+.guide .shut {
+  position: sticky;
+  z-index: 1;
+  top: 12px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  /* Takes no room of its own. */
+  margin: 12px 12px -56px auto;
+  background: var(--black);
+}
+@media (hover: hover) {
+  .guide .shut:hover {
+    background: var(--white);
+    color: var(--black);
+  }
+}
+.guide .pair {
+  display: grid;
+  grid-template-columns: 1.7fr 1fr;
+}
+.guide figure {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-top: var(--line);
+}
+.guide figure + figure {
+  border-left: var(--line);
+}
+/* A screen set into the panel, gone before it reaches the far edges. */
+.guide figure div {
+  height: 340px;
+  margin: var(--gap) 0 0 var(--gap);
+  overflow: hidden;
+  border: 1px solid var(--faint);
+  mask-image:
+    linear-gradient(to right, #000 45%, transparent 97%),
+    linear-gradient(to bottom, #000 45%, transparent 97%);
+  mask-composite: intersect;
+}
+.guide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+}
+/* This one's subject is the bar along its bottom, so it fades upwards. */
+.guide .build div {
+  margin: 0 var(--gap);
+  border-top: 0;
+  mask-image:
+    linear-gradient(to right, transparent, #000 9%, #000 91%, transparent),
+    linear-gradient(to top, #000 50%, transparent);
+}
+.guide .build img {
+  object-position: 50% 100%;
+}
+.guide .raid div {
+  margin-right: var(--gap);
+  mask-image:
+    linear-gradient(to right, transparent, #000 14%, #000 86%, transparent),
+    linear-gradient(transparent, #000 18%, #000 82%, transparent);
+  border: 0;
+}
+.guide .raid img {
+  object-position: 50% 50%;
+}
+.guide figcaption {
+  max-width: 68ch;
+  padding: 20px var(--gap) var(--gap);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+.guide figcaption b {
+  font-weight: 650;
+  color: var(--white);
+}
+/* Hairlines between the cells: each draws its own top and left. */
+.guide ul {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+.guide .moves ul {
+  grid-template-columns: repeat(2, 1fr);
+}
+.guide li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-content: start;
+  align-items: center;
+  gap: 8px 10px;
+  margin-left: -1px;
+  padding: 20px var(--gap) 24px;
+  border-top: var(--line);
+  border-left: var(--line);
+}
+.guide h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+.guide li span {
+  font-size: 13px;
+  color: var(--soft);
+}
+.guide li p {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--soft);
+  text-wrap: pretty;
+}
+.guide dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  padding: 20px var(--gap);
+  border-top: var(--line);
+  font-size: 13px;
+}
+.guide dl div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.guide dd {
+  color: var(--soft);
+}
+.guide kbd {
+  display: block;
+  padding: 2px 7px;
+  font: inherit;
+  font-weight: 650;
+  border: 1px solid var(--faint);
+}
+
+/* The button that opens it, on the start screen. */
+.menu .howto {
+  height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--tile);
+  transition: background 0.12s;
+}
+@media (hover: hover) {
+  .menu .howto:hover {
+    background: var(--tile-lit);
+  }
+}
+
+@media (max-width: 760px) {
+  .guide :is(.pair, ul, .moves ul) {
+    grid-template-columns: 1fr;
+  }
+  .guide figure + figure {
+    border-left: 0;
+  }
+  .guide figure div {
+    height: 260px;
+  }
+  .guide .ring div {
+    height: 320px;
+  }
+  .guide .raid div {
+    height: 170px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guide {
+    opacity: 0;
+    translate: 0 10px;
+    transition:
+      opacity 0.18s,
+      translate 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+      overlay 0.24s allow-discrete,
+      display 0.24s allow-discrete;
+  }
+  .guide[open] {
+    opacity: 1;
+    translate: 0 0;
+  }
+  @starting-style {
+    .guide[open] {
+      opacity: 0;
+      translate: 0 10px;
+    }
+  }
+}

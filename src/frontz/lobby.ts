@@ -472,6 +472,20 @@ export async function online() {
   );
 }
 
+/**
+ * Whether this is the version friends get when they open the site now.
+ * Undefined if that can't be told: offline, or a dev server.
+ */
+export async function upToDate(version = __VERSION__) {
+  try {
+    const r = await fetch("/version.txt", { cache: "no-store" });
+    const live = r.ok ? Number(await r.text()) : 0;
+    return live > 0 ? live === version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Opens a lobby. `invite` goes in the link's hash. */
 export async function openLobby(on: LobbyEvents) {
   const room = generateID() + generateID();

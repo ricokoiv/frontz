@@ -1129,6 +1129,7 @@ export class GameImpl implements Game {
       previousOwner._lastTileChange = this._ticks;
       previousOwner._tileChangeVersion++;
       previousOwner._tiles.delete(tile);
+      previousOwner._sleeperCells.delete(tile);
       previousOwner._borderTiles.delete(tile);
     }
     this._territoryVersion++;
@@ -1153,6 +1154,7 @@ export class GameImpl implements Game {
     previousOwner._lastTileChange = this._ticks;
     previousOwner._tileChangeVersion++;
     previousOwner._tiles.delete(tile);
+    previousOwner._sleeperCells.delete(tile);
     previousOwner._borderTiles.delete(tile);
 
     this._territoryVersion++;

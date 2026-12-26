@@ -8,6 +8,8 @@ import { defineConfig } from "vitest/config";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.join(root, "dist");
+/** Friends can only play on the same build. The later one is the newer. */
+const version = String(Date.now());
 
 /**
  * The maps, by the path the code asks for. Each one's address holds a hash of
@@ -69,6 +71,8 @@ const licences: Plugin = {
       fileName: "404.html",
       source: `<!doctype html><meta charset="utf-8"><title>Frontz</title><p>Nothing here. <a href="/">Play Frontz</a>\n`,
     });
+    // An open tab asks for it, to see whether there has been a release since.
+    this.emitFile({ type: "asset", fileName: "version.txt", source: version });
     // Read by Cloudflare Pages and Netlify. Others ignore it.
     this.emitFile({
       type: "asset",
@@ -95,8 +99,7 @@ export default defineConfig(({ command }) => ({
   },
   server: { port: 9100, fs: { allow: [root] } },
   define: {
-    // Friends can only play on the same build. The later one is the newer.
-    __VERSION__: String(Date.now()),
+    __VERSION__: version,
     "globalThis.__ASSET_MANIFEST__": JSON.stringify(
       command === "build" ? maps : {},
     ),

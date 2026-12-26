@@ -1,0 +1,133 @@
+/** How to play: a dialog with pictures from a real match and what cash buys. */
+import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { html, svg } from "lit";
+import { translateText } from "../client/Translate";
+import { isDay } from "./day";
+import "./guide.css";
+
+/** What the first of each costs. tests/FrontzGuide.test.ts holds them to the engine. */
+export const PRICES: Record<string, number> = {
+  [UnitType.City]: 125_000,
+  [UnitType.Factory]: 125_000,
+  [UnitType.Port]: 125_000,
+  [UnitType.DefensePost]: 50_000,
+  [UnitType.SAMLauncher]: 200_000,
+  [UnitType.MissileSilo]: 250_000,
+  raid: 150_000,
+  sleepers: 100_000,
+  gang_war: 300_000,
+  sweep: 1_000_000,
+};
+
+export interface Item {
+  icon: string;
+  name: string;
+  price: string;
+  does: string;
+  /** What the dock's short description leaves out. */
+  more: string;
+}
+
+const t = (key: string, params?: Record<string, string>) =>
+  translateText(`frontz.guide_${key}`, params);
+
+/** A picture that fades into the page, with its words under it. */
+const shot = (
+  name: "land" | "ring" | "build" | "raid",
+  text = name as string,
+) =>
+  html`<figure class=${name}>
+    <div>
+      <img
+        src=${new URL(`./guide/${name}-${isDay() ? "day" : "night"}.webp`, import.meta.url).href}
+        alt=${t(`${name}_alt`)}
+        loading="lazy"
+        draggable="false"
+      />
+    </div>
+    <figcaption><b>${t(`${name}_title`)}</b> ${t(text)}</figcaption>
+  </figure>`;
+
+const list = (items: Item[]) =>
+  html`<ul>
+    ${items.map(
+      (i) =>
+        html`<li>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            ${svg`<path d=${i.icon} />`}
+          </svg>
+          <h3>${i.name}</h3>
+          <span class="num">${i.price}</span>
+          <p>${i.does}. ${i.more}</p>
+        </li>`,
+    )}
+  </ul>`;
+
+const KEYS = [
+  ["1 – 0", "pick"],
+  ["− =", "share"],
+  ["Space", "terrain"],
+  ["C", "home"],
+  ["P", "pause"],
+];
+
+const find = () => document.querySelector<HTMLDialogElement>("#guide")!;
+export const openGuide = () => {
+  find().showModal();
+  find().scrollTop = 0;
+};
+
+export const guide = (o: {
+  buildings: Item[];
+  moves: Item[];
+  /** Percent of the city that wins. */
+  goal: number;
+  touch: boolean;
+  closed: () => void;
+}) =>
+  html`<dialog
+    id="guide"
+    class="guide"
+    aria-labelledby="guide-title"
+    @close=${o.closed}
+    @click=${(e: Event) => {
+      // Its content fills it, so only the backdrop is the dialog itself.
+      // Safari has no closedby="any" to do this.
+      if (e.target === e.currentTarget) find().close();
+    }}
+  >
+    <article>
+      <button
+        type="button"
+        class="shut"
+        aria-label=${translateText("frontz.close")}
+        @click=${() => find().close()}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          ${svg`<path d="M6 6l12 12M18 6 6 18" />`}
+        </svg>
+      </button>
+      <header>
+        <h2 id="guide-title">${t("title")}</h2>
+        <p>${t("goal", { goal: String(o.goal) })}</p>
+      </header>
+      <div class="pair">
+        ${shot("land")}${shot("ring", o.touch ? "ring_touch" : "ring")}
+      </div>
+      <section>${shot("build")}${list(o.buildings)}</section>
+      <section class="moves">${shot("raid")}${list(o.moves)}</section>
+      ${
+        o.touch
+          ? ""
+          : html`<dl>
+              ${KEYS.map(
+                ([key, does]) =>
+                  html`<div>
+                    <dt><kbd>${key}</kbd></dt>
+                    <dd>${t(`key_${does}`)}</dd>
+                  </div>`,
+              )}
+            </dl>`
+      }
+    </article>
+  </dialog>`;

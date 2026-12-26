@@ -71,7 +71,7 @@ export interface Note {
 const HOLD_AT = 40;
 
 /** Share of the city that wins, in tenths of a percent. OpenFront's 80% drags. */
-const WIN_TENTHS = 650;
+export const WIN_TENTHS = 650;
 
 /** No navy. Police raids and sweeps are the atom and hydrogen bomb in new clothes. */
 const DISABLED = [UnitType.MIRV, UnitType.Warship];

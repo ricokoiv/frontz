@@ -694,6 +694,11 @@ export class GameView implements GameLike {
     return this._frame;
   }
 
+  /** Every railroad there is now, by id, tile by tile. */
+  railroads(): ReadonlyMap<number, number[]> {
+    return this.railroadCache.getRailroads();
+  }
+
   /**
    * Set a player's spiral nuke-trail geometry (from their nukeTrail
    * cosmetic). Pushed by WebGLFrameBuilder once the player's effect

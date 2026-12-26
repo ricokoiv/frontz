@@ -14,6 +14,7 @@ import { CITIES, type CityDef } from "./cities";
 import { cityStrips } from "./cityStrips";
 import { isDay, tintBar, toggleDay } from "./day";
 import "./flaps";
+import { guide, openGuide, PRICES } from "./guide";
 import {
   crew,
   css,
@@ -21,6 +22,7 @@ import {
   ICONS,
   setIcons,
   Labels,
+  NO,
   type Place,
   type Reach,
 } from "./labels";
@@ -33,8 +35,10 @@ import {
   online,
   openLobby,
   type Shared,
+  upToDate,
 } from "./lobby";
-import { Difficulty, Match, newGame, type Staged } from "./match";
+import { Difficulty, Match, newGame, type Staged, WIN_TENTHS } from "./match";
+import { flight } from "./raids";
 import { CityRenderer, type Rgb } from "./render";
 import * as sound from "./sound";
 import "./style.css";
@@ -86,7 +90,9 @@ const AIMED = 6;
 const isAimed = (t: Tool) => TOOLS.indexOf(t) >= AIMED;
 /** The police's work: an inside man calls it in, a lawyer calls it off. */
 const isPolice = (t: Tool) => t.key === "raid" || t.key === "sweep";
-const isBust = (type: UnitType) =>
+const isBust = (
+  type: UnitType,
+): type is UnitType.AtomBomb | UnitType.HydrogenBomb =>
   type === UnitType.AtomBomb || type === UnitType.HydrogenBomb;
 /** The key that picks a tool: the tenth is 0. */
 const keyOf = (t: Tool) => (TOOLS.indexOf(t) + 1) % 10;
@@ -176,8 +182,10 @@ let card: {
   attack: boolean;
   /** Where a boat would land. */
   boat: number | null;
+  /** The middle of the ring, and where its facts stand. */
   x: number;
   y: number;
+  side: "left" | "right" | "above" | "below";
   truce: boolean;
   betray: boolean;
   gift: boolean;
@@ -473,6 +481,8 @@ function start(e: Event) {
 let lobby: Lobby | null = null;
 let invite = "";
 let copied = false;
+/** Host: whether friends would get this same version. Undefined if unknown. */
+let latest: boolean | undefined;
 /** From the click or the link until the lobby is there. */
 let connecting = false;
 
@@ -508,11 +518,17 @@ const events: LobbyEvents = {
   },
 };
 
+async function checkVersion() {
+  latest = await upToDate();
+  paint();
+}
+
 /** Opens a lobby, or joins the one in the page's address. */
 async function enterLobby(link?: string) {
   if (connecting || lobby !== null) return;
   connecting = true;
   problem = "";
+  if (link === undefined) void checkVersion();
   paint();
   try {
     if (link === undefined) ({ lobby, invite } = await openLobby(events));
@@ -546,6 +562,8 @@ function quitLobby() {
 }
 
 async function copyInvite() {
+  // The lobby may have been open for a while.
+  void checkVersion();
   const link = `${location.origin}${location.pathname}#join=${invite}`;
   try {
     await navigator.clipboard.writeText(link);
@@ -824,6 +842,7 @@ function onTick(changed: number[]) {
   if (match === null) return;
   const v = match.view;
   for (const p of v.playerViews()) colorFor(p);
+  labels.setRoutes(v);
   const me = match.me;
   renderer.me = me?.smallID() ?? 0;
   renderer.setOwners(
@@ -1008,6 +1027,25 @@ async function hasNeighbour(v: Match["view"], p: PlayerView) {
   return false;
 }
 
+/** Around the pointer, but clear of the edges and the dock, facts and all. */
+function placeRing(sx: number, sy: number) {
+  const r = RING + 8;
+  const bottom =
+    ui.querySelector<HTMLElement>(".dock")?.offsetTop ?? innerHeight;
+  const within = (v: number, lo: number, hi: number) =>
+    Math.max(lo, Math.min(v, hi));
+  const x = within(sx, r, innerWidth - r);
+  // The facts are 200 wide; next to the ring if there is room, else over or under it.
+  if (innerWidth >= 2 * (r + 208)) {
+    const side: "left" | "right" = x + r + 208 <= innerWidth ? "right" : "left";
+    return { x, y: within(sy, r, bottom - r), side };
+  }
+  const facts = 150;
+  return sy < bottom / 2
+    ? { x, y: within(sy, r, bottom - r - facts), side: "below" as const }
+    : { x, y: within(sy, r + facts, bottom - r), side: "above" as const };
+}
+
 async function openCard(sx: number, sy: number) {
   const at = match === null ? null : renderer.pick(sx, sy);
   if (match === null || at === null || match.view.inSpawnPhase()) return;
@@ -1032,8 +1070,7 @@ async function openCard(sx: number, sy: number) {
       tile,
       attack,
       boat: land,
-      x: Math.max(8, Math.min(sx + 10, innerWidth - 268)),
-      y: Math.max(8, Math.min(sy + 10, innerHeight - 390)),
+      ...placeRing(sx, sy),
       truce: can?.canSendAllianceRequest ?? false,
       betray: can?.canBreakAlliance ?? false,
       gift: can?.canDonateTroops ?? false,
@@ -1043,6 +1080,8 @@ async function openCard(sx: number, sy: number) {
 }
 
 let hoverAt = 0;
+/** Where the mouse is on the map, or null when it's off it. */
+let mouse: { x: number; y: number } | null = null;
 async function hover(sx: number, sy: number) {
   if (match === null || performance.now() - hoverAt < 60) return;
   hoverAt = performance.now();
@@ -1063,14 +1102,51 @@ async function hover(sx: number, sy: number) {
       target.isPlayer() &&
       !target.isMe() &&
       match.me?.isAlliedWith(target) === false;
+    let routes: number[][] = [];
+    let way: Ghost["flight"];
     if (unit !== null) {
+      // Picked up just now: show it at once with a guess, the worker's answer follows.
+      if (ghost === null) {
+        const mine = target.isPlayer() && target.isMe();
+        ghost = {
+          icon: tool.key,
+          x: at[0],
+          y: at[1],
+          ok: isPolice(tool) ? !mine : mine,
+          routes,
+        };
+        tip = null;
+      }
       const [b] =
         (await match.me?.buildables(tile, [unit]).catch(() => [])) ?? [];
       ok = b !== undefined && (b.canBuild !== false || b.canUpgrade !== false);
+      routes = b?.ghostRailPaths ?? [];
+      const from = b?.canBuild;
+      if (isBust(unit) && typeof from === "number" && match !== null)
+        way = flight(
+          v,
+          v.config(),
+          rivalLawyers(match),
+          {
+            tile: from,
+            lastDeparture:
+              match.me
+                ?.units(UnitType.MissileSilo)
+                .find((u) => u.tile() === from)
+                ?.lastDeparture() ?? 0,
+          },
+          tile,
+          unit,
+          v.ticks(),
+        );
     }
-    ghost =
-      building === tool ? { icon: tool.key, x: at[0], y: at[1], ok } : null;
+    // Put down, swapped or off the map while the worker was thinking.
+    if (building !== tool || mouse === null) return;
+    if (way !== undefined && way.stop !== -1) ok = false;
+    ghost = { icon: tool.key, x: at[0], y: at[1], ok, routes, flight: way };
     tip = null;
+    // The words at the top say when a lawyer is in the way.
+    paint();
     return;
   }
   const o = v.owner(tile);
@@ -1120,12 +1196,21 @@ function canUse(t: Tool, me: PlayerView) {
 const hasInsider = (me: PlayerView) =>
   me.units(UnitType.MissileSilo).some((u) => !u.isUnderConstruction());
 
+/** Everyone who'd get a raid of yours called off, open for business or not. */
+const rivalLawyers = (m: Match) =>
+  m.view
+    .units(UnitType.SAMLauncher)
+    .filter((u) => !u.owner().isMe() && m.me?.isFriendly(u.owner()) !== true);
+
 /** The circles worth seeing right now: cover under the pointer, or all of it. */
 function reaches(m: Match): Reach[] {
   const v = m.view;
   const cfg = v.config();
   const out: Reach[] = [];
   const blast = (type: UnitType) => cfg.nukeMagnitudes(type).outer;
+  const against = new Set(
+    building !== null && isPolice(building) ? rivalLawyers(m) : [],
+  );
   for (const u of v.units()) {
     const type = u.type();
     const mine = u.owner().isMe();
@@ -1142,16 +1227,16 @@ function reaches(m: Match): Reach[] {
       renderer.survey > 0.5 ||
       hovered === u.id() ||
       (building?.key === type && mine) ||
-      (building !== null &&
-        isPolice(building) &&
-        type === UnitType.SAMLauncher &&
-        !mine);
+      against.has(u);
     if (!relevant) continue;
     const r =
       type === UnitType.DefensePost
         ? cfg.defensePostRange()
         : cfg.samRange(u.level());
-    out.push({ x: v.x(u.tile()), y: v.y(u.tile()), r, color });
+    // One that isn't ready stops nothing yet: only its outline shows.
+    const barred =
+      against.has(u) && !u.isUnderConstruction() && !u.isInCooldown();
+    out.push({ x: v.x(u.tile()), y: v.y(u.tile()), r, color, barred });
   }
   if (ghost !== null && building !== null) {
     const r = {
@@ -1166,7 +1251,7 @@ function reaches(m: Match): Reach[] {
         x: ghost.x,
         y: ghost.y,
         r,
-        color: ghost.ok ? [255, 255, 255] : [255, 120, 100],
+        color: ghost.ok ? [255, 255, 255] : NO,
         threat: isAimed(building),
       });
   }
@@ -1189,6 +1274,11 @@ function toggleBuild(type: Tool) {
   else return;
   ghost = null;
   paint();
+  // The mouse may well be still, so don't wait for it to move.
+  if (mouse !== null) {
+    hoverAt = 0;
+    void hover(mouse.x, mouse.y);
+  }
 }
 
 // ── Input ────────────────────────────────────────────────────────────────
@@ -1236,6 +1326,7 @@ input.addEventListener("pointerdown", (e) => {
 /** How far a press may wander and still be a tap. Fingers wander more. */
 const slack = (e: PointerEvent) => (e.pointerType === "touch" ? 12 : 5);
 input.addEventListener("pointermove", (e) => {
+  mouse = { x: e.clientX, y: e.clientY };
   const p = pointers.get(e.pointerId);
   if (p === undefined) {
     void hover(e.clientX, e.clientY);
@@ -1275,6 +1366,7 @@ const release = (e: PointerEvent) => {
 input.addEventListener("pointerup", release);
 input.addEventListener("pointercancel", release);
 input.addEventListener("pointerleave", () => {
+  mouse = null;
   eyed = 0;
   tip = null;
   ghost = null;
@@ -1322,7 +1414,7 @@ const held = new Set<string>();
 addEventListener("keydown", (e) => {
   if (match === null || e.metaKey || e.ctrlKey || e.altKey) return;
   // An open list or the sound panel has its own use for the keys.
-  if ((e.target as Element).closest("select, .mix") !== null) return;
+  if ((e.target as Element).closest("select, .mix, .guide") !== null) return;
   held.add(e.code);
   if (e.code === "KeyM") toggleSound();
   if (e.code === "KeyP") togglePause();
@@ -1453,6 +1545,41 @@ const dayButton = () =>
       : "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400",
     switchDay,
   );
+
+/** The match stood still for the guide, and goes on when it closes. */
+let reading = false;
+function readGuide() {
+  // With friends the clock is everyone's.
+  if (match !== null && match.shared === undefined && !match.paused)
+    reading = match.paused = true;
+  held.clear();
+  openGuide();
+}
+
+/** How to play, with what every tool does in the picked style's words. */
+const guideDialog = () => {
+  const item = (t: Tool) => ({
+    icon: ((pick.urlas ? URLAS_ICONS[t.key] : undefined) ?? ICONS[t.key])!,
+    name: nameOf(t),
+    price: translateText("frontz.guide_price", {
+      cash: cash(PRICES[t.key]).replace(".00", ""),
+    }),
+    does: doesOf(t),
+    more: translateText(`frontz.guide_tool_${t.text}`, { crew: crew(250_000) }),
+  });
+  return guide({
+    buildings: TOOLS.slice(0, AIMED).map(item),
+    moves: TOOLS.slice(AIMED).map(item),
+    goal: WIN_TENTHS / 10,
+    touch: touch.matches,
+    closed: () => {
+      if (reading && match !== null) match.paused = false;
+      reading = false;
+      if (match !== null) input.focus();
+      paint();
+    },
+  });
+};
 
 // Every control in the interface answers with the same small click.
 ui.addEventListener("click", (e) => {
@@ -1626,6 +1753,21 @@ const gangSheet = () =>
     <p>${translateText("frontz.lobby_about")}</p>
   </section>`;
 
+/** Host: whether it's safe to send the link, as friends need the same version. */
+const versionNote = () =>
+  html`<p class="version" role="status">
+    ${
+      latest === undefined
+        ? nothing
+        : latest
+          ? translateText("frontz.lobby_latest")
+          : html`${translateText("frontz.lobby_stale")}
+              <button type="button" @click=${() => location.reload()}>
+                ${translateText("frontz.menu_reload")}
+              </button>`
+    }
+  </p>`;
+
 /** The open lobby: who's in it, and the link that lets more in. */
 const lobbyList = () =>
   lobby === null
@@ -1662,6 +1804,7 @@ const lobbyList = () =>
               </li>`,
           )}
         </ul>
+        ${lobby.host ? versionNote() : nothing}
         ${
           lobby.host
             ? html`<button type="button" class="primary" @click=${copyInvite}>
@@ -1760,7 +1903,12 @@ const menu = () =>
       <header>
         <h1>Frontz</h1>
         ${pick.urlas ? html`<img class="crest" src=${logo} alt="Urlas Room" />` : nothing}
-        <div class="tools">${dayButton()}${soundButton()}</div>
+        <div class="tools">
+          <button type="button" class="howto" @click=${readGuide}>
+            ${translateText("frontz.guide_title")}
+          </button>
+          ${dayButton()}${soundButton()}
+        </div>
       </header>
       <form class=${leaving === null ? "" : "away"} novalidate @submit=${start}>
         <div class="top">
@@ -1848,13 +1996,16 @@ const menu = () =>
         </div>
       </form>
     </main>
-    ${gangSheet()}${soundPanel()}`;
+    ${gangSheet()}${soundPanel()}${guideDialog()}`;
 
 /** The arrow keys go through the cities, wherever the focus is. */
 addEventListener("keydown", (e) => {
   if (match !== null || starting || e.metaKey || e.ctrlKey || e.altKey) return;
   const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-  if (step === 0 || (e.target as Element).closest("input, select, .sheet"))
+  if (
+    step === 0 ||
+    (e.target as Element).closest("input, select, .sheet, .guide")
+  )
     return;
   pickCity(cityBy(step));
 });
@@ -1897,8 +2048,8 @@ function hoverTip(m: Match) {
   if (tip === null || card !== null) return nothing;
   const p = tip.gang === undefined ? null : m.view.playerBySmallID(tip.gang);
   const list = p?.isPlayer() === true ? truceList(p) : nothing;
-  const rows = p?.isPlayer() === true ? p.allies().length + 1 : 0;
-  // Kept clear of the right edge and the dock.
+  const rows = p?.isPlayer() === true ? p.allies().length + 1 : 3;
+  // What a building does can take three lines. Kept clear of the right edge and the dock.
   return html`<div
     class="tip"
     style="left:min(${tip.x}px, 100vw - 230px);top:min(${tip.y}px, 100vh - var(--dock) - ${36 + rows * 18}px);--c:${tip.color}"
@@ -2006,7 +2157,12 @@ function slot(t: Tool, me: PlayerView) {
 
 function dock(m: Match, me: PlayerView) {
   const max = m.view.config().maxTroops(me);
-  const gain = m.view.config().troopIncreaseRate(me) * 10;
+  const rate = (p: PlayerView) => m.view.config().troopIncreaseRate(p);
+  const gain = rate(me) * 10;
+  // Growth peaks at about 40% of the most you can have: would more crew still help?
+  const rising =
+    rate(Object.create(me, { troops: { value: () => me.troops() * 1.01 } })) >
+    rate(me);
   const share = Math.round(ratio * 100);
   return html`<section
     class="dock"
@@ -2015,7 +2171,11 @@ function dock(m: Match, me: PlayerView) {
     <div class="stat crew">
       <span class="cap"
         ><span>${translateText("frontz.crew")}</span
-        ><span class="num">+${crew(gain)}/s</span></span
+        ><span
+          class="num ${rising ? "rising" : "slowing"}"
+          title=${translateText(rising ? "frontz.crew_rising" : "frontz.crew_slowing")}
+          >+${crew(gain)}/s</span
+        ></span
       >
       <span class="big num"
         >${crew(me.troops())} <small>/ ${crew(max)}</small></span
@@ -2134,70 +2294,166 @@ function fights(m: Match, me: PlayerView) {
 /** The engine's boatMaxNumber, which only the worker has. */
 const MAX_BOATS = 3;
 
+/** The ring's outer and inner radius, as the .card styles have them. */
+const RING = 116;
+const HUB = 36;
+
+/** One of `n` equal slices of the ring, clockwise from the top, as a clip path. */
+function slice(i: number, n: number) {
+  const mid = (i / n - 0.25) * 2 * Math.PI;
+  // Taken off by length, not angle, so the gap is as wide inside as outside.
+  const at = (r: number, side: number) => {
+    const a = mid + side * (Math.PI / n - 1.5 / r);
+    return `${(RING + r * Math.cos(a)).toFixed(2)} ${(RING + r * Math.sin(a)).toFixed(2)}`;
+  };
+  const r = 64;
+  // The words run along the rim. Under the middle they run the other way, or
+  // they'd stand on their heads; the baseline moves out so they keep their band.
+  const under = Math.sin(mid) > 0.01;
+  const rim = under ? 104 : 95;
+  return {
+    words: `M${at(rim, under ? 1 : -1)}A${rim} ${rim} 0 0 ${under ? 0 : 1} ${at(rim, under ? -1 : 1)}`,
+    path: `M${at(RING, -1)}A${RING} ${RING} 0 0 1 ${at(RING, 1)}L${at(HUB, 1)}A${HUB} ${HUB} 0 0 0 ${at(HUB, -1)}Z`,
+    x: RING + r * Math.cos(mid),
+    y: RING + r * Math.sin(mid),
+  };
+}
+
 function rivalCard(m: Match, me: PlayerView) {
   if (card === null) return nothing;
-  const { tile, attack, boat } = card;
+  const { tile, attack, boat, truce, gift, betray } = card;
   const p = m.view.playerBySmallID(card.id);
   if (p.isPlayer() && !p.isAlive()) return nothing;
-  const done = (f: () => void) => () => {
-    f();
+  const close = () => {
     card = null;
     paint();
   };
-  const send = { crew: crew(me.troops() * ratio) };
+  const sent = crew(me.troops() * ratio);
   const boats = me.units(UnitType.TransportShip).length;
-  const go = html`${attack ? html`<button @click=${done(() => sendCrew(tile, "attack"))}>${translateText("frontz.send_attack", send)}</button>` : nothing}
-  ${
+  type Option = {
+    icon: string;
+    text: string;
+    /** The whole sentence, where the slice only has room for a word. */
+    says?: string;
+    crew?: boolean;
+    can: boolean;
+    run: () => void;
+  };
+  // What can't be done now stays, dimmed, so the others keep their place.
+  const options: Option[] =
     p.isPlayer() && me.isAlliedWith(p)
-      ? nothing
-      : html`<button
-          ?disabled=${boat === null}
-          @click=${done(() => sendCrew(boat!, "boat"))}
-        >
-          ${
-            boat !== null
-              ? translateText("frontz.send_boat", send)
-              : translateText(
+      ? [
+          {
+            icon: "help",
+            text: translateText("frontz.ring_help"),
+            says: translateText("frontz.send_help", { crew: sent }),
+            crew: true,
+            can: gift,
+            run: () =>
+              m.send({
+                type: "donate_troops",
+                recipient: p.id(),
+                troops: me.troops() * ratio,
+              }),
+          },
+          {
+            icon: "betray",
+            text: translateText("frontz.truce_break"),
+            can: betray,
+            run: () => m.send({ type: "breakAlliance", recipient: p.id() }),
+          },
+        ]
+      : [
+          {
+            icon: "attack",
+            text: translateText("frontz.ring_attack"),
+            says: translateText("frontz.send_attack", { crew: sent }),
+            crew: true,
+            can: attack,
+            run: () => sendCrew(tile, "attack"),
+          },
+          boat !== null
+            ? {
+                icon: "boat",
+                text: translateText("frontz.ring_boat"),
+                says: translateText("frontz.send_boat", { crew: sent }),
+                crew: true,
+                can: true,
+                run: () => sendCrew(boat, "boat"),
+              }
+            : {
+                icon: "boat",
+                text: translateText(
                   boats >= MAX_BOATS
                     ? "frontz.boats_all_out"
                     : "frontz.boat_no_route",
-                )
-          }
-        </button>`
-  }`;
-  const close = html`<button @click=${done(() => {})}>
-    ${translateText("frontz.close")}
-  </button>`;
-  if (!p.isPlayer()) {
-    const title = translateText("frontz.open_blocks");
-    return html`<section
-      class="card"
-      style="left:${card.x}px;top:${card.y}px;--c:var(--soft)"
-      aria-label=${title}
-    >
-      <header><h2>${title}</h2></header>
-      ${go}${close}
-    </section>`;
-  }
+                ),
+                can: false,
+                run: () => {},
+              },
+        ];
+  // The small crews never make truces.
+  if (p.isPlayer() && !me.isAlliedWith(p) && p.type() !== PlayerType.Bot)
+    options.push({
+      icon: "truce",
+      text: translateText("frontz.truce_offer"),
+      can: truce,
+      run: () => m.send({ type: "allianceRequest", recipient: p.id() }),
+    });
+  const title = p.isPlayer()
+    ? p.displayName()
+    : translateText("frontz.open_blocks");
   return html`<section
-    class=${before === null ? "card" : "card aside"}
-    style="left:${card.x}px;top:${card.y}px;--c:${css(colorFor(p))}"
-    aria-label=${p.displayName()}
+    class="card ${card.side} ${before === null ? "" : "aside"}"
+    style="left:${card.x}px;top:${card.y}px;--c:${p.isPlayer() ? css(colorFor(p)) : "var(--soft)"}"
+    aria-label=${title}
+    @contextmenu=${(e: Event) => e.preventDefault()}
   >
-    <header><h2>${p.displayName()}</h2></header>
-    <dl>
-      <dt>Crew</dt>
-      <dd class="num">${crew(p.troops())}</dd>
-      <dt>${say("cash_owned")}</dt>
-      <dd class="num">${cash(p.gold())}</dd>
-      <dt>City held</dt>
-      <dd class="num">${percent(m.share(p))}</dd>
-    </dl>
-    ${truceList(p)} ${go}
-    ${card.truce ? html`<button @click=${done(() => m.send({ type: "allianceRequest", recipient: p.id() }))}>Offer a truce</button>` : nothing}
-    ${card.gift ? html`<button @click=${done(() => m.send({ type: "donate_troops", recipient: p.id(), troops: me.troops() * ratio }))}>Send ${crew(me.troops() * ratio)} crew to help</button>` : nothing}
-    ${card.betray ? html`<button @click=${done(() => m.send({ type: "breakAlliance", recipient: p.id() }))}>Break the truce</button>` : nothing}
-    ${close}
+    <div class="facts">
+      <header><h2>${title}</h2></header>
+      ${
+        p.isPlayer()
+          ? html`<dl>
+                <dt>Crew</dt>
+                <dd class="num">${crew(p.troops())}</dd>
+                <dt>${say("cash_owned")}</dt>
+                <dd class="num">${cash(p.gold())}</dd>
+                <dt>City held</dt>
+                <dd class="num">${percent(m.share(p))}</dd>
+              </dl>
+              ${truceList(p)}`
+          : nothing
+      }
+    </div>
+    ${options.map((o, i) => {
+      const { path, words, x, y } = slice(i, options.length);
+      const id = `rim-${options.length}-${i}`;
+      return html`<button
+        class="slice"
+        style="clip-path:path('${path}')"
+        aria-label=${o.says ?? o.text}
+        ?disabled=${!o.can}
+        @click=${() => {
+          o.run();
+          close();
+        }}
+      >
+        <svg viewBox="0 0 ${2 * RING} ${2 * RING}" aria-hidden="true">
+          ${svg`<path class="icon" transform="translate(${x - 12} ${y - 12})" d=${ICONS[o.icon]!} />
+            <path id=${id} fill="none" d=${words} />
+            <text><textPath href="#${id}" startOffset="50%">${o.text}${o.crew === true && o.can ? svg`<tspan class="num" dx="5">${sent}</tspan>` : nothing}</textPath></text>`}
+        </svg>
+      </button>`;
+    })}
+    <button
+      class="hub"
+      aria-label=${translateText("frontz.close")}
+      @click=${close}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        ${svg`<path d="M7 7l10 10M17 7 7 17" />`}
+      </svg>
+    </button>
   </section>`;
 }
 
@@ -2257,7 +2513,14 @@ function hint(m: Match) {
     return html`<section class="hint">
       <h2>${nameOf(building)}</h2>
       <p>
-        ${translateText(isAimed(building) ? "frontz.hint_aim" : "frontz.hint_place", { does: doesOf(building) })}
+        ${
+          (ghost?.flight?.stop ?? -1) !== -1
+            ? say("hint_barred")
+            : translateText(
+                isAimed(building) ? "frontz.hint_aim" : "frontz.hint_place",
+                { does: doesOf(building) },
+              )
+        }
       </p>
     </section>`;
   }
@@ -2324,6 +2587,14 @@ function hud(m: Match) {
           : nothing
       }
       ${dayButton()}${soundButton()}
+      <button
+        class="opt"
+        title=${translateText("frontz.guide_title")}
+        aria-label=${translateText("frontz.guide_title")}
+        @click=${readGuide}
+      >
+        ?
+      </button>
       <button @click=${leave}>Leave</button>
     </div>
     ${hint(m)}
@@ -2331,7 +2602,7 @@ function hud(m: Match) {
       ${notes.map((n) => html`<p class=${n.tone}>${n.text}</p>`)}
     </div>
     ${alive ? html`${fights(m, me)}${dock(m, me)}${rivalCard(m, me)}` : nothing}
-    ${hoverTip(m)}${soundPanel()}
+    ${hoverTip(m)}${soundPanel()}${guideDialog()}
     ${
       m.result === null || endSeen
         ? nothing

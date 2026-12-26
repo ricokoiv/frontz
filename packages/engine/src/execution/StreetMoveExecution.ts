@@ -38,7 +38,8 @@ export const GANG_WAR_PERCENT = 30;
  * more with every use, and are aimed at a rival by any tile they hold:
  * - sleepers: the player's troops surface in pockets inside the rival's land.
  *   Each takes the blocks and buildings around it at once, except near a
- *   lookout (DefensePost): there it starts from a single tile.
+ *   lookout (DefensePost): there it starts from a single tile. A pocket stands
+ *   surrounded until a rival takes its middle (Player.sleeperCells).
  * - gang_war: every nation next door drops its truce with the rival and attacks.
  *   The rival's own AI answers; an equal attack back would only cancel out.
  */
@@ -131,6 +132,7 @@ export class StreetMoveExecution implements Execution {
         ? [spot]
         : [...mg.circleSearch(spot, pocket, (t) => mg.owner(t) === target)];
       for (const t of taken) this.player.conquer(t);
+      this.player.addSleeperCell(spot);
       // The attack spreads from its start's neighbours, so it starts at the edge.
       const edge = taken.find((t) =>
         mg.neighbors(t).some((n) => mg.owner(n) === target),

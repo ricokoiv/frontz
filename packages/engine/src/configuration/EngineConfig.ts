@@ -715,10 +715,6 @@ export class EngineConfig extends Config {
     return 14;
   }
 
-  defaultNukeTargetableRange(): number {
-    return 150;
-  }
-
   defaultSamRange(): number {
     return 70;
   }
@@ -740,10 +736,6 @@ export class EngineConfig extends Config {
     const targetRange = this.samRange(state.targetLevel);
     const diff = targetRange - state.startRange;
     return state.startRange + (diff * elapsed) / duration;
-  }
-
-  defaultSamMissileSpeed(): number {
-    return 12;
   }
 
   // Humans can be soldiers, soldiers attacking, soldiers in boat etc.
