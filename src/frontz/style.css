@@ -1189,11 +1189,18 @@ flap-board .lower {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 0 var(--side);
+  /* The clock's buttons sit in the bar's right end: --clock keeps them clear. */
+  --clock: 460px;
+  padding: 0 var(--clock) 0 var(--side);
   background: var(--black);
   border-bottom: 1px solid var(--faint);
   font-size: 12px;
   white-space: nowrap;
+}
+/* As much on the left, so the line is centred; it gives way first. */
+.hint::before {
+  content: "";
+  flex: 0 9999 calc(var(--clock) - var(--side) - 10px);
 }
 .hint h2 {
   font-size: 13px;
@@ -1201,6 +1208,8 @@ flap-board .lower {
   font-stretch: 112%;
 }
 .hint p {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--soft);
 }
 .legend {
@@ -1211,8 +1220,13 @@ flap-board .lower {
   align-items: center;
   gap: 7px;
   color: var(--white);
+  /* Two short lines when narrow; nothing cut, or the swatch loses its edge. */
+  overflow: visible;
+  white-space: normal;
+  line-height: 14px;
 }
 .legend i {
+  flex: none;
   width: 14px;
   height: 14px;
   background: var(--t);
@@ -1450,15 +1464,6 @@ flap-board .lower {
   .clock {
     top: 24px;
   }
-  /* No room to centre: run from the left and stop short of the clock. */
-  .hint {
-    justify-content: start;
-    padding-right: 560px;
-  }
-  .hint p {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
 }
 /* A phone lying down: one low row, so the map keeps the height. */
 @media (max-width: 1160px) and (max-height: 499.98px) {
@@ -1637,6 +1642,9 @@ flap-board .lower {
     padding: 6px var(--side);
     gap: 0 10px;
     white-space: normal;
+  }
+  .hint::before {
+    display: none;
   }
   .control + .standings ~ .hint {
     top: 77px;
