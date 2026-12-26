@@ -78,8 +78,8 @@ export const CITIES: CityDef[] = [
     key: "seoul",
     mapId: "FrontzSeoul",
     name: "Seoul",
-    view: { x: 690, y: 590 },
+    view: { x: 560, y: 500 },
     blurb:
-      "One wide river, nine bridges. Hold your bank, then pick where to cross.",
+      "One wide river, mountains all around. Hold your bank, then pick where to cross.",
   },
 ];

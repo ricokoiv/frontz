@@ -5,7 +5,7 @@
   "translation_key": "map.frontzseoul",
   "display_name": "Seoul",
   "categories": ["fictional"],
-  "description": "One wide river, nine bridges. Hold your bank, then pick where to cross.",
+  "description": "One wide river, mountains all around. Hold your bank, then pick where to cross.",
   "custom_tribes": [
     "Last Train Home",
     "Euljiro Late",
@@ -31,35 +31,35 @@
   "nations": [
     {
       "name": "Hongdae Night Owls",
-      "coordinates": [57, 213]
-    },
-    {
-      "name": "Yeouido Exchange",
-      "coordinates": [88, 561]
+      "coordinates": [332, 392]
     },
     {
       "name": "Jongno Lanterns",
-      "coordinates": [644, 72]
+      "coordinates": [519, 348]
     },
     {
-      "name": "Itaewon Hill Set",
-      "coordinates": [684, 456]
+      "name": "Nowon Terminus",
+      "coordinates": [706, 46]
     },
     {
-      "name": "Seongsu Works",
-      "coordinates": [1130, 350]
+      "name": "Guri Riverside",
+      "coordinates": [910, 258]
     },
     {
-      "name": "Apgujeong Circle",
-      "coordinates": [997, 545]
+      "name": "Jamsil Circle",
+      "coordinates": [827, 549]
     },
     {
       "name": "Gangnam Elevens",
-      "coordinates": [997, 840]
+      "coordinates": [631, 591]
     },
     {
-      "name": "Noryangjin Tide",
-      "coordinates": [229, 706]
+      "name": "Guro Circuit",
+      "coordinates": [239, 644]
+    },
+    {
+      "name": "Seongnam Slope",
+      "coordinates": [933, 808]
     }
   ]
 }

@@ -1,142 +1,157 @@
 {
   "name": "Seoul",
   "country": "South Korea",
-  "blurb": "One wide river, nine bridges. Hold your bank, then pick where to cross.",
+  "blurb": "One wide river, mountains all around. Hold your bank, then pick where to cross.",
   "places": [
     {
       "name": "Hongdae",
-      "x": 57,
-      "y": 213
-    },
-    {
-      "name": "Sinchon",
-      "x": 175,
-      "y": 216
-    },
-    {
-      "name": "Mapo",
-      "x": 253,
-      "y": 389
+      "x": 332,
+      "y": 392
     },
     {
       "name": "Yeouido",
-      "x": 64,
-      "y": 600
-    },
-    {
-      "name": "Bamseom",
-      "x": 88,
-      "y": 417
-    },
-    {
-      "name": "Noryangjin",
-      "x": 220,
-      "y": 700
-    },
-    {
-      "name": "Nodeul",
-      "x": 362,
-      "y": 645
-    },
-    {
-      "name": "Seoul Station",
-      "x": 474,
-      "y": 231
-    },
-    {
-      "name": "City Hall",
-      "x": 528,
-      "y": 108
+      "x": 335,
+      "y": 515
     },
     {
       "name": "Jongno",
-      "x": 663,
-      "y": 56
-    },
-    {
-      "name": "Myeongdong",
-      "x": 611,
-      "y": 162
-    },
-    {
-      "name": "Dongdaemun",
-      "x": 812,
-      "y": 99
+      "x": 525,
+      "y": 343
     },
     {
       "name": "Namsan",
-      "x": 628,
-      "y": 270
+      "x": 514,
+      "y": 410
     },
     {
       "name": "Yongsan",
-      "x": 422,
-      "y": 507
-    },
-    {
-      "name": "Haebangchon",
-      "x": 618,
-      "y": 367
-    },
-    {
-      "name": "Itaewon",
-      "x": 684,
-      "y": 456
-    },
-    {
-      "name": "Hannam",
-      "x": 790,
-      "y": 461
-    },
-    {
-      "name": "Ichon",
-      "x": 503,
-      "y": 623
-    },
-    {
-      "name": "Banpo",
-      "x": 702,
-      "y": 795
-    },
-    {
-      "name": "Sinsa",
-      "x": 912,
-      "y": 658
-    },
-    {
-      "name": "Apgujeong",
-      "x": 984,
-      "y": 539
+      "x": 448,
+      "y": 486
     },
     {
       "name": "Gangnam",
-      "x": 976,
-      "y": 856
+      "x": 624,
+      "y": 597
     },
     {
-      "name": "Seolleung",
-      "x": 1147,
-      "y": 790
-    },
-    {
-      "name": "Oksu",
-      "x": 887,
-      "y": 378
+      "name": "Apgujeong",
+      "x": 627,
+      "y": 496
     },
     {
       "name": "Seongsu",
-      "x": 1152,
-      "y": 344
+      "x": 680,
+      "y": 434
     },
     {
-      "name": "Seoul Forest",
-      "x": 1063,
-      "y": 346
+      "name": "Cheongnyangni",
+      "x": 678,
+      "y": 309
     },
     {
-      "name": "Wangsimni",
-      "x": 1063,
-      "y": 157
+      "name": "Eunpyeong",
+      "x": 348,
+      "y": 228
+    },
+    {
+      "name": "Bukhansan",
+      "x": 485,
+      "y": 31
+    },
+    {
+      "name": "Suyu",
+      "x": 619,
+      "y": 104
+    },
+    {
+      "name": "Nowon",
+      "x": 706,
+      "y": 46
+    },
+    {
+      "name": "Sangbong",
+      "x": 785,
+      "y": 250
+    },
+    {
+      "name": "Guri",
+      "x": 910,
+      "y": 258
+    },
+    {
+      "name": "Hanam",
+      "x": 1149,
+      "y": 452
+    },
+    {
+      "name": "Cheonho",
+      "x": 893,
+      "y": 455
+    },
+    {
+      "name": "Jamsil",
+      "x": 827,
+      "y": 544
+    },
+    {
+      "name": "Suseo",
+      "x": 832,
+      "y": 636
+    },
+    {
+      "name": "Namhansanseong",
+      "x": 1060,
+      "y": 667
+    },
+    {
+      "name": "Seongnam",
+      "x": 933,
+      "y": 808
+    },
+    {
+      "name": "Gwacheon",
+      "x": 512,
+      "y": 842
+    },
+    {
+      "name": "Sadang",
+      "x": 495,
+      "y": 674
+    },
+    {
+      "name": "Sillim",
+      "x": 350,
+      "y": 647
+    },
+    {
+      "name": "Guro",
+      "x": 216,
+      "y": 581
+    },
+    {
+      "name": "Gwangmyeong",
+      "x": 167,
+      "y": 667
+    },
+    {
+      "name": "Mokdong",
+      "x": 196,
+      "y": 498
+    },
+    {
+      "name": "Magok",
+      "x": 56,
+      "y": 379
+    },
+    {
+      "name": "Sangam",
+      "x": 239,
+      "y": 316
+    },
+    {
+      "name": "Hwajeong",
+      "x": 78,
+      "y": 116
     }
   ]
 }

@@ -26,52 +26,52 @@
   "id": "FrontzSeoul",
   "map": {
     "height": 900,
-    "num_land_tiles": 963783,
+    "num_land_tiles": 1042736,
     "width": 1200
   },
   "map16x": {
     "height": 225,
-    "num_land_tiles": 59502,
+    "num_land_tiles": 64584,
     "width": 300
   },
   "map4x": {
     "height": 450,
-    "num_land_tiles": 239917,
+    "num_land_tiles": 259712,
     "width": 600
   },
   "name": "Frontz Seoul",
   "nations": [
     {
-      "coordinates": [57, 213],
+      "coordinates": [332, 392],
       "name": "Hongdae Night Owls"
     },
     {
-      "coordinates": [88, 561],
-      "name": "Yeouido Exchange"
-    },
-    {
-      "coordinates": [644, 72],
+      "coordinates": [519, 348],
       "name": "Jongno Lanterns"
     },
     {
-      "coordinates": [684, 456],
-      "name": "Itaewon Hill Set"
+      "coordinates": [706, 46],
+      "name": "Nowon Terminus"
     },
     {
-      "coordinates": [1130, 350],
-      "name": "Seongsu Works"
+      "coordinates": [910, 258],
+      "name": "Guri Riverside"
     },
     {
-      "coordinates": [997, 545],
-      "name": "Apgujeong Circle"
+      "coordinates": [827, 549],
+      "name": "Jamsil Circle"
     },
     {
-      "coordinates": [997, 840],
+      "coordinates": [631, 591],
       "name": "Gangnam Elevens"
     },
     {
-      "coordinates": [229, 706],
-      "name": "Noryangjin Tide"
+      "coordinates": [239, 644],
+      "name": "Guro Circuit"
+    },
+    {
+      "coordinates": [933, 808],
+      "name": "Seongnam Slope"
     }
   ],
   "translation_key": "map.frontzseoul"
