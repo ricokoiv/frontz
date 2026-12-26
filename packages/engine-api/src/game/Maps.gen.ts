@@ -7,6 +7,7 @@ export enum GameMapType {
   FrontzHongKong = "Frontz Hong Kong", // map-generator/assets/maps/frontzhongkong/info.json
   FrontzNewYork = "Frontz New York", // map-generator/assets/maps/frontznewyork/info.json
   FrontzParnu = "Frontz Parnu", // map-generator/assets/maps/frontzparnu/info.json
+  FrontzSeoul = "Frontz Seoul", // map-generator/assets/maps/frontzseoul/info.json
   FrontzSkrunda = "Frontz Skrunda", // map-generator/assets/maps/frontzskrunda/info.json
   FrontzStockholm = "Frontz Stockholm", // map-generator/assets/maps/frontzstockholm/info.json
   FrontzTallinn = "Frontz Tallinn", // map-generator/assets/maps/frontztallinn/info.json
@@ -240,6 +241,36 @@ export const maps: readonly MapInfo[] = [
       { name: "Jahtklubi Nine" },
     ],
     descriptionKey: "map_description.frontzparnu",
+  },
+  {
+    id: "FrontzSeoul",
+    type: GameMapType.FrontzSeoul,
+    translationKey: "map.frontzseoul",
+    categories: ["fictional"],
+    defaultNationCount: 8,
+    customTribes: [
+      { name: "Last Train Home" },
+      { name: "Euljiro Late" },
+      { name: "Mapo Smoke" },
+      { name: "Haebangchon Few" },
+      { name: "Banpo Fountain" },
+      { name: "Namsan Steps" },
+      { name: "Hannam Heights" },
+      { name: "Sinsa Side" },
+      { name: "Express Bus Lot" },
+      { name: "Yongsan Arcade" },
+      { name: "Myeongdong Neon" },
+      { name: "Dongdaemun Dawn" },
+      { name: "Convenience Nine" },
+      { name: "Karaoke Room Six" },
+      { name: "Seoul Forest Set" },
+      { name: "Sangsu Corner" },
+      { name: "Seorae Row" },
+      { name: "Oksu Slope" },
+      { name: "Jamsugyo Runners" },
+      { name: "Rooftop Ten" },
+    ],
+    descriptionKey: "map_description.frontzseoul",
   },
   {
     id: "FrontzSkrunda",

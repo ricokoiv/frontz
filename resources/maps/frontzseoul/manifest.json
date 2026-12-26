@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Last Train Home",
+    "Euljiro Late",
+    "Mapo Smoke",
+    "Haebangchon Few",
+    "Banpo Fountain",
+    "Namsan Steps",
+    "Hannam Heights",
+    "Sinsa Side",
+    "Express Bus Lot",
+    "Yongsan Arcade",
+    "Myeongdong Neon",
+    "Dongdaemun Dawn",
+    "Convenience Nine",
+    "Karaoke Room Six",
+    "Seoul Forest Set",
+    "Sangsu Corner",
+    "Seorae Row",
+    "Oksu Slope",
+    "Jamsugyo Runners",
+    "Rooftop Ten"
+  ],
+  "display_name": "Seoul",
+  "id": "FrontzSeoul",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 963783,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 59502,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 239917,
+    "width": 600
+  },
+  "name": "Frontz Seoul",
+  "nations": [
+    {
+      "coordinates": [57, 213],
+      "name": "Hongdae Night Owls"
+    },
+    {
+      "coordinates": [88, 561],
+      "name": "Yeouido Exchange"
+    },
+    {
+      "coordinates": [644, 72],
+      "name": "Jongno Lanterns"
+    },
+    {
+      "coordinates": [684, 456],
+      "name": "Itaewon Hill Set"
+    },
+    {
+      "coordinates": [1130, 350],
+      "name": "Seongsu Works"
+    },
+    {
+      "coordinates": [997, 545],
+      "name": "Apgujeong Circle"
+    },
+    {
+      "coordinates": [997, 840],
+      "name": "Gangnam Elevens"
+    },
+    {
+      "coordinates": [229, 706],
+      "name": "Noryangjin Tide"
+    }
+  ],
+  "translation_key": "map.frontzseoul"
+}

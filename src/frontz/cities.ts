@@ -74,4 +74,12 @@ export const CITIES: CityDef[] = [
     blurb:
       "Fourteen islands and a lock between two waters. The bridges decide everything.",
   },
+  {
+    key: "seoul",
+    mapId: "FrontzSeoul",
+    name: "Seoul",
+    view: { x: 690, y: 590 },
+    blurb:
+      "One wide river, nine bridges. Hold your bank, then pick where to cross.",
+  },
 ];

@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzSeoul",
+  "name": "Frontz Seoul",
+  "translation_key": "map.frontzseoul",
+  "display_name": "Seoul",
+  "categories": ["fictional"],
+  "description": "One wide river, nine bridges. Hold your bank, then pick where to cross.",
+  "custom_tribes": [
+    "Last Train Home",
+    "Euljiro Late",
+    "Mapo Smoke",
+    "Haebangchon Few",
+    "Banpo Fountain",
+    "Namsan Steps",
+    "Hannam Heights",
+    "Sinsa Side",
+    "Express Bus Lot",
+    "Yongsan Arcade",
+    "Myeongdong Neon",
+    "Dongdaemun Dawn",
+    "Convenience Nine",
+    "Karaoke Room Six",
+    "Seoul Forest Set",
+    "Sangsu Corner",
+    "Seorae Row",
+    "Oksu Slope",
+    "Jamsugyo Runners",
+    "Rooftop Ten"
+  ],
+  "nations": [
+    {
+      "name": "Hongdae Night Owls",
+      "coordinates": [57, 213]
+    },
+    {
+      "name": "Yeouido Exchange",
+      "coordinates": [88, 561]
+    },
+    {
+      "name": "Jongno Lanterns",
+      "coordinates": [644, 72]
+    },
+    {
+      "name": "Itaewon Hill Set",
+      "coordinates": [684, 456]
+    },
+    {
+      "name": "Seongsu Works",
+      "coordinates": [1130, 350]
+    },
+    {
+      "name": "Apgujeong Circle",
+      "coordinates": [997, 545]
+    },
+    {
+      "name": "Gangnam Elevens",
+      "coordinates": [997, 840]
+    },
+    {
+      "name": "Noryangjin Tide",
+      "coordinates": [229, 706]
+    }
+  ]
+}
