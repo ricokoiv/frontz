@@ -38,21 +38,21 @@ import logo from "./urlas-room.svg";
 /** White first: the interface has no colour, so the city's light is yours. */
 const COLORS: Rgb[] = [
   [240, 240, 240],
-  [214, 62, 58],
-  [222, 160, 52],
-  [70, 160, 112],
-  [70, 126, 214],
-  [134, 100, 208],
+  [244, 132, 136],
+  [246, 204, 116],
+  [132, 214, 164],
+  [134, 178, 250],
+  [186, 154, 246],
 ];
-const COLOR_NAMES = ["White", "Red", "Amber", "Green", "Blue", "Violet"];
+const COLOR_NAMES = ["White", "Rose", "Honey", "Mint", "Sky", "Lilac"];
 /** Rivals draw from these after the players' own are taken out. */
 const RIVALS: Rgb[] = [
   ...COLORS.slice(1),
-  [212, 112, 48],
-  [64, 170, 178],
-  [204, 98, 158],
-  [150, 172, 66],
-  [176, 146, 110],
+  [246, 164, 108],
+  [116, 212, 220],
+  [244, 150, 208],
+  [202, 220, 116],
+  [212, 182, 150],
 ];
 /** All colours a player in a lobby can get. The first ones are the ones to pick. */
 const PALETTE = [COLORS[0], ...RIVALS];

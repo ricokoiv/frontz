@@ -166,10 +166,10 @@ vec3 shade(vec2 cp) {
     // Waves too small for the screen would be speckle.
     float ripple = smoothstep(0.62, 0.95, r1) * (1.0 - 0.7 * smoothstep(0.7, 1.8, D / uScale));
     vec4 wide = textureLod(uTurf, tuv, 4.0);
-    // Deep sea blue, greener than the blue gang: the one tint in a black and white city.
+    // Slate blue, quiet next to the gangs: the one tint in a black and white city.
     float swell = noise(cp / 150.0 + uTime * 0.02) * 0.65 + noise(cp / 52.0 - uTime * 0.03) * 0.35;
-    col = mix(vec3(0.004, 0.066, 0.112), vec3(0.008, 0.108, 0.166), swell);
-    col += vec3(0.018, 0.064, 0.080) * ripple;
+    col = mix(vec3(0.020, 0.044, 0.062), vec3(0.028, 0.060, 0.082), swell);
+    col += vec3(0.018, 0.036, 0.046) * ripple;
     col += (near.rgb + wide.rgb) * 0.028 * (0.4 + 0.9 * ripple);
   } else if (kind == ${WALL}) {
     float up = floor(b.a * 255.0 + 0.5);
@@ -179,7 +179,7 @@ vec3 shade(vec2 cp) {
     float on = step(0.66, lit) * step(0.5, fract(up / 2.0 + 0.25));
     vec3 lamp = vec3(0.75);
     lamp = mix(lamp, gang * 1.2 + 0.1, owned * 0.55);
-    col = mix(vec3(0.025), gang * 0.055 + 0.008, owned * 0.7);
+    col = mix(vec3(0.025), gang * 0.085 + 0.008, owned * 0.7);
     // Windows too small for the screen average out instead of sparkling.
     col += lamp * mix(on * 0.40, 0.09, smoothstep(0.5, 1.6, D / uScale));
     col += light * 0.30 * exp(-up * 0.30);
@@ -189,7 +189,7 @@ vec3 shade(vec2 cp) {
     float h = (a - 128.0 * rim) * 2.0;
     float tone = 0.6 + 0.8 * b.b;
     col = vec3(0.066) * tone * (1.0 + h * 0.006);
-    col = mix(col, gang * (0.085 + 0.055 * tone + 0.03 * mine) + col * 0.5, owned);
+    col = mix(col, gang * (0.17 + 0.09 * tone + 0.03 * mine) + col * 0.3, owned);
     col += rim * mix(vec3(0.050), gang * 0.20, owned);
     // Aviation lights on towers.
     if (h > 120.0 && hash(floor(cp / 10.0) + b.b) > 0.94) {
@@ -216,12 +216,12 @@ vec3 shade(vec2 cp) {
     } else if (kind == ${KIND.park}) {
       float tree = noise(cp / 2.6);
       col = vec3(0.026) * (0.5 + 1.1 * tree);
-      col = mix(col, gang * 0.075 * (0.4 + 1.1 * tree) + col * 0.5, owned * 0.8);
+      col = mix(col, gang * 0.16 * (0.6 + 0.7 * tree) + col * 0.3, owned * 0.9);
     } else if (kind == ${KIND.rail}) {
       col = vec3(0.031) + light * 0.05 * step(0.5, fract((cp.x + cp.y) / 4.0));
     } else {
       col = vec3(0.034);
-      col = mix(col, gang * 0.075 + col * 0.5, owned);
+      col = mix(col, gang * 0.175 + col * 0.3, owned);
     }
     col *= dim;
     col += near.rgb * 0.035 + far.rgb * 0.03;
