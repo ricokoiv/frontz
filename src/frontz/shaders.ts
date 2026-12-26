@@ -166,10 +166,10 @@ vec3 shade(vec2 cp) {
     // Waves too small for the screen would be speckle.
     float ripple = smoothstep(0.62, 0.95, r1) * (1.0 - 0.7 * smoothstep(0.7, 1.8, D / uScale));
     vec4 wide = textureLod(uTurf, tuv, 4.0);
-    // Slate blue, quiet next to the gangs: the one tint in a black and white city.
+    // Dusty blue, softer than the blue gang: the one tint in a black and white city.
     float swell = noise(cp / 150.0 + uTime * 0.02) * 0.65 + noise(cp / 52.0 - uTime * 0.03) * 0.35;
-    col = mix(vec3(0.020, 0.044, 0.062), vec3(0.028, 0.060, 0.082), swell);
-    col += vec3(0.018, 0.036, 0.046) * ripple;
+    col = mix(vec3(0.062, 0.104, 0.142), vec3(0.078, 0.126, 0.168), swell);
+    col += vec3(0.040, 0.056, 0.066) * ripple;
     col += (near.rgb + wide.rgb) * 0.028 * (0.4 + 0.9 * ripple);
   } else if (kind == ${WALL}) {
     float up = floor(b.a * 255.0 + 0.5);
