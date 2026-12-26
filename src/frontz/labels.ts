@@ -80,6 +80,11 @@ export class Labels {
   private tagsAt = 0;
   private ctx: CanvasRenderingContext2D;
   /** Where each moving unit was and is, to glide it between ticks. */
+  /** Where each van is drawn: a little behind where it is. */
+  private readonly vans = new Map<
+    number,
+    { x: number; y: number; at: number }
+  >();
   private moves = new Map<
     number,
     { x0: number; y0: number; x: number; y: number; at: number }
@@ -329,7 +334,18 @@ export class Labels {
       if (type === UnitType.Train) {
         // One van per delivery: skip the carriages.
         if (u.trainType() !== TrainType.Engine) continue;
-        this.vehicle(sx, sy, angle, Math.max(5, s * 1.6), color, false);
+        // It goes tile by tile, so a slanted street would be a staircase: draw
+        // it gliding after that spot instead, nose towards it.
+        const to = [m.x0 + (m.x - m.x0) * t, m.y0 + (m.y - m.y0) * t];
+        const van = this.vans.get(u.id()) ?? { x: to[0], y: to[1], at: now };
+        const k = 1 - Math.exp((van.at - now) / 160);
+        van.x += (to[0] - van.x) * k;
+        van.y += (to[1] - van.y) * k;
+        van.at = now;
+        this.vans.set(u.id(), van);
+        const [vx, vy] = this.r.toScreen(van.x, van.y);
+        const nose = Math.atan2(to[1] - van.y, to[0] - van.x);
+        this.vehicle(vx, vy, nose, Math.max(5, s * 1.6), color, false);
       } else if (type === UnitType.AtomBomb) {
         this.chopper(sx, sy, angle, Math.max(9, s * 2.4), now);
       } else if (type === UnitType.SAMMissile) {
@@ -357,7 +373,10 @@ export class Labels {
       }
     }
     for (const id of this.moves.keys())
-      if (!seen.has(id)) this.moves.delete(id);
+      if (!seen.has(id)) {
+        this.moves.delete(id);
+        this.vans.delete(id);
+      }
 
     this.drawPulses(now);
     const linked = eyed === null ? new Set<number>() : this.truces(eyed);

@@ -9,6 +9,11 @@ export const SHORELINE_BIT = 0x40;
 export const OCEAN_BIT = 0x20;
 export const MAGNITUDE_MASK = 0x1f;
 export const IMPASSABLE_MAGNITUDE = 31;
+/**
+ * Land a street runs over: vans keep to it. Its own step within the plains,
+ * so it is taken as fast as the open ground beside it (magnitude 3).
+ */
+export const ROAD_MAGNITUDE = 4;
 /** The authored byte of impassable terrain. */
 export const IMPASSABLE_BYTE = LAND_BIT | IMPASSABLE_MAGNITUDE;
 

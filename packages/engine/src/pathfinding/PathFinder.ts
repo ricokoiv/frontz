@@ -161,26 +161,22 @@ function sharedWaterChain(game: Game, memoized = false): PathFinder<TileRef> {
   return memoized ? cached.memo : cached.chain;
 }
 
-// Shared rail-pathfinder chain cache. AStarRail's scratch is four typed
-// arrays the size of the minimap, and the rail network asks for a path per
-// candidate connection: a factory preview alone may ask 32 times per hovered
-// tile. One engine per game serves them all. It needs no version key: the
-// rail adapter reads the minimap live and caches only its dimensions, and
-// water changes edit the minimap in place. (Its component labels key on the
-// minimap's terrainVersion() themselves.) Stamp-based scratch invalidation
-// and the single-threaded worker make sharing safe, as for the water chain.
-const _railChainCache = new WeakMap<Game, PathFinder<TileRef>>();
+// Shared rail-pathfinder cache. AStarRail's scratch is four typed arrays the
+// size of the map, and the rail network asks for a path per candidate
+// connection, so one engine per game serves them all. It searches the full map:
+// a street is two tiles wide, too thin for the minimap. It needs no version
+// key: the rail adapter reads the map live, and its component labels key on
+// terrainVersion() themselves. Stamp-based scratch invalidation and the
+// single-threaded worker make sharing safe, as for the water chain.
+const _railCache = new WeakMap<Game, PathFinder<TileRef>>();
 
-function sharedRailChain(game: Game): PathFinder<TileRef> {
-  let chain = _railChainCache.get(game);
-  if (chain === undefined) {
-    const miniMap = game.miniMap();
-    chain = PathFinderBuilder.create(new AStarRail(miniMap))
-      .wrap((pf) => new MiniMapTransformer(pf, game.map(), miniMap))
-      .build();
-    _railChainCache.set(game, chain);
+function sharedRail(game: Game): PathFinder<TileRef> {
+  let rail = _railCache.get(game);
+  if (rail === undefined) {
+    rail = new AStarRail(game.map());
+    _railCache.set(game, rail);
   }
-  return chain;
+  return rail;
 }
 
 /**
@@ -201,10 +197,7 @@ export class PathFinding {
   }
 
   static Rail(game: Game): SteppingPathFinder<TileRef> {
-    return new PathFinderStepper(
-      sharedRailChain(game),
-      tileStepperConfig(game),
-    );
+    return new PathFinderStepper(sharedRail(game), tileStepperConfig(game));
   }
 
   static Stations(game: Game): SteppingPathFinder<TrainStation> {

@@ -1,7 +1,14 @@
 import { GameMap } from "@openfront/engine-api/game/GameMap";
+import { ROAD_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
 import { DebugSpan } from "../../utilities/DebugSpan";
 import { PathFinder } from "../types";
 import { AStar, AStarAdapter } from "./AStar";
+
+/**
+ * Tiles one search may visit. A route within railroadMaxSize takes fewer; past
+ * that the search would only wander the map for a road too long to use.
+ */
+const MAX_TILES = 200_000;
 
 export class AStarRail implements PathFinder<number> {
   private readonly aStar: AStar;
@@ -9,7 +16,7 @@ export class AStarRail implements PathFinder<number> {
 
   constructor(gameMap: GameMap) {
     const adapter = new RailAdapter(gameMap);
-    this.aStar = new AStar({ adapter });
+    this.aStar = new AStar({ adapter, maxIterations: MAX_TILES });
     this.components = new RailComponents(gameMap);
   }
 
@@ -28,12 +35,10 @@ const UNLABELED = -2;
 const IMPASSABLE = -1;
 
 /**
- * Labels the tiles RailAdapter's steps join, so a search that can't succeed
- * is answered without running it. Two passable tiles share a label when a
- * step joins them in either direction, so the tiles a search connects always
- * do. Impassable tiles get none: a search never steps out of one, so a start
- * there reaches nothing, though a goal there can still be stepped into.
- * Relabels after any terrain write.
+ * Labels each stretch of land a van can drive around on, so a search that can't
+ * succeed (across a river with no bridge) is answered without running it.
+ * Impassable tiles and water get no label: a search never steps out of
+ * impassable ground or into water. Relabels after any terrain write.
  */
 class RailComponents {
   private labels: Int32Array | null = null;
@@ -67,17 +72,14 @@ class RailComponents {
     const numTiles = width * map.height();
     const labels = reuse ?? new Int32Array(numTiles);
     for (let t = 0; t < numTiles; t++) {
-      labels[t] = map.isImpassable(t) ? IMPASSABLE : UNLABELED;
+      labels[t] =
+        map.isImpassable(t) || map.isWater(t) ? IMPASSABLE : UNLABELED;
     }
-    // A step between two passable tiles is allowed one way or the other
-    // unless both are water and neither is shoreline.
-    const open = (t: number) => !map.isWater(t) || map.isShoreline(t);
     const queue = new Int32Array(numTiles);
     let label = 0;
     let tail = 0;
-    const visit = (tile: number, tileOpen: boolean) => {
+    const visit = (tile: number) => {
       if (labels[tile] !== UNLABELED) return;
-      if (!tileOpen && !open(tile)) return;
       labels[tile] = label;
       queue[tail++] = tile;
     };
@@ -90,12 +92,11 @@ class RailComponents {
       tail = 1;
       while (head < tail) {
         const tile = queue[head++];
-        const tileOpen = open(tile);
         const x = tile % width;
-        if (tile >= width) visit(tile - width, tileOpen);
-        if (tile < numTiles - width) visit(tile + width, tileOpen);
-        if (x !== 0) visit(tile - 1, tileOpen);
-        if (x !== width - 1) visit(tile + 1, tileOpen);
+        if (tile >= width) visit(tile - width);
+        if (tile < numTiles - width) visit(tile + width);
+        if (x !== 0) visit(tile - 1);
+        if (x !== width - 1) visit(tile + 1);
       }
     }
     return labels;
@@ -108,9 +109,12 @@ export class RailAdapter implements AStarAdapter {
   private readonly width: number;
   private readonly height: number;
   private readonly _numNodes: number;
-  private readonly waterPenalty = 5;
-  private readonly heuristicWeight = 2;
-  private readonly directionChangePenalty = 3;
+  // Trains are vans: a tile off the road costs as much as a long way round on
+  // one, so they leave it only to reach a building or cross a gap.
+  private readonly offRoadPenalty = 11;
+  // Never more than the true cost, or the search would cut corners off-road.
+  private readonly heuristicWeight = 1;
+  private readonly directionChangePenalty = 1;
 
   constructor(gameMap: GameMap) {
     this.gameMap = gameMap;
@@ -128,54 +132,29 @@ export class RailAdapter implements AStarAdapter {
   }
 
   maxPriority(): number {
-    const maxCost = 1 + this.waterPenalty + this.directionChangePenalty;
+    const maxCost = 1 + this.offRoadPenalty + this.directionChangePenalty;
     return this.heuristicWeight * (this.width + this.height) * maxCost;
   }
 
   neighbors(node: number, buffer: Int32Array): number {
+    // Impassable ground may be reached, never left.
+    if (this.gameMap.isImpassable(node)) return 0;
     let count = 0;
     const x = node % this.width;
-    const fromShoreline = this.gameMap.isShoreline(node);
-    const isImpassable = this.gameMap.isImpassable(node);
-
-    if (node >= this.width) {
-      const n = node - this.width;
-      if (this.isTraversable(n, fromShoreline, isImpassable))
-        buffer[count++] = n;
-    }
-    if (node < this._numNodes - this.width) {
-      const n = node + this.width;
-      if (this.isTraversable(n, fromShoreline, isImpassable))
-        buffer[count++] = n;
-    }
-    if (x !== 0) {
-      const n = node - 1;
-      if (this.isTraversable(n, fromShoreline, isImpassable))
-        buffer[count++] = n;
-    }
-    if (x !== this.width - 1) {
-      const n = node + 1;
-      if (this.isTraversable(n, fromShoreline, isImpassable))
-        buffer[count++] = n;
-    }
-
+    const add = (n: number) => {
+      // Vans cross water on bridges, which are land.
+      if (!this.gameMap.isWater(n)) buffer[count++] = n;
+    };
+    if (node >= this.width) add(node - this.width);
+    if (node < this._numNodes - this.width) add(node + this.width);
+    if (x !== 0) add(node - 1);
+    if (x !== this.width - 1) add(node + 1);
     return count;
   }
 
-  private isTraversable(
-    to: number,
-    fromShoreline: boolean,
-    isImpassable: boolean,
-  ): boolean {
-    if (isImpassable) return false;
-    const toWater = this.gameMap.isWater(to);
-    if (!toWater) return true;
-    return fromShoreline || this.gameMap.isShoreline(to);
-  }
-
   cost(from: number, to: number, prev?: number): number {
-    const penalized = this.gameMap.isWater(to) || this.gameMap.isShoreline(to);
-    let c = penalized ? 1 + this.waterPenalty : 1;
+    let c = 1;
+    if (this.gameMap.magnitude(to) !== ROAD_MAGNITUDE) c += this.offRoadPenalty;
 
     if (prev !== undefined) {
       const d1 = from - prev;

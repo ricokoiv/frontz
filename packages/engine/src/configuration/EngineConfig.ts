@@ -273,7 +273,8 @@ export class EngineConfig extends Config {
     return 15;
   }
   railroadMaxSize(): number {
-    return this.trainStationMaxRange() * 1.4142;
+    // Streets wind: a drive is often half as long again as the straight line.
+    return this.trainStationMaxRange() * 2;
   }
 
   tradeShipGold(dist: number, player: PlayerLike): Gold {
