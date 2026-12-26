@@ -4,11 +4,14 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { StreetMoves } from "@openfront/engine-api/Schemas";
+import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, nothing, render, svg } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { frontz as strings } from "../../resources/lang/en.json";
 import { setStandaloneTranslations, translateText } from "../client/Translate";
 import type { PlayerView } from "../client/view";
 import { CITIES, type CityDef } from "./cities";
+import { cityStrips } from "./cityPixels";
 import "./flaps";
 import {
   crew,
@@ -109,6 +112,8 @@ const input = $<HTMLCanvasElement>("#labels");
 const ui = $("#ui");
 const hit = $("#hit");
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Fingers only: nothing hovers, and there is no right click or keyboard. */
+const touch = matchMedia("(hover: none)");
 
 /** Who you are until you type a name. */
 const homeGang = (urlas: boolean) => (urlas ? "Urlas Room" : "Night Shift");
@@ -139,8 +144,12 @@ let match: Match | null = null;
 let starting = false;
 let problem = "";
 let colors = new Map<number, Rgb>();
-let ratio = 0.25;
+/** The share of your crew each attack sends. Every match starts from this one. */
+const RATIO = 0.1;
+let ratio = RATIO;
 let building: Tool | null = null;
+/** A tapped tool that can't be used yet: only its description opens. */
+let asked: Tool | null = null;
 let ghost: Ghost | null = null;
 let costs = new Map<string, bigint>();
 /** The terrain view: held with Space, or switched on in the clock bar. */
@@ -161,8 +170,18 @@ let card: {
   betray: boolean;
   gift: boolean;
 } | null = null;
-/** The gang whose truces are shown: under the pointer, on the map or in the standings. */
+/** The gang whose truces are shown: the one under the pointer on the map. */
 let eyed = 0;
+/** The gang pointed at in the standings: the map shows it alone, its turf lit. */
+let pointed = 0;
+/** When a finger came down on a name: held, it only shows the gang. */
+let pressedAt = Infinity;
+let pointTimer: ReturnType<typeof setTimeout> | undefined;
+function point(id: number) {
+  clearTimeout(pointTimer);
+  eyed = 0;
+  pointed = id;
+}
 let tip: {
   /** The gang it describes, to list its truces. */
   gang?: number;
@@ -242,26 +261,31 @@ let lit = 0;
 async function showCity(city: CityDef) {
   const token = ++loadToken;
   dark = true;
-  const [image, info] = await Promise.all([
-    fetch(`/frontz/${city.key}/city.png`).then(async (r) => {
+  const live = () => token === loadToken;
+  // Let the last city fade before this one replaces it.
+  const faded = new Promise((r) => setTimeout(r, shown === null ? 0 : 260));
+  const [png, info] = await Promise.all([
+    fetch(assetUrl(`frontz/${city.key}/city.png`)).then((r) => {
       if (!r.ok)
         throw new Error(
           `The ${city.name} map didn't download (${r.status}). Reload to try again.`,
         );
-      return createImageBitmap(await r.blob(), {
-        premultiplyAlpha: "none",
-        colorSpaceConversion: "none",
-      });
+      return r.arrayBuffer();
     }),
-    fetch(`/frontz/${city.key}/city.json`).then(
+    fetch(assetUrl(`frontz/${city.key}/city.json`)).then(
       (r) => r.json() as Promise<{ places: Place[] }>,
     ),
-    // Let the last city fade before this one replaces it.
-    new Promise((r) => setTimeout(r, shown === null ? 0 : 260)),
   ]);
-  if (token !== loadToken) return;
-  renderer.setCity(image);
-  image.close();
+  if (!live()) return;
+  const clear = async () => {
+    await faded;
+    if (!live()) return;
+    // From here on the renderer holds neither city.
+    clearInterval(spreading);
+    preview = shown = null;
+    lit = 0;
+  };
+  if (!(await renderer.setCity(cityStrips(png), clear, live))) return;
   places = info.places;
   shown = city;
   sound.setCity(city.key);
@@ -289,13 +313,15 @@ function previewTurf() {
   const W = 1200;
   const H = 900;
   const { x: cx, y: cy } = shown.view;
-  // When each tile falls, from 0 to 1. Past 1 it stays dark.
-  const falls = new Float32Array(W * H);
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
+  // When each tile falls, from 0 to 1. Past 1 it stays dark, so tiles further
+  // out than the waves can reach are left alone.
+  let waiting: { t: number; at: number }[] = [];
+  for (let y = Math.max(0, cy - 115); y < Math.min(H, cy + 115); y++)
+    for (let x = Math.max(0, cx - 184); x < Math.min(W, cx + 184); x++) {
       const wx = x - cx + 13 * Math.sin(y / 17) + 6 * Math.sin(y / 6 + x / 21);
       const wy = y - cy + 13 * Math.sin(x / 19) + 6 * Math.sin(x / 7 + y / 19);
-      falls[y * W + x] = Math.hypot(wx / 165, wy / 96);
+      const at = Math.hypot(wx / 165, wy / 96);
+      if (at < 1) waiting.push({ t: y * W + x, at });
     }
   const state = (preview = new Uint16Array(W * H));
   renderer.me = 1;
@@ -306,11 +332,12 @@ function previewTurf() {
     reach = calm ? 1 : Math.min(1, reach + 0.035);
     const edge = 1 - (1 - reach) ** 3;
     const taken: number[] = [];
-    for (let t = 0; t < falls.length; t++)
-      if (falls[t] < edge && state[t] === 0) {
-        state[t] = 1;
-        taken.push(t);
-      }
+    waiting = waiting.filter(({ t, at }) => {
+      if (at >= edge) return true;
+      state[t] = 1;
+      taken.push(t);
+      return false;
+    });
     renderer.setOwners(state, taken);
     if (reach === 1 && ++settled > 10) clearInterval(spreading);
   };
@@ -462,7 +489,8 @@ async function begin(stage?: Stage, shared?: Shared) {
   problem = "";
   paint();
   try {
-    if (shown !== pick.city) await showCity(pick.city);
+    // Dark means a city is still coming in, and it would land on the match.
+    if (dark || shown !== pick.city) await showCity(pick.city);
     colors = new Map();
     costs = new Map();
     hasSpawned = staging = stage !== undefined;
@@ -522,10 +550,11 @@ function leave() {
   match?.stop();
   match = null;
   lobby?.leaveMatch();
-  building = ghost = card = tip = glide = null;
+  building = asked = ghost = card = tip = glide = null;
   labels.fronts.clear();
-  eyed = 0;
+  point(0);
   surveyOn = false;
+  ratio = RATIO;
   if (shown !== null) {
     restCam(shown);
   }
@@ -1042,13 +1071,31 @@ function eyedGang(m: Match): PlayerView | null {
 
 function toggleBuild(type: Tool) {
   const me = match?.me;
-  if (me === null || me === undefined || !canUse(type, me)) return;
-  building = building === type ? null : type;
+  if (me === null || me === undefined) return;
+  const usable = canUse(type, me);
+  asked = usable || asked === type ? null : type;
+  // On a phone one description shows at a time, so the other tool is put down.
+  if (usable) building = building === type ? null : type;
+  else if (touch.matches) building = null;
+  else return;
   ghost = null;
   paint();
 }
 
 // ── Input ────────────────────────────────────────────────────────────────
+
+// Safari pinches the page whatever the viewport says.
+addEventListener(
+  "touchmove",
+  (e) => {
+    if (e.touches.length > 1 && e.cancelable) e.preventDefault();
+  },
+  { passive: false },
+);
+// Keeps a drag from the edge of the map from going back a page.
+input.addEventListener("touchstart", (e) => e.preventDefault(), {
+  passive: false,
+});
 
 const pointers = new Map<number, { x: number; y: number }>();
 let travelled = 0;
@@ -1068,6 +1115,7 @@ input.addEventListener("pointerdown", (e) => {
   input.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   travelled = pointers.size > 1 ? 99 : 0;
+  asked = null;
   clearTimeout(holdTimer);
   if (e.pointerType === "touch" && pointers.size === 1) {
     holdTimer = setTimeout(() => {
@@ -1076,6 +1124,8 @@ input.addEventListener("pointerdown", (e) => {
     }, 450);
   }
 });
+/** How far a press may wander and still be a tap. Fingers wander more. */
+const slack = (e: PointerEvent) => (e.pointerType === "touch" ? 12 : 5);
 input.addEventListener("pointermove", (e) => {
   const p = pointers.get(e.pointerId);
   if (p === undefined) {
@@ -1097,7 +1147,7 @@ input.addEventListener("pointermove", (e) => {
   }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   travelled += Math.hypot(dx, dy);
-  if (travelled < 5) return;
+  if (travelled < slack(e)) return;
   eyed = 0;
   clearTimeout(holdTimer);
   tip = null;
@@ -1108,7 +1158,9 @@ input.addEventListener("pointermove", (e) => {
 const release = (e: PointerEvent) => {
   clearTimeout(holdTimer);
   const tapped =
-    pointers.delete(e.pointerId) && travelled < 5 && e.type === "pointerup";
+    pointers.delete(e.pointerId) &&
+    travelled < slack(e) &&
+    e.type === "pointerup";
   if (tapped && e.button === 0) act(e.clientX, e.clientY).catch(console.error);
 };
 input.addEventListener("pointerup", release);
@@ -1169,7 +1221,7 @@ addEventListener("keydown", (e) => {
   const n = Number(e.key);
   if (n >= 1 && n <= TOOLS.length) toggleBuild(TOOLS[n - 1]);
   else if (e.key === "Escape") {
-    building = ghost = card = null;
+    building = asked = ghost = card = null;
     paint();
   } else if (e.code === "Space" && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault();
@@ -1635,20 +1687,35 @@ function standings(m: Match) {
   const all = m.standings();
   const top = all.slice(0, 7);
   if (me !== null && me.numTilesOwned() > 0 && !top.includes(me)) top[6] = me;
-  return html`<ol class="standings" aria-label="Standings">
-    ${top.map(
+  return html`<ol
+    class="standings"
+    aria-label="Standings"
+    @pointercancel=${() => point(0)}
+    @pointerleave=${() => point(0)}
+    @pointerdown=${(e: PointerEvent) => {
+      pressedAt = e.pointerType === "touch" ? e.timeStamp : Infinity;
+    }}
+  >
+    ${repeat(
+      top,
+      (p) => p.smallID(),
       (p) =>
         html`<li>
           <button
             class=${p.isMe() ? "me" : ""}
             style="--c:${css(colorFor(p))}"
-            @pointerenter=${() => {
-              eyed = p.smallID();
+            @pointerenter=${(e: PointerEvent) => {
+              const id = p.smallID();
+              if (e.pointerType !== "touch") point(id);
+              // A finger may be about to slide the row instead.
+              else pointTimer = setTimeout(() => point(id), 200);
             }}
-            @pointerleave=${() => {
-              eyed = 0;
-            }}
-            @click=${() => {
+            @click=${(e: MouseEvent) => {
+              if (e.timeStamp - pressedAt > 350) {
+                pressedAt = Infinity;
+                e.stopPropagation();
+                return;
+              }
               const at = p.nameLocation();
               if (at !== undefined)
                 glide = {
@@ -1688,6 +1755,7 @@ function slot(t: Tool, me: PlayerView) {
   // aria-disabled, not disabled: the keyboard can still reach what it says.
   return html`<button
     type="button"
+    class=${building === t || asked === t ? "told" : ""}
     aria-label=${[about, cost === undefined ? "" : cash(cost), needs].filter(Boolean).join(". ")}
     aria-pressed=${building === t}
     aria-disabled=${!canUse(t, me)}
@@ -1705,6 +1773,7 @@ function slot(t: Tool, me: PlayerView) {
       <strong>${nameOf(t)}</strong><kbd>${i + 1}</kbd>
       <span>${doesOf(t)}.</span>
       ${needs === "" ? nothing : html`<em>${needs}.</em>`}
+      ${touch.matches && building === t ? html`<em>${translateText(isAimed(t) ? "frontz.hint_aim_touch" : "frontz.hint_place_touch")}</em>` : nothing}
     </span>
   </button>`;
 }
@@ -1936,14 +2005,15 @@ function hint(m: Match) {
       ? html`<section class="hint">
           <h2>That's your corner</h2>
           <p>
-            Click elsewhere to move it. The war starts in
+            ${touch.matches ? "Tap" : "Click"} elsewhere to move it. The war
+            starts in
             <span class="num">${left}</span>s.
           </p>
         </section>`
       : html`<section class="hint">
           <h2>Pick your corner</h2>
           <p>
-            Click any block to start there.
+            ${touch.matches ? "Tap" : "Click"} any block to start there.
             ${
               m.shared === undefined
                 ? "The dots are your rivals."
@@ -1953,7 +2023,8 @@ function hint(m: Match) {
           </p>
         </section>`;
   }
-  if (building !== null) {
+  // On a phone the tool's own description says it, next to the thumb.
+  if (building !== null && !touch.matches) {
     return html`<section class="hint">
       <h2>${nameOf(building)}</h2>
       <p>
@@ -1967,8 +2038,10 @@ function hint(m: Match) {
     v.elapsedGameSeconds() < 40
   ) {
     return html`<section class="hint">
-      <h2>Click outside your turf to take it</h2>
-      <p>${translateText("frontz.hint_opening")}</p>
+      <h2>${touch.matches ? "Tap" : "Click"} outside your turf to take it</h2>
+      <p>
+        ${translateText(touch.matches ? "frontz.hint_opening_touch" : "frontz.hint_opening")}
+      </p>
     </section>`;
   }
   return nothing;
@@ -1985,6 +2058,7 @@ function hud(m: Match) {
   return html` ${v.inSpawnPhase() ? nothing : html`${control(m)}${standings(m)}`}
     <div class="clock">
       <time class="num">${clock(secs)}</time>
+      <span class="aim">${v.config().percentageTilesOwnedToWin(0)}% wins</span>
       ${
         leads
           ? html`<button
@@ -2132,18 +2206,25 @@ function frame(now: number) {
   renderer.survey +=
     (want - renderer.survey) * (calm ? 1 : Math.min(1, dt * 16));
   if (Math.abs(want - renderer.survey) < 0.01) renderer.survey = want;
+  const spot = renderer.spot;
+  if (pointed !== 0) spot.id = pointed;
+  spot.on = calm
+    ? +(pointed !== 0)
+    : Math.min(1, Math.max(0, spot.on + (pointed !== 0 ? 6 : -4) * dt));
   lit = calm ? +!dark : Math.min(1, Math.max(0, lit + (dark ? -4 : 2) * dt));
   cityCanvas.style.opacity = String(lit);
-  renderer.draw(calm ? 0 : now / 1000);
+  // Unseen, the city would only take time from the next one.
+  if (lit > 0) renderer.draw(calm ? 0 : now / 1000);
   if (match !== null)
     labels.match(
       match.view,
       colors,
-      eyedGang(match),
+      pointed === 0 ? eyedGang(match) : null,
       ghost,
-      reaches(match),
+      pointed === 0 ? reaches(match) : [],
       places,
       now,
+      pointed,
     );
   else labels.places([]);
   requestAnimationFrame(frame);

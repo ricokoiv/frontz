@@ -279,6 +279,8 @@ export class Labels {
     reaches: Reach[],
     places: Place[],
     now: number,
+    /** The one gang to show, or 0 for all of them. */
+    only = 0,
   ) {
     this.begin();
     if (view.inSpawnPhase()) this.drawPlaces(places);
@@ -300,6 +302,10 @@ export class Labels {
     c.setLineDash([]);
 
     for (const u of view.units()) {
+      if (only !== 0 && u.owner().smallID() !== only) {
+        seen.add(u.id());
+        continue;
+      }
       const tile = u.tile();
       const x = view.x(tile) + 0.5;
       const y = view.y(tile) + 0.5;
@@ -374,6 +380,7 @@ export class Labels {
     this.drawPulses(now);
     const linked = eyed === null ? new Set<number>() : this.truces(eyed);
     for (const p of view.playerViews()) {
+      if (only !== 0 && p.smallID() !== only) continue;
       const n = p.nameLocation();
       if (view.inSpawnPhase() && n !== undefined && p.numTilesOwned() > 0) {
         // Starting corners are a few tiles wide: mark them at any zoom.
@@ -398,7 +405,8 @@ export class Labels {
       const me = p.isMe();
       const size = Math.min(24, n.size * s * 0.58);
       const truce = view.myPlayer()?.isAlliedWith(p) === true;
-      if (size < 9 && !me && !truce && !linked.has(p.smallID())) continue;
+      if (size < 9 && !me && !truce && only === 0 && !linked.has(p.smallID()))
+        continue;
       const px = Math.max(me ? 13 : 10, size);
       const [x, y] = this.r.toScreen(n.x, n.y);
       if (
@@ -428,7 +436,7 @@ export class Labels {
       );
     }
 
-    this.drawFronts(now);
+    if (only === 0) this.drawFronts(now);
 
     if (ghost !== null) {
       this.plate(

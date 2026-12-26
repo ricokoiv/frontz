@@ -99,6 +99,8 @@ uniform float uScale;   // device pixels per tile
 uniform vec2 uRes;
 uniform float uTime;
 uniform int uMe;
+uniform int uPicked;    // the gang pointed out in the standings
+uniform float uSpot;    // 0 to 1: how far the rest is dimmed for it
 out vec4 o;
 
 const float D = ${DETAIL.toFixed(1)};
@@ -269,6 +271,7 @@ vec3 shade(vec2 cp) {
     vec2 off = fract(cp / 6.0) - 0.5;
     col += vec3(1.4) * shot * step(0.45, heat) * exp(-dot(off, off) * 22.0) * clamp(uScale / 4.0, 0.3, 1.0);
   }
+  if (uSpot > 0.0) col = mix(col, id == uPicked ? col * 1.5 + gang * 0.16 : col * 0.3, uSpot);
   return col;
 }
 

@@ -45,8 +45,10 @@
   background: var(--stripes) top / 100% 18px no-repeat #fff;
   padding-top: 44px;
 }
-[data-urlas] .sheet .primary:hover {
-  background: #333;
+@media (hover: hover) {
+  [data-urlas] .sheet .primary:hover {
+    background: #333;
+  }
 }
 
 /* In the match. */
@@ -76,9 +78,11 @@
 [data-urlas] :is(.feed, .fights) {
   translate: 0 -18px;
 }
-[data-urlas] :is(.card, .clock) button:enabled:hover {
-  background: var(--white);
-  color: var(--black);
+@media (hover: hover) {
+  [data-urlas] :is(.card, .clock) button:enabled:hover {
+    background: var(--white);
+    color: var(--black);
+  }
 }
 /* Goldmine, in the only bottle size there is. */
 .beer {

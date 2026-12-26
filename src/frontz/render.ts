@@ -1,16 +1,30 @@
 import { DETAIL } from "./cityLayer";
+import type { Strip } from "./cityPixels";
 import { BAKE, CITY, FULLSCREEN, TURF } from "./shaders";
 
 export type Rgb = readonly [number, number, number];
 
 /** Seconds a captured block stays bright. */
 const HEAT_STEP = 26;
+/** Frames the bake is spread over: it is by far the most work a city takes. */
+const BAKES = 24;
+
+/** A page out of sight gets no frames, and needs none. */
+const nextFrame = () =>
+  document.hidden
+    ? Promise.resolve()
+    : new Promise<void>((done) => {
+        requestAnimationFrame(() => done());
+        setTimeout(done, 100);
+      });
 
 export class CityRenderer {
   readonly cam = { x: 600, y: 450, scale: 2 };
   me = 0;
   /** 0 to 1: how far the terrain view covers the city. */
   survey = 0;
+  /** The gang lit up while the rest is dimmed, and how far, 0 to 1. */
+  spot = { id: 0, on: 0 };
   private gl: WebGL2RenderingContext;
   private bake: WebGLProgram;
   private turf: WebGLProgram;
@@ -98,28 +112,95 @@ export class CityRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   }
 
-  setCity(image: ImageBitmap) {
+  /**
+   * Takes a new city in, a little each frame, so the page keeps moving. The
+   * old city stays until `clear`, which waits for it to be out of sight.
+   * Gives up, and returns false, once `live` says no.
+   */
+  async setCity(
+    strips: AsyncIterable<Strip>,
+    clear: () => Promise<void>,
+    live: () => boolean,
+  ): Promise<boolean> {
     const gl = this.gl;
-    const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
-    if (image.width > max)
-      throw new Error(
-        `This device can't draw a map this large (${max}px limit).`,
-      );
-    this.w = image.width / DETAIL;
-    this.h = image.height / DETAIL;
     const src = gl.createTexture();
+    let width = 0;
+    let height = 0;
+    try {
+      for await (const s of strips) {
+        if (!live()) return false;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, src);
+        if (width === 0) {
+          ({ width, height } = s);
+          const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+          if (width > max)
+            throw new Error(
+              `This device can't draw a map this large (${max}px limit).`,
+            );
+          this.filter(gl.NEAREST, gl.NEAREST);
+          gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+        }
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          0,
+          s.y,
+          width,
+          s.pix.length / 4 / width,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          s.pix,
+        );
+        await nextFrame();
+      }
+      if (!live()) return false;
+      await clear();
+      if (!live()) return false;
+      this.size(width, height);
+      const rows = Math.ceil(height / BAKES);
+      for (let y = 0; y < height; y += rows) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+        gl.framebufferTexture2D(
+          gl.FRAMEBUFFER,
+          gl.COLOR_ATTACHMENT0,
+          gl.TEXTURE_2D,
+          this.tex.baked,
+          0,
+        );
+        gl.viewport(0, 0, width, height);
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(0, y, width, rows);
+        gl.useProgram(this.bake);
+        this.bind(this.bake, 0, "uCity", src);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.disable(gl.SCISSOR_TEST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        await nextFrame();
+        if (!live()) return false;
+      }
+    } finally {
+      gl.deleteTexture(src);
+    }
+    this.setTerrain(new Uint8Array(this.w * this.h));
+    this.setOwners(new Uint16Array(this.w * this.h));
+    return true;
+  }
+
+  /** Makes the textures that hold a city this large, in city pixels. */
+  private size(width: number, height: number) {
+    const gl = this.gl;
+    this.w = width / DETAIL;
+    this.h = height / DETAIL;
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, src);
-    this.filter(gl.NEAREST, gl.NEAREST);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
     gl.bindTexture(gl.TEXTURE_2D, this.tex.baked);
     this.filter(gl.NEAREST, gl.NEAREST);
     gl.texImage2D(
       gl.TEXTURE_2D,
       0,
       gl.RGBA8,
-      image.width,
-      image.height,
+      width,
+      height,
       0,
       gl.RGBA,
       gl.UNSIGNED_BYTE,
@@ -153,23 +234,6 @@ export class CityRenderer {
       gl.UNSIGNED_BYTE,
       this.heat,
     );
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.framebufferTexture2D(
-      gl.FRAMEBUFFER,
-      gl.COLOR_ATTACHMENT0,
-      gl.TEXTURE_2D,
-      this.tex.baked,
-      0,
-    );
-    gl.viewport(0, 0, image.width, image.height);
-    gl.useProgram(this.bake);
-    this.bind(this.bake, 0, "uCity", src);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.deleteTexture(src);
-    this.setTerrain(new Uint8Array(this.w * this.h));
-    this.setOwners(new Uint16Array(this.w * this.h));
   }
 
   /** Per tile: 0 water, then 1 to 3 from quick to slow to take. */
@@ -357,6 +421,8 @@ export class CityRenderer {
     gl.uniform2f(this.u(p, "uRes"), w, h);
     gl.uniform1f(this.u(p, "uTime"), time);
     gl.uniform1i(this.u(p, "uMe"), this.me);
+    gl.uniform1i(this.u(p, "uPicked"), this.spot.id);
+    gl.uniform1f(this.u(p, "uSpot"), this.spot.on);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

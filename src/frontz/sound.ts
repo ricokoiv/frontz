@@ -103,6 +103,8 @@ function open() {
   setTimeout(passing, 4000);
 }
 addEventListener("pointerdown", open);
+// On a phone only the end of a touch may start sound.
+addEventListener("pointerup", open);
 addEventListener("keydown", open);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) void ctx?.suspend();
