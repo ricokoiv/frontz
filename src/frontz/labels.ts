@@ -154,7 +154,7 @@ export class Labels {
     this.tagsAt = now;
     for (const id of this.tags.keys())
       if (!this.fronts.has(id)) this.tags.delete(id);
-    c.font = `700 12px "Mona Sans Variable", sans-serif`;
+    c.font = `700 12px "Satoshi", "Mona Sans Variable", sans-serif`;
     for (const [id, f] of this.fronts) {
       const old = this.tags.get(id) ?? [];
       const tags = f.spots.map((to) => {
@@ -255,7 +255,7 @@ export class Labels {
 
   private drawPlaces(places: Place[]) {
     const c = this.ctx;
-    c.font = `600 14px "Mona Sans Variable", sans-serif`;
+    c.font = `600 14px "Satoshi", "Mona Sans Variable", sans-serif`;
     c.lineWidth = 4;
     c.strokeStyle = "rgb(0 0 0 / 0.5)";
     const drawn: { x: number; y: number; w: number }[] = [];
@@ -365,7 +365,7 @@ export class Labels {
           true,
         );
         if (raid && s > 1.6) {
-          c.font = `700 13px "Mona Sans Variable", sans-serif`;
+          c.font = `700 13px "Satoshi", "Mona Sans Variable", sans-serif`;
           c.lineWidth = 4;
           c.strokeStyle = "rgb(0 0 0 / 0.5)";
           this.number(crew(u.troops()), sx, sy - 11, "#ffffff");
@@ -417,7 +417,7 @@ export class Labels {
         continue;
       c.strokeStyle = "rgb(0 0 0 / 0.5)";
       c.lineWidth = Math.max(2, px * 0.12);
-      c.font = `${p.type() === PlayerType.Bot ? 500 : 700} expanded ${px}px "Mona Sans Variable", sans-serif`;
+      c.font = `${p.type() === PlayerType.Bot ? 500 : 700} expanded ${px}px "Satoshi", "Mona Sans Variable", sans-serif`;
       this.text(p.displayName(), x, y, "#ffffff");
       if (truce) {
         const side = px * 1.25;
@@ -425,7 +425,7 @@ export class Labels {
         this.handshake(left - side * 0.7, y - px * 0.36, side);
       }
       const small = Math.max(10, px * 0.6);
-      c.font = `500 ${small}px "Mona Sans Variable", sans-serif`;
+      c.font = `500 ${small}px "Satoshi", "Mona Sans Variable", sans-serif`;
       c.lineWidth = Math.max(2, small * 0.18);
       this.number(
         crew(p.troops()),
@@ -526,7 +526,7 @@ export class Labels {
     c.stroke(icon);
     c.restore();
     if (level > 1) {
-      c.font = `800 ${size * 0.5}px "Mona Sans Variable", sans-serif`;
+      c.font = `800 ${size * 0.5}px "Satoshi", "Mona Sans Variable", sans-serif`;
       c.lineWidth = 4;
       c.strokeStyle = "#000000";
       this.number(String(level), sx + size * 0.52, sy - size * 0.28, "#ffffff");

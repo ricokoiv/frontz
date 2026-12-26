@@ -10,7 +10,8 @@
   /* How tall the action bar is; what floats above it keeps clear. */
   --dock: 76px;
   font:
-    450 13px/1.35 "Mona Sans Variable",
+    450 13px/1.35 "Satoshi",
+    "Mona Sans Variable",
     system-ui,
     sans-serif;
   /* Digits of one width, so nothing shifts while it counts. */
@@ -97,10 +98,10 @@ ol {
   gap: 18px;
 }
 .menu h1 {
+  font-family: "Clash Display", "Satoshi", sans-serif;
   font-size: clamp(22px, 1.9vw, 32px);
-  font-weight: 900;
-  font-stretch: 125%;
-  letter-spacing: -0.05em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 .tools {
