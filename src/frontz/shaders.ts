@@ -139,15 +139,19 @@ float noise(vec2 p) {
              mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
 }
 
-// Off the map: fine hatching, as on a printed one. It moves with the city, keeps
-// its size on screen, and fades away from the edge.
+// Off the map: a grid of small squares that shrink away from the city. They move
+// with it, line up with its edges, and keep their size on screen.
 vec3 margin(vec2 cp, vec2 size) {
   float px = uScale / D;
-  vec2 out_ = max(max(-cp, cp - size), 0.0) * px;
-  float away = length(out_);
-  float line = 1.0 - smoothstep(1.0, 2.0, abs(mod((cp.x + cp.y) * px, 26.0) - 13.0));
-  float frame = 1.0 - smoothstep(1.5, 2.5, away);
-  return vec3(0.006 + line * (0.032 + 0.075 * exp(-away / (0.16 * uRes.y))) + 0.12 * frame);
+  const float CELL = 20.0;
+  vec2 q = mix(cp, cp - size, step(size, cp)) * px;
+  vec2 mid = (floor(q / CELL) + 0.5) * CELL;
+  // The size goes by the square's middle, so each one stays square.
+  vec2 at = cp + (mid - q) / px;
+  float near = exp(-length(max(max(-at, at - size), 0.0)) * px / (0.22 * uRes.y));
+  vec2 d = abs(q - mid);
+  float square = 1.0 - smoothstep(-0.5, 0.5, max(d.x, d.y) - (1.5 + 3.5 * near));
+  return vec3(0.004 + square * (0.030 + 0.060 * near));
 }
 
 vec3 shade(vec2 cp) {
