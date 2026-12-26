@@ -18,8 +18,8 @@ browsers connect directly.
 
 - Code: GNU Affero General Public License, version 3, with OpenFront's
   additional terms at its end. You may use, change and share it under those
-  terms. The source of the version you are playing is the file
-  frontz-source.tar.gz on the same site.
+  terms. The source of the version you are playing is at
+  https://github.com/ricokoiv/frontz.
 - Texts and other files under resources/ that come from OpenFront: Creative
   Commons BY-SA 4.0, © OpenFront (https://creativecommons.org/licenses/by-sa/4.0/).
   Some texts were changed or added for Frontz, under the same licence.

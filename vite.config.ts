@@ -1,7 +1,5 @@
 // Frontz: its page and client (src/frontz) on OpenFront's engine (packages).
-import { execFileSync } from "child_process";
 import fs from "fs";
-import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 import type { Plugin } from "vite";
@@ -9,53 +7,6 @@ import { defineConfig } from "vitest/config";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.join(root, "dist");
-
-/**
- * The whole project. The licence (AGPL) wants every player to be able to get
- * this source, so each build carries its own.
- */
-const SOURCE = [
-  ".gitignore",
-  ".node-version",
-  ".npmrc",
-  ".oxfmtrc.json",
-  ".oxlintrc.json",
-  "LICENSE",
-  "LICENSE-ASSETS",
-  "LICENSING.md",
-  "README.md",
-  "map-generator",
-  "package-lock.json",
-  "package.json",
-  "packages",
-  "resources",
-  "scripts",
-  "src",
-  "tests",
-  "tsconfig.base.json",
-  "tsconfig.json",
-  "vite.config.ts",
-  "wrangler.jsonc",
-];
-
-function packSource() {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "frontz-"));
-  const skip =
-    /^(node_modules|dist|build|coverage|\.DS_Store|\.env.*|.*\.log)$/;
-  for (const f of SOURCE)
-    fs.cpSync(path.join(root, f), path.join(tmp, "frontz-source", f), {
-      recursive: true,
-      filter: (from) => !skip.test(path.basename(from)),
-    });
-  execFileSync("tar", [
-    "-czf",
-    path.join(outDir, "frontz-source.tar.gz"),
-    "-C",
-    tmp,
-    "frontz-source",
-  ]);
-  fs.rmSync(tmp, { recursive: true });
-}
 
 /** The notices of everything that ends up in the build. */
 const licences: Plugin = {
@@ -145,7 +96,6 @@ export default defineConfig(({ command }) => ({
             { recursive: true },
           );
         }
-        packSource();
       },
     },
   ],

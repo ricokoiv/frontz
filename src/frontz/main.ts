@@ -1526,7 +1526,10 @@ const menu = () =>
               rel="noopener"
               >© OpenStreetMap contributors</a
             >
-            <a href="/frontz-source.tar.gz" download
+            <a
+              href="https://github.com/ricokoiv/frontz"
+              target="_blank"
+              rel="noopener"
               >${translateText("frontz.menu_source")}</a
             >
             <a href="/licences.txt" target="_blank"
