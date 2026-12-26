@@ -855,7 +855,9 @@ flap-board .lower {
   color: var(--white);
 }
 .clock select {
-  width: 112px;
+  /* As wide as the style that's on, not the longest one. */
+  field-sizing: content;
+  gap: 2px;
   white-space: nowrap;
   height: 30px;
   padding: 0 9px;
@@ -939,6 +941,12 @@ flap-board .lower {
   font-size: 12px;
   line-height: 16px;
 }
+.crew .big {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
 .crew .rising {
   color: var(--live);
 }
@@ -950,13 +958,19 @@ flap-board .lower {
   font-weight: 650;
 }
 .bar {
+  display: flex;
+  overflow: hidden;
   height: 4px;
   background: var(--faint);
 }
 .bar i {
-  display: block;
+  flex: none;
   height: 100%;
   background: var(--white);
+}
+/* The crew you sent out, after the crew at home. */
+.bar .out {
+  opacity: 0.45;
 }
 /* Taller than its line, so it is easy to grab. */
 :is(.send, .mix) input {
@@ -996,8 +1010,6 @@ flap-board .lower {
   display: flex;
 }
 .builds [role="group"] + [role="group"] {
-  margin-left: 8px;
-  padding-left: 8px;
   border-left: 1px solid var(--faint);
 }
 .builds button {
@@ -1154,13 +1166,13 @@ flap-board .lower {
 }
 .fights {
   position: absolute;
-  left: 50%;
-  bottom: calc(var(--dock) + 8px);
-  transform: translateX(-50%);
+  right: var(--side);
+  bottom: calc(var(--dock) + 10px);
   display: grid;
-  gap: 2px;
-  justify-items: center;
-  max-height: min(196px, 30vh);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  min-width: min(280px, 100% - 2 * var(--side));
+  max-height: min(256px, 40vh);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -1175,12 +1187,20 @@ flap-board .lower {
   pointer-events: auto;
   display: flex;
   align-items: center;
-  min-height: 26px;
-  font-size: 12px;
-  padding-left: 9px;
-  background: var(--glass);
-  border-left: 4px solid var(--c);
+  min-height: 34px;
+  font-size: 14px;
+  padding-left: 11px;
+  background: var(--black);
+  border-left: 6px solid var(--c);
   white-space: nowrap;
+}
+/* A long name gives way, so the buttons stay on the screen. */
+.fights > div > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fights button {
+  flex: none;
 }
 .fights > div > span:last-child {
   padding-right: 10px;
@@ -1188,17 +1208,23 @@ flap-board .lower {
 .fights > div > span + span {
   margin-left: 10px;
 }
-.fights .in {
+/* An attack on you is the other way round, so it stands out from your own. */
+.fights > div:has(.in) {
+  background: var(--white);
+  color: var(--black);
   font-weight: 700;
 }
+.fights .in::before {
+  background: currentColor;
+}
 .fights button {
-  height: 26px;
+  height: 34px;
   padding: 0 10px;
   margin-left: 2px;
   font-weight: 650;
 }
 .fights button:first-of-type {
-  margin-left: 6px;
+  margin-left: auto;
 }
 @media (hover: hover) {
   .fights button:hover {
@@ -1388,6 +1414,10 @@ flap-board .lower {
   background: var(--white);
   color: var(--black);
 }
+.card button.over {
+  background: var(--white);
+  color: var(--black);
+}
 @media (hover: hover) {
   .card button:enabled:hover {
     background: var(--white);
@@ -1563,10 +1593,6 @@ flap-board .lower {
   .builds button {
     width: clamp(36px, 5vw, 48px);
   }
-  .builds [role="group"] + [role="group"] {
-    margin-left: 4px;
-    padding-left: 4px;
-  }
   .builds small {
     font-size: 10px;
     letter-spacing: -0.02em;
@@ -1574,7 +1600,7 @@ flap-board .lower {
   .stat .big {
     font-size: 17px;
   }
-  .crew small {
+  .crew .max {
     display: none;
   }
 }
@@ -1600,8 +1626,6 @@ flap-board .lower {
   }
   .builds [role="group"] + [role="group"] {
     flex: 4;
-    margin-left: 4px;
-    padding-left: 4px;
   }
   .builds button {
     flex: 1;
@@ -1700,6 +1724,10 @@ flap-board .lower {
   .dock {
     column-gap: 14px;
   }
+  /* No room for all of it: the bar still shows how full you are. */
+  .crew:has(.big > small) .max {
+    display: none;
+  }
   .builds button {
     padding-inline: 0;
   }
@@ -1743,10 +1771,6 @@ flap-board .lower {
     bottom: calc(var(--dock) + 8px);
     max-width: calc(100% - 2 * var(--side));
     max-height: 96px;
-    justify-items: stretch;
-  }
-  .fights button:first-of-type {
-    margin-left: auto;
   }
   .feed {
     bottom: calc(var(--dock) + 110px);
@@ -1773,6 +1797,11 @@ flap-board .lower {
     width: 14px;
     height: 16px;
   }
+}
+/* Out of the war there is no dock to clear: the feed drops to the edge. */
+#ui:not(:has(.dock)) .feed {
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  translate: none;
 }
 /* What a tapped tool does lies across the screen: the rest moves up. */
 @media (hover: none) and (max-width: 1160px) and (min-height: 500px) {

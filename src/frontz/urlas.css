@@ -1,14 +1,9 @@
 /*
- * Urlas Room: a black and white tracksuit top, two stripes down the side.
+ * Urlas Room: a mixtape crew's black and white.
  * Panels you act on are cloth; what you only read stays dark.
  */
 [data-urlas] {
   --beer: #e39a1c;
-  /* Two white stripes on black, 18px. By day, black on white. */
-  --stripes: repeating-linear-gradient(
-    var(--white) 0 4px,
-    var(--black) 4px 10px
-  );
 }
 /* Cloth: the same components, black on white. */
 [data-urlas] :is(.card, .sheet) {
@@ -29,28 +24,6 @@
   filter: invert(1);
 }
 
-/* Start screen: the seam of a track pant runs down the edge. */
-[data-urlas] .menu {
-  padding-right: calc(var(--pad) + 44px);
-}
-[data-urlas] .menu::after {
-  content: "";
-  position: fixed;
-  inset: 0 0 0 auto;
-  width: 40px;
-  /* The last 40% is plain, so no stripe touches the edge of the screen. */
-  background: linear-gradient(
-    90deg,
-    var(--white) 20%,
-    var(--black) 20% 40%,
-    var(--white) 40% 60%,
-    var(--black) 60%
-  );
-}
-[data-urlas] .sheet {
-  background: var(--stripes) top / 100% 18px no-repeat #fff;
-  padding-top: 44px;
-}
 @media (hover: hover) {
   [data-urlas] .sheet .primary:hover {
     background: #333;
@@ -58,36 +31,6 @@
 }
 
 /* In the match. */
-[data-urlas] .dock::before {
-  content: "";
-  position: absolute;
-  inset: -18px 0 auto;
-  height: 14px;
-  background: var(--stripes);
-}
-/* A pale map would show between the stripes and the dock. */
-[data-day][data-urlas] .dock::before {
-  height: 18px;
-}
-[data-urlas] .about {
-  margin-bottom: 18px;
-}
-[data-urlas] .card .facts {
-  background: var(--stripes) top / 100% 18px no-repeat #fff;
-  border-top: 0;
-  padding-top: 18px;
-}
-[data-urlas] .card h2::before {
-  content: "";
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 7px;
-  background: var(--c);
-}
-[data-urlas] :is(.feed, .fights) {
-  translate: 0 -18px;
-}
 @media (hover: hover) {
   [data-urlas] :is(.card, .clock) button:enabled:hover {
     background: var(--white);
@@ -138,23 +81,6 @@
     var(--white) 7px
   );
 }
-[data-urlas] .end {
-  background:
-    linear-gradient(
-      112deg,
-      transparent 67%,
-      var(--white) 67% 72%,
-      var(--black) 72% 77%,
-      var(--white) 77% 82%,
-      transparent 82%
-    ),
-    linear-gradient(
-      0deg,
-      var(--black) 0,
-      color-mix(in srgb, var(--black) 60%, transparent) 100%
-    );
-}
-
 /* Litres run longer than dollars. */
 [data-urlas] .dock :is(.big, small) {
   white-space: nowrap;
@@ -168,13 +94,5 @@
 @media (min-width: 1721px) {
   [data-urlas] .builds button {
     width: 112px;
-  }
-}
-@media (max-width: 760px) {
-  [data-urlas] .menu {
-    padding-right: calc(var(--pad) + 14px);
-  }
-  [data-urlas] .menu::after {
-    width: 15px;
   }
 }

@@ -845,6 +845,16 @@ function sendOff(me: PlayerView, x: number, y: number) {
     );
 }
 
+/** Crew away from home: fighting, on their way back, or on a boat. */
+const crewOut = (me: PlayerView) =>
+  [
+    ...me.outgoingAttacks().map((a) => a.troops),
+    ...me
+      .units(UnitType.TransportShip)
+      .filter((u) => u.isActive())
+      .map((u) => u.troops()),
+  ].reduce((sum, n) => sum + n, 0);
+
 let askingFronts = false;
 /** Keeps the numbers on the map's front lines up to date. */
 async function trackFronts(m: Match, me: PlayerView) {
@@ -1369,6 +1379,26 @@ input.addEventListener("touchstart", (e) => e.preventDefault(), {
 const pointers = new Map<number, { x: number; y: number }>();
 let travelled = 0;
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
+/** The finger that opened the ring, still down, and where it came down. */
+let swipe: { id: number; x: number; y: number } | null = null;
+
+/** The ring's button under that finger, lit up: letting go there presses it. */
+function aim(s: { x: number; y: number }, e: PointerEvent) {
+  let on =
+    document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLButtonElement>(".card button:enabled") ?? null;
+  // By the edge the ring opens off to the side, maybe with a slice right under
+  // a finger that hasn't chosen anything yet.
+  if (
+    on?.matches(".slice") &&
+    Math.hypot(e.clientX - s.x, e.clientY - s.y) < slack(e)
+  )
+    on = null;
+  for (const b of ui.querySelectorAll(".card button"))
+    b.classList.toggle("over", b === on);
+  return on;
+}
 
 function zoom(sx: number, sy: number, by: number) {
   const [x, y] = renderer.toWorld(sx, sy);
@@ -1389,7 +1419,12 @@ input.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "touch" && pointers.size === 1) {
     holdTimer = setTimeout(() => {
       travelled = 99;
-      void openCard(e.clientX, e.clientY);
+      const s = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      swipe = s;
+      // No ring here, on your own turf say: the finger moves the map again.
+      void openCard(s.x, s.y).finally(() => {
+        if (card === null && swipe === s) swipe = null;
+      });
     }, 450);
   }
 });
@@ -1400,6 +1435,11 @@ input.addEventListener("pointermove", (e) => {
   const p = pointers.get(e.pointerId);
   if (p === undefined) {
     void hover(e.clientX, e.clientY);
+    return;
+  }
+  if (swipe !== null) {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (e.pointerId === swipe.id) aim(swipe, e);
     return;
   }
   const dx = e.clientX - p.x;
@@ -1432,6 +1472,11 @@ const release = (e: PointerEvent) => {
     travelled < slack(e) &&
     e.type === "pointerup";
   if (tapped && e.button === 0) act(e.clientX, e.clientY).catch(console.error);
+  if (swipe?.id !== e.pointerId) return;
+  const on = aim(swipe, e);
+  swipe = null;
+  if (e.type === "pointerup") on?.click();
+  else on?.classList.remove("over");
 };
 input.addEventListener("pointerup", release);
 input.addEventListener("pointercancel", release);
@@ -1443,6 +1488,10 @@ input.addEventListener("pointerleave", () => {
 });
 input.addEventListener("contextmenu", (e) => {
   e.preventDefault();
+  // The press that asked for the ring is no drag, and its end may never come.
+  for (const id of pointers.keys())
+    if (input.hasPointerCapture(id)) input.releasePointerCapture(id);
+  pointers.clear();
   void openCard(e.clientX, e.clientY);
 });
 input.addEventListener(
@@ -2239,6 +2288,7 @@ function dock(m: Match, me: PlayerView) {
     rate(Object.create(me, { troops: { value: () => me.troops() * 1.01 } })) >
     rate(me);
   const share = Math.round(ratio * 100);
+  const out = crewOut(me);
   return html`<section
     class="dock"
     aria-label=${translateText("frontz.menu_gang")}
@@ -2253,10 +2303,13 @@ function dock(m: Match, me: PlayerView) {
         ></span
       >
       <span class="big num"
-        >${crew(me.troops())} <small>/ ${crew(max)}</small></span
+        ><span
+          >${crew(me.troops())} <small class="max">/ ${crew(max)}</small></span
+        >${out > 0 ? html`<small>${translateText("frontz.crew_out", { crew: crew(out) })}</small>` : nothing}</span
       >
       <div class="bar">
-        <i style="width:${Math.min(100, (me.troops() / max) * 100)}%"></i>
+        <i style="width:${Math.min(100, (me.troops() / max) * 100)}%"></i
+        ><i class="out" style="width:${(out / max) * 100}%"></i>
       </div>
     </div>
     <div class="stat money">
