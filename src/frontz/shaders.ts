@@ -139,10 +139,21 @@ float noise(vec2 p) {
              mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
 }
 
+// Off the map: fine hatching, as on a printed one. It moves with the city, keeps
+// its size on screen, and fades away from the edge.
+vec3 margin(vec2 cp, vec2 size) {
+  float px = uScale / D;
+  vec2 out_ = max(max(-cp, cp - size), 0.0) * px;
+  float away = length(out_);
+  float line = 1.0 - smoothstep(1.0, 2.0, abs(mod((cp.x + cp.y) * px, 26.0) - 13.0));
+  float frame = 1.0 - smoothstep(1.5, 2.5, away);
+  return vec3(0.006 + line * (0.032 + 0.075 * exp(-away / (0.16 * uRes.y))) + 0.12 * frame);
+}
+
 vec3 shade(vec2 cp) {
   ivec2 size = textureSize(uBaked, 0);
   ivec2 p = ivec2(floor(cp));
-  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return vec3(0.0);
+  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return margin(cp, vec2(size));
   vec4 b = texelFetch(uBaked, p, 0);
   int kind = int(b.r * 255.0 + 0.5);
   float k = floor(b.g * 255.0 + 0.5);
@@ -157,6 +168,10 @@ vec3 shade(vec2 cp) {
   vec2 tuv = tile * D / vec2(size);
   vec4 near = textureLod(uTurf, tuv, 1.5);
   vec4 far = textureLod(uTurf, tuv, 3.2);
+  // How close the turf's edge is: there the blurred turf isn't this gang's alone.
+  vec3 around = 0.5 * (textureLod(uTurf, tuv, 1.6).rgb + textureLod(uTurf, tuv, 2.8).rgb);
+  float rimmed = owned * smoothstep(0.01, 0.26, distance(around, gang));
+  float fill = 0.030 + 0.190 * rimmed * rimmed;
   vec3 lamps = vec3(0.594);
   vec3 light = mix(lamps * 0.85, gang * (1.0 + 0.45 * mine), owned);
   vec3 col;
@@ -166,10 +181,10 @@ vec3 shade(vec2 cp) {
     // Waves too small for the screen would be speckle.
     float ripple = smoothstep(0.62, 0.95, r1) * (1.0 - 0.7 * smoothstep(0.7, 1.8, D / uScale));
     vec4 wide = textureLod(uTurf, tuv, 4.0);
-    // Dusty blue, softer than the blue gang: the one tint in a black and white city.
+    // Night water, darker than any turf: the one tint in a black and white city.
     float swell = noise(cp / 150.0 + uTime * 0.02) * 0.65 + noise(cp / 52.0 - uTime * 0.03) * 0.35;
-    col = mix(vec3(0.062, 0.104, 0.142), vec3(0.078, 0.126, 0.168), swell);
-    col += vec3(0.040, 0.056, 0.066) * ripple;
+    col = mix(vec3(0.012, 0.024, 0.036), vec3(0.018, 0.034, 0.049), swell);
+    col += vec3(0.016, 0.028, 0.036) * ripple;
     col += (near.rgb + wide.rgb) * 0.028 * (0.4 + 0.9 * ripple);
   } else if (kind == ${WALL}) {
     float up = floor(b.a * 255.0 + 0.5);
@@ -179,7 +194,7 @@ vec3 shade(vec2 cp) {
     float on = step(0.66, lit) * step(0.5, fract(up / 2.0 + 0.25));
     vec3 lamp = vec3(0.75);
     lamp = mix(lamp, gang * 1.2 + 0.1, owned * 0.55);
-    col = mix(vec3(0.025), gang * 0.085 + 0.008, owned * 0.7);
+    col = mix(vec3(0.025), gang * (0.02 + fill * 0.5) + 0.008, owned * 0.7);
     // Windows too small for the screen average out instead of sparkling.
     col += lamp * mix(on * 0.40, 0.09, smoothstep(0.5, 1.6, D / uScale));
     col += light * 0.30 * exp(-up * 0.30);
@@ -189,7 +204,7 @@ vec3 shade(vec2 cp) {
     float h = (a - 128.0 * rim) * 2.0;
     float tone = 0.6 + 0.8 * b.b;
     col = vec3(0.066) * tone * (1.0 + h * 0.006);
-    col = mix(col, gang * (0.17 + 0.09 * tone + 0.03 * mine) + col * 0.3, owned);
+    col = mix(col, gang * (fill * 1.2 + 0.075 * tone + 0.03 * mine) + col * 0.5, owned);
     col += rim * mix(vec3(0.050), gang * 0.20, owned);
     // Aviation lights on towers.
     if (h > 120.0 && hash(floor(cp / 10.0) + b.b) > 0.94) {
@@ -216,15 +231,15 @@ vec3 shade(vec2 cp) {
     } else if (kind == ${KIND.park}) {
       float tree = noise(cp / 2.6);
       col = vec3(0.026) * (0.5 + 1.1 * tree);
-      col = mix(col, gang * 0.16 * (0.6 + 0.7 * tree) + col * 0.3, owned * 0.9);
+      col = mix(col, gang * fill * (0.5 + 0.8 * tree) + col * 0.5, owned * 0.9);
     } else if (kind == ${KIND.rail}) {
       col = vec3(0.031) + light * 0.05 * step(0.5, fract((cp.x + cp.y) / 4.0));
     } else {
       col = vec3(0.034);
-      col = mix(col, gang * 0.175 + col * 0.3, owned);
+      col = mix(col, gang * fill + col * 0.5, owned);
     }
     col *= dim;
-    col += near.rgb * 0.035 + far.rgb * 0.03;
+    col += (near.rgb * 0.035 + far.rgb * 0.03) * (1.0 - 0.6 * owned);
   }
 
   // Where the police went in: taped off, under red and blue lights.
