@@ -1,0 +1,232 @@
+{
+  "name": "Stockholm",
+  "country": "Sweden",
+  "blurb": "Fourteen islands and a lock between two waters. The bridges decide everything.",
+  "places": [
+    {
+      "name": "Nybohov",
+      "x": 138,
+      "y": 743
+    },
+    {
+      "name": "Liljeholmen",
+      "x": 200,
+      "y": 718
+    },
+    {
+      "name": "Lilla Essingen",
+      "x": 45,
+      "y": 449
+    },
+    {
+      "name": "Hornsberg",
+      "x": 62,
+      "y": 171
+    },
+    {
+      "name": "Gröndal",
+      "x": 88,
+      "y": 616
+    },
+    {
+      "name": "Reimersholme",
+      "x": 183,
+      "y": 567
+    },
+    {
+      "name": "Bergsund",
+      "x": 246,
+      "y": 584
+    },
+    {
+      "name": "Hornstull",
+      "x": 306,
+      "y": 614
+    },
+    {
+      "name": "Långholmen",
+      "x": 245,
+      "y": 499
+    },
+    {
+      "name": "Marieberg",
+      "x": 121,
+      "y": 393
+    },
+    {
+      "name": "Stadshagen",
+      "x": 142,
+      "y": 250
+    },
+    {
+      "name": "Karlberg",
+      "x": 144,
+      "y": 129
+    },
+    {
+      "name": "Birkastaden",
+      "x": 306,
+      "y": 132
+    },
+    {
+      "name": "Torsplan",
+      "x": 302,
+      "y": 52
+    },
+    {
+      "name": "Rörstrand",
+      "x": 289,
+      "y": 167
+    },
+    {
+      "name": "Skanstull",
+      "x": 704,
+      "y": 771
+    },
+    {
+      "name": "Södra Hammarbyhamnen",
+      "x": 918,
+      "y": 827
+    },
+    {
+      "name": "Danviksklippan",
+      "x": 980,
+      "y": 675
+    },
+    {
+      "name": "Henriksdal",
+      "x": 1037,
+      "y": 693
+    },
+    {
+      "name": "Sickla",
+      "x": 1151,
+      "y": 807
+    },
+    {
+      "name": "Alphyddan",
+      "x": 1126,
+      "y": 762
+    },
+    {
+      "name": "Zinkensdamm",
+      "x": 431,
+      "y": 614
+    },
+    {
+      "name": "Kungsholmen",
+      "x": 360,
+      "y": 295
+    },
+    {
+      "name": "Atlasområdet",
+      "x": 346,
+      "y": 191
+    },
+    {
+      "name": "Sabbatsberg",
+      "x": 405,
+      "y": 196
+    },
+    {
+      "name": "Gamla stan",
+      "x": 653,
+      "y": 442
+    },
+    {
+      "name": "Södermalm",
+      "x": 723,
+      "y": 609
+    },
+    {
+      "name": "Skeppsholmen",
+      "x": 789,
+      "y": 434
+    },
+    {
+      "name": "Klara",
+      "x": 588,
+      "y": 332
+    },
+    {
+      "name": "Norrmalm",
+      "x": 580,
+      "y": 272
+    },
+    {
+      "name": "Östermalm",
+      "x": 798,
+      "y": 223
+    },
+    {
+      "name": "Röda bergen",
+      "x": 323,
+      "y": 85
+    },
+    {
+      "name": "Vasastaden",
+      "x": 448,
+      "y": 137
+    },
+    {
+      "name": "Sibirien",
+      "x": 535,
+      "y": 36
+    },
+    {
+      "name": "Lärkstaden",
+      "x": 615,
+      "y": 68
+    },
+    {
+      "name": "Eriksberg",
+      "x": 620,
+      "y": 127
+    },
+    {
+      "name": "Villastaden",
+      "x": 693,
+      "y": 106
+    },
+    {
+      "name": "Djurgårdsstaden",
+      "x": 926,
+      "y": 475
+    },
+    {
+      "name": "Danvikstull",
+      "x": 944,
+      "y": 651
+    },
+    {
+      "name": "Danviken",
+      "x": 1033,
+      "y": 633
+    },
+    {
+      "name": "Finnboda",
+      "x": 1123,
+      "y": 628
+    },
+    {
+      "name": "Djurgården",
+      "x": 1075,
+      "y": 410
+    },
+    {
+      "name": "Lindarängen",
+      "x": 1166,
+      "y": 183
+    },
+    {
+      "name": "Ladugårdsgärdet",
+      "x": 845,
+      "y": 84
+    },
+    {
+      "name": "Gärdeshöjden",
+      "x": 903,
+      "y": 35
+    }
+  ]
+}

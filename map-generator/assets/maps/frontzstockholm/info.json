@@ -1,0 +1,91 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzStockholm",
+  "name": "Frontz Stockholm",
+  "translation_key": "map.frontzstockholm",
+  "display_name": "Stockholm",
+  "categories": [
+    "fictional"
+  ],
+  "description": "Fourteen islands and a lock between two waters. The bridges decide everything.",
+  "custom_tribes": [
+    "Slussen Sent",
+    "Medborgar Nio",
+    "Nytorget Few",
+    "Katarina Hiss",
+    "Skeppsbron Set",
+    "Långholmen Lot",
+    "Västerbron Vakt",
+    "Fridhems Plan",
+    "Odenplan Tio",
+    "Sista Tunnelbanan",
+    "Strandvägen Late",
+    "Karlaplan Ring",
+    "Hötorget Handel",
+    "Tegnérlunden",
+    "Rörstrand Rad",
+    "Tanto Natt",
+    "Mariatorget",
+    "Skeppsholmen Crew",
+    "Hammarby Kaj",
+    "Blå Linjen"
+  ],
+  "nations": [
+    {
+      "name": "Gamla Stans Gille",
+      "coordinates": [
+        654,
+        441
+      ]
+    },
+    {
+      "name": "Söders Höjder",
+      "coordinates": [
+        680,
+        636
+      ]
+    },
+    {
+      "name": "Hornstulls Hamn",
+      "coordinates": [
+        316,
+        611
+      ]
+    },
+    {
+      "name": "Kungsholms Klubben",
+      "coordinates": [
+        269,
+        311
+      ]
+    },
+    {
+      "name": "Vasastans Vänner",
+      "coordinates": [
+        458,
+        97
+      ]
+    },
+    {
+      "name": "Stureplans Sällskap",
+      "coordinates": [
+        685,
+        237
+      ]
+    },
+    {
+      "name": "Gärdets Gäng",
+      "coordinates": [
+        931,
+        153
+      ]
+    },
+    {
+      "name": "Djurgårds Ligan",
+      "coordinates": [
+        1073,
+        431
+      ]
+    }
+  ]
+}

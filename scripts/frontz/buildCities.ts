@@ -9,7 +9,14 @@ import { ROAD_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
 import fs from "node:fs";
 import path from "node:path";
 import { DETAIL, KIND } from "../../src/frontz/cityLayer";
-import { CITIES, type City, scaleOf, TILES_H, TILES_W } from "./cities";
+import {
+  CITIES,
+  type City,
+  isRegion,
+  scaleOf,
+  TILES_H,
+  TILES_W,
+} from "./cities";
 import { bounds, loadCity, type OsmElement } from "./fetchCity";
 import { encodePng, fillPolygon, type Pt, strokeLine } from "./raster";
 
@@ -52,6 +59,9 @@ function build(city: City, elements: OsmElement[]) {
   const b = bounds(city);
   const towers = city.lowRise ? 14 : 60;
   const PX_PER_M = DETAIL / scaleOf(city);
+  const region = isRegion(city);
+  // In a region a true-to-scale road would vanish: draw it most of a tile wide.
+  const minRoad = region ? (0.75 * DETAIL) / PX_PER_M : 0;
   const project = (lat: number, lon: number): Pt => [
     ((lon - b.west) / (b.east - b.west)) * W,
     ((b.north - lat) / (b.north - b.south)) * H,
@@ -184,14 +194,16 @@ function build(city: City, elements: OsmElement[]) {
     // across one.
     const width = overWater
       ? Math.max(r.width, 20, (3 * DETAIL) / PX_PER_M)
-      : r.width;
+      : Math.max(r.width, minRoad);
     for (const l of lines(r.e))
       strokeLine(l, width * PX_PER_M, W, H, (i) => {
-        if (overWater || kind[i] !== KIND.water)
+        // A region's bridges are widened over water only, not over other roads.
+        if (overWater ? !region || water[i] : kind[i] !== KIND.water)
           kind[i] = r.major ? KIND.avenue : KIND.street;
       });
   };
-  for (const r of roads) if (!r.bridge) drawRoad(r, false);
+  const water = region ? kind.map((k) => +(k === KIND.water)) : kind;
+  if (!region) for (const r of roads) if (!r.bridge) drawRoad(r, false);
 
   const buildings = ofKind(
     (e) =>
@@ -206,6 +218,8 @@ function build(city: City, elements: OsmElement[]) {
       id[i] = hash(e.id) & 255;
     });
   }
+  // A region's widened roads run over the houses beside them, or those cut them.
+  if (region) for (const r of roads) drawRoad(r, false);
   for (const r of roads) if (r.bridge && !r.service) drawRoad(r, true);
   for (let i = 0; i < W * H; i++) if (kind[i] !== KIND.building) height[i] = 0;
 

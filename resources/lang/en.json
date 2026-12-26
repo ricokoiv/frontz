@@ -139,7 +139,9 @@
     "frontznewyork": "New York",
     "frontzparnu": "Pärnu",
     "frontzskrunda": "Skrunda",
-    "frontztallinn": "Tallinn"
+    "frontzstockholm": "Stockholm",
+    "frontztallinn": "Tallinn",
+    "frontzzurich": "Zürich"
   },
   "map_description": {
     "frontzberlin": "Wide avenues and open flanks. Take the Spree crossings before someone else does.",
@@ -147,7 +149,9 @@
     "frontznewyork": "Two boroughs, three bridges. Whoever holds the crossings holds the city.",
     "frontzparnu": "The whole town, beach to bog, split by one river. Hold the bridges and you hold summer.",
     "frontzskrunda": "One small town, one river. Everybody knows everybody, so nobody can hide.",
-    "frontztallinn": "A walled old town in the middle of everything. Hard to take, harder to leave."
+    "frontzstockholm": "Fourteen islands and a lock between two waters. The bridges decide everything.",
+    "frontztallinn": "A walled old town in the middle of everything. Hard to take, harder to leave.",
+    "frontzzurich": "Lake, airport and every town between. No one block matters, but every road does."
   },
   "map_layers": {}
 }

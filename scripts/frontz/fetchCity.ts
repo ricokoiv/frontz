@@ -1,7 +1,7 @@
 /** Downloads a city's streets, buildings, water and parks from OpenStreetMap. */
 import fs from "node:fs";
 import path from "node:path";
-import { type City, scaleOf, TILES_H, TILES_W } from "./cities";
+import { type City, isRegion, scaleOf, TILES_H, TILES_W } from "./cities";
 
 export const CACHE_DIR = path.resolve("generated/frontz-osm");
 const ENDPOINTS = [
@@ -36,13 +36,28 @@ export function bounds(city: City) {
   };
 }
 
-function query(city: City): string {
+/** A region is too much for one download, so it comes as a grid of boxes. */
+function boxes(city: City): string[] {
+  const n = isRegion(city) ? 4 : 1;
   const b = bounds(city);
-  const box = `(${b.south},${b.west},${b.north},${b.east})`;
+  const lat = (i: number) => b.south + ((b.north - b.south) * i) / n;
+  const lon = (i: number) => b.west + ((b.east - b.west) * i) / n;
+  return Array.from({ length: n * n }, (_, k) => {
+    const y = Math.floor(k / n);
+    const x = k % n;
+    return `(${lat(y)},${lon(x)},${lat(y + 1)},${lon(x + 1)})`;
+  });
+}
+
+function query(city: City, box: string): string {
+  const region = isRegion(city);
+  const roads = region
+    ? "motorway|trunk|primary|secondary|tertiary"
+    : "motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|service";
   const parts = [
     `way["building"]`,
     `relation["building"]["type"="multipolygon"]`,
-    `way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|service)(_link)?$"]["area"!="yes"]`,
+    `way["highway"~"^(${roads})(_link)?$"]["area"!="yes"]`,
     `way["natural"~"^(water|coastline|wood)$"]`,
     `relation["natural"="water"]`,
     `way["leisure"~"^(park|garden|pitch)$"]`,
@@ -51,11 +66,30 @@ function query(city: City): string {
     `way["man_made"="pier"]`,
     `way["railway"~"^(rail|light_rail|subway)$"]["tunnel"!="yes"]`,
     `node["place"~"^(suburb|quarter|neighbourhood)$"]["name"]`,
+    // Without these a region's big forests would be bare ground.
+    ...(region
+      ? [
+          `relation["landuse"="forest"]["type"="multipolygon"]`,
+          `relation["natural"="wood"]["type"="multipolygon"]`,
+        ]
+      : []),
   ];
   return `[out:json][timeout:180][maxsize:1000000000];(${parts.map((p) => p + box + ";").join("")});out geom qt;`;
 }
 
 export async function loadCity(key: string, city: City): Promise<OsmElement[]> {
+  const parts = boxes(city);
+  // What crosses from one box to the next is in both.
+  const all = new Map<string, OsmElement>();
+  for (const [i, box] of parts.entries()) {
+    const name = parts.length === 1 ? key : `${key}-${i}`;
+    for (const e of await loadBox(name, query(city, box)))
+      all.set(`${e.type}${e.id}`, e);
+  }
+  return [...all.values()];
+}
+
+async function loadBox(key: string, data: string): Promise<OsmElement[]> {
   const file = path.join(CACHE_DIR, `${key}.json`);
   if (!fs.existsSync(file)) {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
@@ -66,7 +100,7 @@ export async function loadCity(key: string, city: City): Promise<OsmElement[]> {
           "User-Agent": "city-map-builder/1.0",
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: new URLSearchParams({ data: query(city) }),
+        body: new URLSearchParams({ data }),
       }).catch((e: Error) => e);
       if (!(res instanceof Error) && res.ok) {
         const text = await res.text();

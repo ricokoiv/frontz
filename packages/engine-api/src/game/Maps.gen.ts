@@ -8,7 +8,9 @@ export enum GameMapType {
   FrontzNewYork = "Frontz New York", // map-generator/assets/maps/frontznewyork/info.json
   FrontzParnu = "Frontz Parnu", // map-generator/assets/maps/frontzparnu/info.json
   FrontzSkrunda = "Frontz Skrunda", // map-generator/assets/maps/frontzskrunda/info.json
+  FrontzStockholm = "Frontz Stockholm", // map-generator/assets/maps/frontzstockholm/info.json
   FrontzTallinn = "Frontz Tallinn", // map-generator/assets/maps/frontztallinn/info.json
+  FrontzZurich = "Frontz Zurich", // map-generator/assets/maps/frontzzurich/info.json
 }
 
 export type GameMapName = keyof typeof GameMapType;
@@ -270,6 +272,36 @@ export const maps: readonly MapInfo[] = [
     descriptionKey: "map_description.frontzskrunda",
   },
   {
+    id: "FrontzStockholm",
+    type: GameMapType.FrontzStockholm,
+    translationKey: "map.frontzstockholm",
+    categories: ["fictional"],
+    defaultNationCount: 8,
+    customTribes: [
+      { name: "Slussen Sent" },
+      { name: "Medborgar Nio" },
+      { name: "Nytorget Few" },
+      { name: "Katarina Hiss" },
+      { name: "Skeppsbron Set" },
+      { name: "Långholmen Lot" },
+      { name: "Västerbron Vakt" },
+      { name: "Fridhems Plan" },
+      { name: "Odenplan Tio" },
+      { name: "Sista Tunnelbanan" },
+      { name: "Strandvägen Late" },
+      { name: "Karlaplan Ring" },
+      { name: "Hötorget Handel" },
+      { name: "Tegnérlunden" },
+      { name: "Rörstrand Rad" },
+      { name: "Tanto Natt" },
+      { name: "Mariatorget" },
+      { name: "Skeppsholmen Crew" },
+      { name: "Hammarby Kaj" },
+      { name: "Blå Linjen" },
+    ],
+    descriptionKey: "map_description.frontzstockholm",
+  },
+  {
     id: "FrontzTallinn",
     type: GameMapType.FrontzTallinn,
     translationKey: "map.frontztallinn",
@@ -298,5 +330,35 @@ export const maps: readonly MapInfo[] = [
       { name: "Veerenni Ten" },
     ],
     descriptionKey: "map_description.frontztallinn",
+  },
+  {
+    id: "FrontzZurich",
+    type: GameMapType.FrontzZurich,
+    translationKey: "map.frontzzurich",
+    categories: ["fictional"],
+    defaultNationCount: 8,
+    customTribes: [
+      { name: "Piste Vierzehn" },
+      { name: "Hardbrücke Nacht" },
+      { name: "Letzte S-Bahn" },
+      { name: "Seefeld Set" },
+      { name: "Pfnüselküste" },
+      { name: "Üetli Late" },
+      { name: "Greifensee Crew" },
+      { name: "Sihltal Lot" },
+      { name: "Furttal Few" },
+      { name: "Töss Ten" },
+      { name: "Kloten Süd" },
+      { name: "Bülach Nord" },
+      { name: "Volki Land" },
+      { name: "Wetziker Rudel" },
+      { name: "Reuss Bogen" },
+      { name: "Mutschellen Pass" },
+      { name: "Säuliamt" },
+      { name: "Albis Block" },
+      { name: "Katzensee Nine" },
+      { name: "Gubrist Stau" },
+    ],
+    descriptionKey: "map_description.frontzzurich",
   },
 ];

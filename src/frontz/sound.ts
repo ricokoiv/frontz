@@ -197,7 +197,14 @@ function siren(level = 0.022) {
     pan,
     panTo: -pan,
   });
-  const twoTone = ["berlin", "tallinn", "parnu", "skrunda"].includes(city);
+  const twoTone = [
+    "berlin",
+    "tallinn",
+    "parnu",
+    "skrunda",
+    "zurich",
+    "stockholm",
+  ].includes(city);
   for (let i = 0; i < 9; i++) {
     if (twoTone) {
       o.frequency.setValueAtTime(435, t + i);
@@ -219,7 +226,7 @@ function passing() {
   const side = Math.random() < 0.5 ? -0.9 : 0.9;
   const roll = Math.random();
   if (roll < 0.25) siren();
-  else if (roll < 0.4 && !["berlin", "skrunda"].includes(city))
+  else if (roll < 0.4 && !["berlin", "skrunda", "zurich"].includes(city))
     // A ship's horn, in the cities on the sea.
     for (const hz of [87, 131])
       tone(

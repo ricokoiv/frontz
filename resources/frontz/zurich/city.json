@@ -1,0 +1,117 @@
+{
+  "name": "Zürich",
+  "country": "Switzerland",
+  "blurb": "Lake, airport and every town between. No one block matters, but every road does.",
+  "places": [
+    {
+      "name": "Zürich",
+      "x": 560,
+      "y": 483
+    },
+    {
+      "name": "Oerlikon",
+      "x": 567,
+      "y": 368
+    },
+    {
+      "name": "Altstetten",
+      "x": 449,
+      "y": 430
+    },
+    {
+      "name": "Winterthur",
+      "x": 949,
+      "y": 96
+    },
+    {
+      "name": "Baden",
+      "x": 73,
+      "y": 176
+    },
+    {
+      "name": "Dietikon",
+      "x": 273,
+      "y": 387
+    },
+    {
+      "name": "Schlieren",
+      "x": 364,
+      "y": 414
+    },
+    {
+      "name": "Regensdorf",
+      "x": 408,
+      "y": 298
+    },
+    {
+      "name": "Bülach",
+      "x": 559,
+      "y": 37
+    },
+    {
+      "name": "Flughafen",
+      "x": 591,
+      "y": 223
+    },
+    {
+      "name": "Kloten",
+      "x": 651,
+      "y": 244
+    },
+    {
+      "name": "Dübendorf",
+      "x": 722,
+      "y": 412
+    },
+    {
+      "name": "Volketswil",
+      "x": 873,
+      "y": 435
+    },
+    {
+      "name": "Uster",
+      "x": 936,
+      "y": 566
+    },
+    {
+      "name": "Wetzikon",
+      "x": 1097,
+      "y": 631
+    },
+    {
+      "name": "Pfäffikon",
+      "x": 1066,
+      "y": 499
+    },
+    {
+      "name": "Küsnacht",
+      "x": 650,
+      "y": 657
+    },
+    {
+      "name": "Meilen",
+      "x": 775,
+      "y": 806
+    },
+    {
+      "name": "Thalwil",
+      "x": 607,
+      "y": 739
+    },
+    {
+      "name": "Horgen",
+      "x": 679,
+      "y": 838
+    },
+    {
+      "name": "Affoltern",
+      "x": 372,
+      "y": 784
+    },
+    {
+      "name": "Bremgarten",
+      "x": 143,
+      "y": 555
+    }
+  ]
+}

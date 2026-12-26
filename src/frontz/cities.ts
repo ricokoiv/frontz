@@ -58,4 +58,20 @@ export const CITIES: CityDef[] = [
     view: { x: 650, y: 262 },
     blurb: "One harbour, no bridges. Cross by boat or hold your shore.",
   },
+  {
+    key: "zurich",
+    mapId: "FrontzZurich",
+    name: "Zürich",
+    view: { x: 560, y: 480 },
+    blurb:
+      "Lake, airport and every town between. No one block matters, but every road does.",
+  },
+  {
+    key: "stockholm",
+    mapId: "FrontzStockholm",
+    name: "Stockholm",
+    view: { x: 620, y: 440 },
+    blurb:
+      "Fourteen islands and a lock between two waters. The bridges decide everything.",
+  },
 ];

@@ -1,0 +1,91 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzZurich",
+  "name": "Frontz Zurich",
+  "translation_key": "map.frontzzurich",
+  "display_name": "Zürich",
+  "categories": [
+    "fictional"
+  ],
+  "description": "Lake, airport and every town between. No one block matters, but every road does.",
+  "custom_tribes": [
+    "Piste Vierzehn",
+    "Hardbrücke Nacht",
+    "Letzte S-Bahn",
+    "Seefeld Set",
+    "Pfnüselküste",
+    "Üetli Late",
+    "Greifensee Crew",
+    "Sihltal Lot",
+    "Furttal Few",
+    "Töss Ten",
+    "Kloten Süd",
+    "Bülach Nord",
+    "Volki Land",
+    "Wetziker Rudel",
+    "Reuss Bogen",
+    "Mutschellen Pass",
+    "Säuliamt",
+    "Albis Block",
+    "Katzensee Nine",
+    "Gubrist Stau"
+  ],
+  "nations": [
+    {
+      "name": "Langstrasse Klub",
+      "coordinates": [
+        531,
+        472
+      ]
+    },
+    {
+      "name": "Oerliker Ring",
+      "coordinates": [
+        567,
+        368
+      ]
+    },
+    {
+      "name": "Winti Werke",
+      "coordinates": [
+        949,
+        96
+      ]
+    },
+    {
+      "name": "Bäderquartier",
+      "coordinates": [
+        73,
+        176
+      ]
+    },
+    {
+      "name": "Limmattal Union",
+      "coordinates": [
+        273,
+        387
+      ]
+    },
+    {
+      "name": "Glattal Grupp",
+      "coordinates": [
+        722,
+        412
+      ]
+    },
+    {
+      "name": "Oberland Bande",
+      "coordinates": [
+        936,
+        566
+      ]
+    },
+    {
+      "name": "Goldküste Firma",
+      "coordinates": [
+        775,
+        806
+      ]
+    }
+  ]
+}
