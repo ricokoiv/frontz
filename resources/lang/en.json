@@ -54,6 +54,7 @@
     "menu_next": "Next city: {city}",
     "menu_opening": "Opening the city",
     "menu_previous": "Previous city: {city}",
+    "menu_reload": "Reload",
     "menu_rivals": "{level} rivals",
     "menu_source": "Source code",
     "menu_take": "Take {city}",

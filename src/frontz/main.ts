@@ -11,7 +11,7 @@ import { frontz as strings } from "../../resources/lang/en.json";
 import { setStandaloneTranslations, translateText } from "../client/Translate";
 import type { PlayerView } from "../client/view";
 import { CITIES, type CityDef } from "./cities";
-import { cityStrips } from "./cityPixels";
+import { cityStrips } from "./cityStrips";
 import "./flaps";
 import {
   crew,
@@ -318,12 +318,10 @@ let loadToken = 0;
 /** While one city replaces another. The frame loop fades it: CSS transitions lag behind it. */
 let dark = true;
 let lit = 0;
-async function showCity(city: CityDef) {
-  const token = ++loadToken;
-  dark = true;
-  const live = () => token === loadToken;
-  // Let the last city fade before this one replaces it.
-  const faded = new Promise((r) => setTimeout(r, shown === null ? 0 : 260));
+/** The last city's files, so its map can be made again without a connection. */
+let files: { key: string; png: ArrayBuffer; places: Place[] } | null = null;
+async function cityFiles(city: CityDef) {
+  if (files?.key === city.key) return files;
   const [png, info] = await Promise.all([
     fetch(assetUrl(`frontz/${city.key}/city.png`)).then((r) => {
       if (!r.ok)
@@ -336,6 +334,17 @@ async function showCity(city: CityDef) {
       (r) => r.json() as Promise<{ places: Place[] }>,
     ),
   ]);
+  return (files = { key: city.key, png, places: info.places });
+}
+
+/** Brings a city in: behind the menu, or under a match that lost its map. */
+async function showCity(city: CityDef) {
+  const token = ++loadToken;
+  dark = true;
+  const live = () => token === loadToken;
+  // Let the last city fade before this one replaces it.
+  const faded = new Promise((r) => setTimeout(r, shown === null ? 0 : 260));
+  const got = await cityFiles(city);
   if (!live()) return;
   const clear = async () => {
     await faded;
@@ -345,14 +354,36 @@ async function showCity(city: CityDef) {
     preview = shown = null;
     lit = 0;
   };
-  if (!(await renderer.setCity(cityStrips(png), clear, live))) return;
-  places = info.places;
+  // A copy, because reading it hands it to a worker.
+  const strips = cityStrips(got.png.slice(0));
+  if (!(await renderer.setCity(strips, clear, live))) return;
+  places = got.places;
   shown = city;
   sound.setCity(city.key);
-  restCam(city, !calm);
-  previewTurf();
+  if (match === null) {
+    restCam(city, !calm);
+    previewTurf();
+  } else {
+    renderer.setTerrain(terrainOf(match.view));
+    renderer.setOwners(match.view.frameData().tileState as Uint16Array);
+  }
   dark = false;
 }
+
+/** Shows the picked city, and says so in the menu if it can't. */
+const loadCity = () =>
+  showCity(pick.city).catch((e: Error) => {
+    problem = e.message;
+    paint();
+  });
+
+/** What each tile is to take, as the renderer wants it. */
+const terrainOf = (v: Match["view"]) =>
+  Uint8Array.from({ length: 1200 * 900 }, (_, t) => {
+    const kind = v.terrainType(t);
+    if (kind === TerrainType.Plains) return 1;
+    return kind === TerrainType.Highland ? 2 : v.isLand(t) ? 3 : 0;
+  });
 
 /** Where the menu's camera rests: the view's subject sits above the words. */
 function restCam(city: CityDef, arrive = false) {
@@ -581,14 +612,7 @@ async function begin(stage?: Stage, shared?: Shared) {
     preview = glide = null;
     renderer.me = 0;
     renderer.setOwners(new Uint16Array(1200 * 900));
-    const v = match.view;
-    renderer.setTerrain(
-      Uint8Array.from({ length: 1200 * 900 }, (_, t) => {
-        const kind = v.terrainType(t);
-        if (kind === TerrainType.Plains) return 1;
-        return kind === TerrainType.Highland ? 2 : v.isLand(t) ? 3 : 0;
-      }),
-    );
+    renderer.setTerrain(terrainOf(match.view));
     // The whole 1200 by 900 tile city, to pick a corner from.
     Object.assign(renderer.cam, {
       x: 600,
@@ -1680,6 +1704,18 @@ const menu = () =>
             <a href="/licences.txt" target="_blank"
               >${translateText("frontz.menu_licences")}</a
             >
+            ${
+              // It would drop everyone out of a lobby.
+              lobby === null
+                ? html`<button
+                    type="button"
+                    class="reload"
+                    @click=${() => location.reload()}
+                  >
+                    ${translateText("frontz.menu_reload")}
+                  </button>`
+                : nothing
+            }
           </p>
         </div>
       </form>
@@ -2289,13 +2325,10 @@ function frame(now: number) {
 }
 
 try {
-  renderer = new CityRenderer(cityCanvas);
+  renderer = new CityRenderer(cityCanvas, () => void loadCity());
   labels = new Labels(input, renderer);
   paint();
-  showCity(pick.city).catch((e: Error) => {
-    problem = e.message;
-    paint();
-  });
+  void loadCity();
   if (linkInHash() !== undefined) void enterLobby(linkInHash());
   requestAnimationFrame(frame);
 } catch (e) {

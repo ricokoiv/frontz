@@ -97,35 +97,3 @@ function unfilter(filter: number, row: Uint8Array, above: Uint8Array) {
     }
   else if (filter !== 0) throw new Error("Bad PNG filter");
 }
-
-/** The same, read in a worker. Stop early and the worker stops too. */
-export async function* cityStrips(png: ArrayBuffer): AsyncGenerator<Strip> {
-  const worker = new Worker(
-    new URL("./cityPixels.worker.ts", import.meta.url),
-    { type: "module" },
-  );
-  const next = (send: ArrayBuffer | null) => {
-    const strip = new Promise<Strip | null>((resolve, reject) => {
-      worker.onmessage = (e: MessageEvent<Strip | string | null>) => {
-        if (typeof e.data === "string") reject(new Error(e.data));
-        else resolve(e.data);
-      };
-      worker.onerror = (e) => reject(new Error(e.message));
-      worker.postMessage(send, send === null ? [] : [send]);
-    });
-    // Asked for ahead of time: it's only looked at when its turn comes.
-    strip.catch(() => {});
-    return strip;
-  };
-  try {
-    let coming = next(png);
-    for (;;) {
-      const strip = await coming;
-      if (strip === null) return;
-      coming = next(null);
-      yield strip;
-    }
-  } finally {
-    worker.terminate();
-  }
-}

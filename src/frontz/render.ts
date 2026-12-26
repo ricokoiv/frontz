@@ -26,15 +26,15 @@ export class CityRenderer {
   /** The gang lit up while the rest is dimmed, and how far, 0 to 1. */
   spot = { id: 0, on: 0 };
   private gl: WebGL2RenderingContext;
-  private bake: WebGLProgram;
-  private turf: WebGLProgram;
-  private city: WebGLProgram;
+  private bake!: WebGLProgram;
+  private turf!: WebGLProgram;
+  private city!: WebGLProgram;
   private uniforms = new Map<string, WebGLUniformLocation | null>();
-  private tex: Record<
+  private tex!: Record<
     "baked" | "owner" | "palette" | "turf" | "heat" | "terrain",
     WebGLTexture
   >;
-  private fbo: WebGLFramebuffer;
+  private fbo!: WebGLFramebuffer;
   private palette = new Uint8Array(4096 * 4);
   private heat = new Uint8Array(0);
   private hot = new Set<number>();
@@ -42,7 +42,11 @@ export class CityRenderer {
   w = 0;
   h = 0;
 
-  constructor(private canvas: HTMLCanvasElement) {
+  /** `emptied` runs when the city is gone and has to be set again. */
+  constructor(
+    private canvas: HTMLCanvasElement,
+    emptied: () => void,
+  ) {
     const gl = canvas.getContext("webgl2", {
       antialias: false,
       alpha: false,
@@ -53,6 +57,19 @@ export class CityRenderer {
         "Frontz needs WebGL 2, which this browser has turned off or doesn't support.",
       );
     this.gl = gl;
+    this.setUp();
+    // A phone takes the graphics memory back while it's locked. The browser
+    // only returns the context, empty, to a page that asks for it here.
+    canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.setUp();
+      emptied();
+    });
+  }
+
+  private setUp() {
+    const gl = this.gl;
+    this.uniforms.clear();
     this.bake = this.program(BAKE);
     this.turf = this.program(TURF);
     this.city = this.program(CITY);
@@ -67,6 +84,7 @@ export class CityRenderer {
       heat: gl.createTexture(),
       terrain: gl.createTexture(),
     };
+    this.sendPalette();
   }
 
   private program(fragment: string): WebGLProgram {
@@ -115,14 +133,15 @@ export class CityRenderer {
   /**
    * Takes a new city in, a little each frame, so the page keeps moving. The
    * old city stays until `clear`, which waits for it to be out of sight.
-   * Gives up, and returns false, once `live` says no.
+   * Gives up, and returns false, once `wanted` says no or the context is lost.
    */
   async setCity(
     strips: AsyncIterable<Strip>,
     clear: () => Promise<void>,
-    live: () => boolean,
+    wanted: () => boolean,
   ): Promise<boolean> {
     const gl = this.gl;
+    const live = () => wanted() && !gl.isContextLost();
     const src = gl.createTexture();
     let width = 0;
     let height = 0;
@@ -257,6 +276,10 @@ export class CityRenderer {
 
   setColor(id: number, c: Rgb) {
     this.palette.set([...c, 255], id * 4);
+    this.sendPalette();
+  }
+
+  private sendPalette() {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex.palette);

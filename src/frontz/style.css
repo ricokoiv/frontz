@@ -435,6 +435,18 @@ flap-board .lower {
   color: inherit;
   text-decoration: none;
 }
+/* An app on the home screen has no reload of its own. */
+.credits .reload {
+  padding: 10px;
+  margin: -10px;
+  font-weight: 600;
+  color: var(--white);
+}
+@media (display-mode: browser) {
+  .credits .reload {
+    display: none;
+  }
+}
 @media (hover: hover) {
   .credits a:hover {
     color: var(--white);
