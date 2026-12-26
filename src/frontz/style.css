@@ -311,23 +311,68 @@ flap-board .lower {
   display: grid;
   place-items: center;
   width: 48px;
+}
+.cities :is(button, select) {
   height: 48px;
   background: rgb(52 52 52 / 0.8);
   transition: background 0.12s;
 }
-.cities button:hover {
+.cities select {
+  width: 150px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+}
+/* Our own list where the browser can; elsewhere its own opens. */
+@supports (appearance: base-select) {
+  .cities select,
+  .cities select::picker(select) {
+    appearance: base-select;
+  }
+  .cities select {
+    align-items: center;
+  }
+  /* Lucide's chevron-down, like the chevrons beside it (.cities svg). */
+  .cities select::picker-icon {
+    content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    height: 20px;
+  }
+  .cities select::picker(select) {
+    margin-block: 4px;
+    padding: 4px;
+    border: 0;
+    border-radius: 0;
+    background: #1c1c1c;
+  }
+  .cities option {
+    min-height: 40px;
+    padding: 0 10px;
+  }
+  .cities option:is(:hover, :focus-visible) {
+    outline: 0;
+    background: rgb(84 84 84 / 0.9);
+  }
+}
+.cities :is(button, select):hover {
   background: rgb(84 84 84 / 0.9);
 }
-.cities button:disabled {
+.cities :is(button, select):disabled {
   opacity: 0.45;
   pointer-events: none;
 }
 .cities svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .sheet fieldset:disabled {
   opacity: 0.5;

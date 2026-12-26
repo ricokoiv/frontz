@@ -1430,12 +1430,29 @@ const cityArrow = (step: 1 | -1) =>
     @click=${() => pickCity(cityBy(step))}
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      ${svg`<path d=${step === 1 ? "M9 5l7 7-7 7" : "M15 5l-7 7 7 7"} />`}
+      ${svg`<path d=${step === 1 ? "m9 18 6-6-6-6" : "m15 18-6-6 6-6"} />`}
     </svg>
   </button>`;
 
 /** The board has a tile for every letter of the longest name. */
 const LONGEST = Math.max(...CITIES.map((c) => c.name.length));
+/** Every city at once. */
+const citySelect = () =>
+  html`<select
+    name="city"
+    aria-label=${translateText("frontz.menu_city")}
+    ?disabled=${starting || lobby?.host === false}
+    @change=${(e: Event) =>
+      pickCity(CITIES[(e.target as HTMLSelectElement).selectedIndex])}
+  >
+    ${CITIES.map(
+      (c) =>
+        html`<option value=${c.key} .selected=${c === pick.city}>
+          ${c.name}
+        </option>`,
+    )}
+  </select>`;
+
 
 const menu = () =>
   html`<main class="menu">
@@ -1493,7 +1510,9 @@ const menu = () =>
         </div>
         ${problem === "" ? nothing : html`<p class="problem" role="alert">${problem}</p>`}
         <div class="foot">
-          <div class="cities">${cityArrow(-1)}${cityArrow(1)}</div>
+          <div class="cities">
+            ${cityArrow(-1)}${citySelect()}${cityArrow(1)}
+          </div>
           <p class="credits">
             <a
               href="https://github.com/openfrontio/OpenFrontIO"
