@@ -2,6 +2,7 @@ import { DETAIL } from "./cityLayer";
 import type { Strip } from "./cityPixels";
 import { byLight, isDay } from "./day";
 import { BAKE, CITY, FULLSCREEN, TURF } from "./shaders";
+import { Sharpness } from "./sharpness";
 
 export type Rgb = readonly [number, number, number];
 
@@ -40,6 +41,11 @@ export class CityRenderer {
   private heat = new Uint8Array(0);
   private hot = new Set<number>();
   private pickPixel = new Uint8Array(4);
+  private sharpness = new Sharpness();
+  /** Signalled once the chip has drawn the last frame. */
+  private drawn: WebGLSync | null = null;
+  /** Cities coming in. That slows frames too, and passes by itself. */
+  private loading = 0;
   w = 0;
   h = 0;
 
@@ -71,6 +77,7 @@ export class CityRenderer {
   private setUp() {
     const gl = this.gl;
     this.uniforms.clear();
+    this.drawn = null;
     this.bake = this.program(BAKE);
     this.turf = this.program(TURF);
     this.city = this.program(CITY);
@@ -146,6 +153,7 @@ export class CityRenderer {
     const src = gl.createTexture();
     let width = 0;
     let height = 0;
+    this.loading++;
     try {
       for await (const s of strips) {
         if (!live()) return false;
@@ -200,6 +208,7 @@ export class CityRenderer {
         if (!live()) return false;
       }
     } finally {
+      this.loading--;
       gl.deleteTexture(src);
     }
     this.setTerrain(new Uint8Array(this.w * this.h));
@@ -419,9 +428,21 @@ export class CityRenderer {
     ];
   }
 
+  /** Whether the chip is still at the last frame. */
+  private behind(): boolean {
+    const gl = this.gl;
+    if (this.drawn === null) return false;
+    const done = gl.getSyncParameter(this.drawn, gl.SYNC_STATUS);
+    gl.deleteSync(this.drawn);
+    this.drawn = null;
+    return done === gl.UNSIGNALED && this.loading === 0;
+  }
+
   draw(time: number) {
     const gl = this.gl;
-    const dpr = Math.min(devicePixelRatio, 2);
+    const dpr =
+      Math.min(devicePixelRatio, 2) *
+      this.sharpness.frame(performance.now(), this.behind());
     const w = Math.round(this.canvas.clientWidth * dpr);
     const h = Math.round(this.canvas.clientHeight * dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -449,5 +470,7 @@ export class CityRenderer {
     gl.uniform1i(this.u(p, "uPicked"), this.spot.id);
     gl.uniform1f(this.u(p, "uSpot"), this.spot.on);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
   }
 }
