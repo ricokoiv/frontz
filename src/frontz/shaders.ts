@@ -139,25 +139,17 @@ float noise(vec2 p) {
              mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
 }
 
-// Off the map: a grid of small squares that shrink away from the city. They move
-// with it, line up with its edges, and keep their size on screen.
-vec3 margin(vec2 cp, vec2 size) {
-  float px = uScale / D;
-  const float CELL = 20.0;
-  vec2 q = mix(cp, cp - size, step(size, cp)) * px;
-  vec2 mid = (floor(q / CELL) + 0.5) * CELL;
-  // The size goes by the square's middle, so each one stays square.
-  vec2 at = cp + (mid - q) / px;
-  float near = exp(-length(max(max(-at, at - size), 0.0)) * px / (0.22 * uRes.y));
-  vec2 d = abs(q - mid);
-  float square = 1.0 - smoothstep(-0.5, 0.5, max(d.x, d.y) - (1.5 + 3.5 * near));
-  return vec3(0.004 + square * (0.030 + 0.060 * near));
+// Off the map: a chart's grid, a line every 50 tiles, just above black.
+vec3 margin(vec2 cp) {
+  vec2 t = cp / D / 50.0;
+  vec2 d = abs(fract(t - 0.5) - 0.5) * 50.0 * uScale;
+  return vec3(0.030 * (1.0 - smoothstep(0.5, 1.5, min(d.x, d.y))));
 }
 
 vec3 shade(vec2 cp) {
   ivec2 size = textureSize(uBaked, 0);
   ivec2 p = ivec2(floor(cp));
-  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return margin(cp, vec2(size));
+  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return margin(cp);
   vec4 b = texelFetch(uBaked, p, 0);
   int kind = int(b.r * 255.0 + 0.5);
   float k = floor(b.g * 255.0 + 0.5);
