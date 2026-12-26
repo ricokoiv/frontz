@@ -399,6 +399,20 @@ const CUES = {
   click() {
     hiss(3800, 0.03, 0.16, { wet: 0.05 });
   },
+  /** The departure board's tiles turning over, never quite together. */
+  flip() {
+    for (let i = 0; i < 3; i++)
+      hiss(2400 + Math.random() * 1400, 0.022, 0.16, {
+        at: Math.random() * 0.035,
+        attack: 0.001,
+        wet: 0.08,
+      });
+  },
+  /** One of them stops at its letter. */
+  land() {
+    hiss(1700 + Math.random() * 300, 0.045, 0.24, { attack: 0.001, wet: 0.12 });
+    tone(210, 0.05, 0.06, { to: 110, attack: 0.001, wet: 0.12 });
+  },
 };
 
 export type Cue = keyof typeof CUES;
@@ -407,7 +421,9 @@ export type Cue = keyof typeof CUES;
 export function play(cue: Cue, pan = 0) {
   if (ctx?.state !== "running" || muted) return;
   const now = performance.now();
-  const gap = cue === "alarm" ? 1500 : 70;
+  // The board's tiles land closer together than the rest ever comes.
+  const gap =
+    cue === "alarm" ? 1500 : cue === "flip" || cue === "land" ? 30 : 70;
   if (now - (lastAt.get(cue) ?? -1e9) < gap) return;
   lastAt.set(cue, now);
   CUES[cue](Math.max(-0.8, Math.min(0.8, pan)));

@@ -1,5 +1,6 @@
 // <flap-board text="Berlin" cells="9">: a departure board. Each tile flips
 // through the letters before its own, and they land from left to right.
+import { play } from "./sound";
 
 const DRUM = " ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÕÜ";
 /** Letters wider than a tile, and how far to narrow them. */
@@ -71,6 +72,7 @@ class Tile {
           )
           // Cancelled when the board leaves the page.
           .finished.catch(() => {});
+        if (this.el.isConnected) play(this.left === 0 ? "land" : "flip");
       }
       // The fallen flap too: it rests edge-on, a sliver of it in sight.
       print(next, bottom, falling);
