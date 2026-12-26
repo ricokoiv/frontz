@@ -144,6 +144,8 @@ export class Match {
   }[] = [];
   /** Player ids waiting for an answer to their truce offer. */
   offers = new Map<number, number>();
+  /** Who asked to renew each of the player's truces, by the truce's id. */
+  renewals = new Map<number, number>();
   result: { won: boolean; winner: string; seconds: number } | null = null;
   speed = 1;
   private intents: Intent[] = [];
@@ -418,6 +420,22 @@ export class Match {
         this.note(`You broke the truce with ${name(b.betrayedID)}`);
       else
         this.note(`${name(b.traitorID)} double-crossed ${name(b.betrayedID)}`);
+    }
+    for (const x of u[GameUpdateType.AllianceExtension]) {
+      const truce = this.me?.alliances().find((a) => a.id === x.allianceID);
+      if (truce === undefined) continue;
+      const first = this.renewals.get(truce.id);
+      if (first === undefined) this.renewals.set(truce.id, x.playerID);
+      else if (first !== x.playerID) {
+        // Both asked, so the engine has renewed it.
+        this.renewals.delete(truce.id);
+        const other = this.view.player(truce.other).displayName();
+        this.note(
+          translateText("frontz.truce_renewed", { name: other }),
+          "good",
+          "truce",
+        );
+      }
     }
     for (const x of u[GameUpdateType.AllianceExpired]) {
       const other =

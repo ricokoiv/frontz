@@ -3,6 +3,7 @@ import {
   TerrainType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
+import type { AllianceView } from "@openfront/engine-api/game/GameUpdates";
 import { StreetMoves } from "@openfront/engine-api/Schemas";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, nothing, render, svg } from "lit";
@@ -2145,8 +2146,12 @@ function control(m: Match) {
   </div>`;
 }
 
-/** Everyone a gang has a truce with, as a list. */
-function truceList(p: PlayerView) {
+/** How long a truce has left. */
+const truceLeft = (m: Match, a: AllianceView) =>
+  clock(Math.max(0, Math.ceil((a.expiresAt - m.view.ticks()) / 10)));
+
+/** Everyone a gang has a truce with, and for how long, as a list. */
+function truceList(m: Match, p: PlayerView) {
   const all = p.allies().filter((o) => o.isAlive());
   // The small crews never make truces, so "none" would say nothing.
   if (all.length === 0 && p.type() === PlayerType.Bot) return nothing;
@@ -2154,19 +2159,20 @@ function truceList(p: PlayerView) {
     <span
       >${translateText(all.length === 0 ? "frontz.truces_none" : "frontz.truces")}</span
     >
-    ${all.map(
-      (o) =>
-        html`<b style="--c:${css(colorFor(o))}"
-          >${o.isMe() ? translateText("frontz.you") : findable(o)}</b
-        >`,
-    )}
+    ${all.map((o) => {
+      const a = p.alliances().find((a) => a.other === o.id());
+      return html`<b style="--c:${css(colorFor(o))}"
+        >${o.isMe() ? translateText("frontz.you") : findable(o)}
+        ${a === undefined ? nothing : html`<span class="num">${truceLeft(m, a)}</span>`}</b
+      >`;
+    })}
   </div>`;
 }
 
 function hoverTip(m: Match) {
   if (tip === null || card !== null) return nothing;
   const p = tip.gang === undefined ? null : m.view.playerBySmallID(tip.gang);
-  const list = p?.isPlayer() === true ? truceList(p) : nothing;
+  const list = p?.isPlayer() === true ? truceList(m, p) : nothing;
   const rows = p?.isPlayer() === true ? p.allies().length + 1 : 3;
   // What a building does can take three lines. Kept clear of the right edge and the dock.
   return html`<div
@@ -2380,6 +2386,40 @@ function fights(m: Match, me: PlayerView) {
         </button>
       </div>`;
     })}
+    ${me
+      .alliances()
+      .filter(
+        (a) =>
+          a.expiresAt - m.view.ticks() <=
+          m.view.config().allianceExtensionPromptOffset(),
+      )
+      .map((a) => {
+        const p = m.view.player(a.other);
+        const asked = m.renewals.get(a.id);
+        const mine = asked === me.smallID();
+        return html`<div style="--c:${css(colorFor(p))}">
+          <span
+            >${findable(p)}
+            <span class="num"
+              >${translateText(
+                asked === undefined || mine
+                  ? "frontz.truce_ends"
+                  : "frontz.truce_wants_renewal",
+                { time: truceLeft(m, a) },
+              )}</span
+            ></span
+          >
+          ${
+            mine
+              ? html`<span>${translateText("frontz.truce_renew_asked")}</span>`
+              : html`<button
+                  @click=${() => m.send({ type: "allianceExtension", recipient: a.other })}
+                >
+                  ${translateText("frontz.truce_renew")}
+                </button>`
+          }
+        </div>`;
+      })}
     ${incoming.map((a) => {
       const n = name(a.attackerID);
       return html`<div style="--c:${n.c}">
@@ -2549,7 +2589,7 @@ function rivalCard(m: Match, me: PlayerView) {
                 <dt>City held</dt>
                 <dd class="num">${percent(m.share(p))}</dd>
               </dl>
-              ${truceList(p)}`
+              ${truceList(m, p)}`
           : nothing
       }
     </div>

@@ -1453,6 +1453,11 @@ flap-board .lower {
 .truces b {
   font-weight: 600;
 }
+.truces .num {
+  margin-left: 4px;
+  color: var(--soft);
+  font-weight: 450;
+}
 .truces b::before {
   content: "";
   display: inline-block;
