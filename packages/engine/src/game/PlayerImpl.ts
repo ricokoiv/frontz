@@ -32,7 +32,11 @@ import {
   PlayerUpdate,
 } from "@openfront/engine-api/game/GameUpdates";
 import { ReadonlyTileSet } from "@openfront/engine-api/game/ReadViews";
-import { ClientID } from "@openfront/engine-api/Schemas";
+import {
+  ClientID,
+  StreetMove,
+  StreetMoves,
+} from "@openfront/engine-api/Schemas";
 import { andFN, manhattanDistFN } from "@openfront/engine-lib/game/GameMapImpl";
 import {
   LaunchCandidate,
@@ -163,6 +167,8 @@ export class PlayerImpl implements Player {
   /** Tick territory rot last took land from this player (-1 = never). */
   private rottedAtTick = -1;
   private _betrayalCount: number = 0;
+  // Replaced, never changed in place: lastSentUpdate holds the previous one.
+  private _streetMovesUsed: number[] = StreetMoves.map(() => 0);
 
   private embargoes = new Map<PlayerID, Embargo>();
 
@@ -423,6 +429,7 @@ export class PlayerImpl implements Player {
       hasSpawned: this.hasSpawned(),
       spawnTile: this._spawnTile,
       betrayals: this._betrayalCount,
+      streetMovesUsed: this._streetMovesUsed,
       lastDeleteUnitTick: this.lastDeleteUnitTick,
       isLobbyCreator: this.isLobbyCreator(),
       playable: this._playable,
@@ -954,6 +961,16 @@ export class PlayerImpl implements Player {
 
   betrayals(): number {
     return this._betrayalCount;
+  }
+
+  streetMovesUsed(): readonly number[] {
+    return this._streetMovesUsed;
+  }
+
+  recordStreetMove(move: StreetMove): void {
+    this._streetMovesUsed = StreetMoves.map(
+      (m, i) => (this._streetMovesUsed[i] ?? 0) + (m === move ? 1 : 0),
+    );
   }
 
   createAllianceRequest(recipient: Player): AllianceRequest | null {
@@ -2027,6 +2044,7 @@ export class PlayerImpl implements Player {
       markedDoomsdayClockTick: this.markedDoomsdayClockTick,
       rottedAtTick: this.rottedAtTick,
       betrayalCount: this._betrayalCount,
+      streetMovesUsed: [...this._streetMovesUsed],
       embargoes: [...this.embargoes.values()].map((e) => ({
         target: w.player(e.target),
         createdAt: e.createdAt,
@@ -2100,6 +2118,7 @@ export class PlayerImpl implements Player {
     this.markedDoomsdayClockTick = s.markedDoomsdayClockTick;
     this.rottedAtTick = s.rottedAtTick;
     this._betrayalCount = s.betrayalCount;
+    this._streetMovesUsed = [...s.streetMovesUsed];
     this.embargoes = new Map();
     for (const e of s.embargoes) {
       this.embargoes.set(r.playerID(e.target), {
@@ -2158,10 +2177,12 @@ export class PlayerImpl implements Player {
 
 export const PlayerSnapshot = snapshotType({
   name: "Player",
-  version: 2,
+  version: 3,
   migrations: {
     // v1 had no scenario nations, so none was playable.
     1: (d) => ({ ...d, playable: false }),
+    // v2 didn't count street moves: their price was flat.
+    2: (d) => ({ ...d, streetMovesUsed: [] }),
   },
   schema: z.object({
     smallID: zInt(),
@@ -2180,6 +2201,7 @@ export const PlayerSnapshot = snapshotType({
     markedDoomsdayClockTick: zInt(),
     rottedAtTick: zInt(),
     betrayalCount: zInt(),
+    streetMovesUsed: z.array(zInt()),
     embargoes: z.array(
       z.object({
         target: zPlayerRef(),

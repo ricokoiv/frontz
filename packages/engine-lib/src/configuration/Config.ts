@@ -7,7 +7,11 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { PlayerLike } from "@openfront/engine-api/game/ReadViews";
-import { GameConfig, StreetMove } from "@openfront/engine-api/Schemas";
+import {
+  GameConfig,
+  StreetMove,
+  StreetMoves,
+} from "@openfront/engine-api/Schemas";
 import { pow } from "../DetMath";
 import { DoomsdayClockSpeed } from "../game/DoomsdayClock";
 import { assertNever } from "../Util";
@@ -172,8 +176,15 @@ export class Config {
     return 90;
   }
 
-  streetMoveCost(move: StreetMove): bigint {
-    return move === "sleepers" ? 200_000n : 300_000n;
+  /** Each use of a move adds its first price again; `used` is per StreetMoves. */
+  streetMoveCost(move: StreetMove, used: readonly number[]): bigint {
+    const first = move === "sleepers" ? 100_000n : 300_000n;
+    return first * BigInt((used[StreetMoves.indexOf(move)] ?? 0) + 1);
+  }
+
+  /** Radius of the ground a sleeper pocket takes at once: at most 1% of the turf. */
+  sleeperPocket(targetTiles: number): number {
+    return Math.min(16, Math.floor(Math.sqrt((targetTiles * 0.01) / 3.15)));
   }
 
   /** How far from the picked tile a sleeper pocket may surface, per axis. */

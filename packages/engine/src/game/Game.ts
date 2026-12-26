@@ -44,6 +44,7 @@ import {
   AllPlayersStats,
   ClientID,
   GameID,
+  StreetMove,
 } from "@openfront/engine-api/Schemas";
 import { MotionPlanRecord } from "@openfront/engine-lib/game/MotionPlans";
 import type { EngineConfig } from "../configuration/EngineConfig";
@@ -474,6 +475,9 @@ export interface Player extends PlayerLike {
   removeAllAlliances(): void;
   createAllianceRequest(recipient: Player): AllianceRequest | null;
   betrayals(): number;
+  /** Times each of StreetMoves was used, in that order. */
+  streetMovesUsed(): readonly number[];
+  recordStreetMove(move: StreetMove): void;
 
   // Targeting
   canTarget(other: Player): boolean;

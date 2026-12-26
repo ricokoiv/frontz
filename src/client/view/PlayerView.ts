@@ -632,6 +632,9 @@ export class PlayerView implements PlayerLike {
   betrayals(): number {
     return this.state.betrayals;
   }
+  streetMovesUsed(): readonly number[] {
+    return this.state.streetMovesUsed;
+  }
   outgoingEmojis(): EmojiMessage[] {
     return this.state.outgoingEmojis;
   }

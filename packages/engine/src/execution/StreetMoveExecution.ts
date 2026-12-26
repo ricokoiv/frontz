@@ -1,6 +1,14 @@
 import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { StreetMove, StreetMoves } from "@openfront/engine-api/Schemas";
+import {
+  MessageType,
+  PlayerType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import {
+  STREET_MOVE_MESSAGE,
+  StreetMove,
+  StreetMoves,
+} from "@openfront/engine-api/Schemas";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import {
   zNum,
@@ -19,16 +27,18 @@ import type {
 import { AttackExecution } from "./AttackExecution";
 
 export const SLEEPER_POCKETS = 3;
-/** Pockets keep this far apart. */
+/** Pockets keep at least this far apart, and never overlap. */
 const SLEEPER_GAP = 12;
 const SLEEPER_AIM_ATTEMPTS = 60;
 /** Share of its troops, in percent, each neighbour throws into a gang war. */
-export const GANG_WAR_PERCENT = 40;
+export const GANG_WAR_PERCENT = 30;
 
 /**
- * Frontz's own moves, for games with gameConfig.streetMoves. Both cost gold
- * and are aimed at a rival by any tile they hold:
+ * Frontz's own moves, for games with gameConfig.streetMoves. Both cost gold,
+ * more with every use, and are aimed at a rival by any tile they hold:
  * - sleepers: the player's troops surface in pockets inside the rival's land.
+ *   Each takes the blocks and buildings around it at once, except near a
+ *   lookout (DefensePost): there it starts from a single tile.
  * - gang_war: every nation next door drops its truce with the rival and attacks.
  *   The rival's own AI answers; an equal attack back would only cancel out.
  */
@@ -55,7 +65,9 @@ export class StreetMoveExecution implements Execution {
     ) {
       return;
     }
-    const cost = mg.config().streetMoveCost(this.move);
+    const cost = mg
+      .config()
+      .streetMoveCost(this.move, this.player.streetMovesUsed());
     if (this.player.gold() < cost) return;
     switch (this.move) {
       case "sleepers":
@@ -68,6 +80,15 @@ export class StreetMoveExecution implements Execution {
         assertNever(this.move);
     }
     this.player.removeGold(cost);
+    this.player.recordStreetMove(this.move);
+    // Frontz's client reads the params and writes its own line (Match.hits).
+    mg.displayMessage(
+      STREET_MOVE_MESSAGE,
+      MessageType.ATTACK_REQUEST,
+      target.id(),
+      undefined,
+      { move: this.move, by: this.player.displayName(), tile: this.tile },
+    );
   }
 
   private sleepers(mg: Game, ticks: number, target: Player): boolean {
@@ -80,6 +101,8 @@ export class StreetMoveExecution implements Execution {
     }
     const random = new PseudoRandom(ticks + this.player.smallID());
     const spread = mg.config().sleeperSpread();
+    const pocket = mg.config().sleeperPocket(target.numTilesOwned());
+    const gap = Math.max(SLEEPER_GAP, 2 * pocket + 2);
     const spots = [this.tile];
     const x = mg.x(this.tile);
     const y = mg.y(this.tile);
@@ -93,18 +116,31 @@ export class StreetMoveExecution implements Execution {
       if (!mg.isValidCoord(px, py)) continue;
       const spot = mg.ref(px, py);
       if (mg.owner(spot) !== target) continue;
-      if (spots.some((s) => mg.manhattanDist(s, spot) < SLEEPER_GAP)) continue;
+      if (spots.some((s) => mg.manhattanDist(s, spot) < gap)) continue;
       spots.push(spot);
     }
     for (const spot of spots) {
-      // One tile, like a boat landing: the attack spreads from its neighbours.
-      this.player.conquer(spot);
+      const watched = mg.hasUnitNearby(
+        spot,
+        mg.config().defensePostRange(),
+        UnitType.DefensePost,
+        target.id(),
+      );
+      // At least one tile, like a boat landing.
+      const taken = watched
+        ? [spot]
+        : [...mg.circleSearch(spot, pocket, (t) => mg.owner(t) === target)];
+      for (const t of taken) this.player.conquer(t);
+      // The attack spreads from its start's neighbours, so it starts at the edge.
+      const edge = taken.find((t) =>
+        mg.neighbors(t).some((n) => mg.owner(n) === target),
+      );
       mg.addExecution(
         new AttackExecution(
           troops / spots.length,
           this.player,
           target.id(),
-          spot,
+          edge ?? spot,
           false,
         ),
       );

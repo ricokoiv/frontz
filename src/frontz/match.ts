@@ -16,12 +16,14 @@ import {
   GameUpdateType,
   type GameUpdateViewData,
 } from "@openfront/engine-api/game/GameUpdates";
-import type {
-  GameStartInfo,
-  Intent,
-  Player,
-  StampedIntent,
-  Turn,
+import {
+  type GameStartInfo,
+  type Intent,
+  type Player,
+  type StampedIntent,
+  STREET_MOVE_MESSAGE,
+  type StreetMove,
+  type Turn,
 } from "@openfront/engine-api/Schemas";
 import { Config } from "@openfront/engine-lib/configuration/Config";
 import { generateID } from "@openfront/shared/SharedUtil";
@@ -124,6 +126,8 @@ function steadyTimer(tick: () => void, ms: number): () => void {
 
 export class Match {
   notes: Note[] = [];
+  /** Street moves that just landed on the player, for the page to announce. */
+  hits: { move: StreetMove; by: string; tile: number }[] = [];
   /** Player ids waiting for an answer to their truce offer. */
   offers = new Map<number, number>();
   result: { won: boolean; winner: string; seconds: number } | null = null;
@@ -363,6 +367,10 @@ export class Match {
         this.note(
           `${winner.displayName()} finished off ${loser.displayName()}`,
         );
+    }
+    for (const e of u[GameUpdateType.DisplayEvent]) {
+      if (e.message === STREET_MOVE_MESSAGE && e.playerID === mine)
+        this.hits.push(e.params as unknown as (typeof this.hits)[number]);
     }
     for (const r of u[GameUpdateType.AllianceRequest]) {
       if (r.recipientID === mine) this.offers.set(r.requestorID, r.createdAt);

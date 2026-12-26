@@ -66,6 +66,7 @@ export function diffPlayerUpdate(
     prev.playable === next.playable &&
     numberArrayEqual(prev.allies, next.allies) &&
     numberArrayEqual(prev.targets, next.targets) &&
+    numberArrayEqual(prev.streetMovesUsed, next.streetMovesUsed) &&
     stringArrayEqual(
       prev.outgoingAllianceRequests,
       next.outgoingAllianceRequests,
@@ -134,6 +135,10 @@ export function diffPlayerUpdate(
   setIfDifferent("playable", prev.playable === next.playable);
   setIfDifferent("allies", numberArrayEqual(prev.allies, next.allies));
   setIfDifferent("targets", numberArrayEqual(prev.targets, next.targets));
+  setIfDifferent(
+    "streetMovesUsed",
+    numberArrayEqual(prev.streetMovesUsed, next.streetMovesUsed),
+  );
   setIfDifferent(
     "outgoingAllianceRequests",
     stringArrayEqual(

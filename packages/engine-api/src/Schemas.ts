@@ -733,6 +733,8 @@ export const CrowdControlIntentSchema = z.object({
 
 export const StreetMoves = ["sleepers", "gang_war"] as const;
 export type StreetMove = (typeof StreetMoves)[number];
+/** The DisplayEvent a street move's target gets: { move, by, tile }. */
+export const STREET_MOVE_MESSAGE = "street_move";
 
 // Only for games with gameConfig.streetMoves (StreetMoveExecution).
 export const StreetMoveIntentSchema = z.object({

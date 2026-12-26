@@ -1,0 +1,202 @@
+import {
+  Difficulty,
+  GameMapSize,
+  GameMapType,
+  PlayerType,
+  UnitType,
+} from "@openfront/engine-api/game/GameTypes";
+import {
+  type DisplayMessageUpdate,
+  type ErrorUpdate,
+  GameUpdateType,
+  type GameUpdateViewData,
+} from "@openfront/engine-api/game/GameUpdates";
+import {
+  type StampedIntent,
+  STREET_MOVE_MESSAGE,
+  type StreetMove,
+} from "@openfront/engine-api/Schemas";
+import type { Player } from "@openfront/engine/game/Game";
+import {
+  createGameRunner,
+  createGameRunnerFromSnapshot,
+} from "@openfront/engine/GameRunner";
+import fs from "fs";
+import { configOf, gangID, layOut, SCENARIOS } from "../src/frontz/scenarios";
+import { scriptedGameStart } from "./util/ScriptedGame";
+
+const ME = "HUMAN001";
+const DIR = "resources/maps/frontzzurich";
+const read = (f: string) => new Uint8Array(fs.readFileSync(`${DIR}/${f}`));
+const files = () => ({
+  map: GameMapType.FrontzZurich,
+  mapSize: GameMapSize.Normal,
+  manifest: JSON.parse(fs.readFileSync(`${DIR}/manifest.json`, "utf8")),
+  mapBin: read("map.bin"),
+  map4xBin: read("map4x.bin"),
+});
+
+/** The late game, with every gang's lookouts left out of `built`. */
+async function open(lookouts: boolean, difficulty = Difficulty.Medium) {
+  const late = SCENARIOS.late;
+  const s = {
+    ...late,
+    built: late.built.map((b) =>
+      b.filter((u) => lookouts || u !== UnitType.DefensePost),
+    ),
+  };
+  const start = {
+    ...scriptedGameStart({
+      gameMap: GameMapType.FrontzZurich,
+      gameMapSize: GameMapSize.Normal,
+      difficulty,
+      ...configOf(s),
+      infiniteGold: false,
+      streetMoves: true,
+    }),
+    players: [{ clientID: ME, username: ME, clanTag: null }],
+    scenario: {
+      id: "SCENARIO",
+      version: 0,
+      hash: "0".repeat(64),
+      assignments: [{ clientID: ME, nationID: gangID(0) }],
+    },
+  };
+  const told: DisplayMessageUpdate[] = [];
+  const quiet = (gu: GameUpdateViewData | ErrorUpdate) => {
+    if ("errMsg" in gu) throw new Error(gu.errMsg);
+    for (const e of gu.updates[GameUpdateType.DisplayEvent])
+      if (e.message === STREET_MOVE_MESSAGE) told.push(e);
+  };
+  const editor = await createGameRunner(
+    { ...start, players: [], scenario: undefined },
+    undefined,
+    files(),
+    quiet,
+    true,
+  );
+  const map = editor.game;
+  const { commands } = layOut(s, {
+    width: map.width(),
+    height: map.height(),
+    isLand: (t) => map.isLand(t),
+    isShore: (t) => map.isShore(t),
+    gangs: files().manifest.nations.map(
+      (n: { name: string; coordinates: [number, number] }) => ({
+        name: n.name,
+        at: n.coordinates,
+      }),
+    ),
+  });
+  for (const c of commands) editor.applyEditorCommand(c);
+  const gr = await createGameRunnerFromSnapshot(
+    start,
+    editor.snapshot(),
+    ME,
+    files(),
+    quiet,
+  );
+  let turnNumber = 0;
+  const turn = (...intents: StampedIntent[]) => {
+    gr.addTurn({ turnNumber: turnNumber++, intents });
+    gr.executeNextTick();
+  };
+  const { game } = gr;
+  const me = game.player(gangID(0));
+  const play = (move: StreetMove, tile: number) => {
+    const before = me.gold();
+    turn({ type: "street_move", move, tile, troops: 100_000, clientID: ME });
+    // The move happens on the next tick, its attacks on the one after.
+    turn();
+    turn();
+    // Income comes in meanwhile; the prices are far apart.
+    return Math.round(Number(before - me.gold()) / 50_000) * 50_000;
+  };
+  // Nations can't be attacked in the first five seconds.
+  for (let i = 0; i < 60; i++) turn();
+  return { gr, game, me, foe: game.player(gangID(1)), play, turn, told };
+}
+
+const post = (p: Player) => p.units(UnitType.DefensePost)[0].tile();
+
+test("each street move costs more every time, on its own count", async () => {
+  const { gr, me, foe, play } = await open(false);
+  const tile = foe.units(UnitType.City)[0].tile();
+  // Looked up every time: the last move may have taken the one before.
+  const spot = () => [...foe.borderTiles()][0];
+  expect(play("sleepers", tile)).toBe(100_000);
+  expect(play("sleepers", spot())).toBe(200_000);
+  expect(play("gang_war", spot())).toBe(300_000);
+  expect(play("gang_war", spot())).toBe(600_000);
+  expect(me.streetMovesUsed()).toEqual([2, 2]);
+  const again = await createGameRunnerFromSnapshot(
+    scriptedGameStart(),
+    gr.snapshot(),
+    ME,
+    files(),
+    () => {},
+  );
+  expect(again.game.player(me.id()).streetMovesUsed()).toEqual([2, 2]);
+});
+
+test("a move that can't happen is free and doesn't count", async () => {
+  const { me, play } = await open(false);
+  expect(play("gang_war", [...me.borderTiles()][0])).toBeLessThanOrEqual(0);
+  expect(me.streetMovesUsed()).toEqual([0, 0]);
+});
+
+test("sleepers take the building they surface at, unless it has a lookout", async () => {
+  const open_ = await open(false);
+  const city = open_.foe.units(UnitType.City)[0];
+  const had = open_.me.numTilesOwned();
+  open_.play("sleepers", city.tile());
+  // Ids, not players: a failed check would print the whole game.
+  expect(city.owner().id()).toBe(open_.me.id());
+  const sent = open_.me.outgoingAttacks().length;
+  expect(sent).toBeGreaterThan(0);
+  expect(open_.me.numTilesOwned() - had).toBeGreaterThan(500);
+
+  const watched = await open(true);
+  const at = post(watched.foe);
+  watched.play("sleepers", at + 10);
+  expect(watched.me.streetMovesUsed()).toEqual([1, 0]);
+  // Close enough for a pocket, too far for an attack that just began.
+  expect(watched.game.owner(at).id()).toBe(watched.foe.id());
+});
+
+test("a gang war takes less than a third of each neighbour's crew", async () => {
+  const { game, me, foe, play } = await open(false);
+  const crews = new Map(game.players().map((p) => [p, p.troops()]));
+  play("gang_war", [...foe.borderTiles()][0]);
+  const joined = foe.incomingAttacks().map((a) => a.attacker());
+  expect(joined.length).toBeGreaterThan(0);
+  expect(joined.includes(me)).toBe(false);
+  for (const p of joined) {
+    expect(p.type()).toBe(PlayerType.Nation);
+    expect(p.troops()).toBeGreaterThan(crews.get(p)! * 0.66);
+  }
+});
+
+test("whoever a move is aimed at is told who and where", async () => {
+  const { me, foe, play, told } = await open(false);
+  told.length = 0;
+  const tile = foe.units(UnitType.City)[0].tile();
+  play("sleepers", tile);
+  const mine = told.filter((e) => e.params?.by === me.displayName());
+  expect(mine.map((e) => [e.playerID, e.params?.move, e.params?.tile])).toEqual(
+    [[foe.smallID(), "sleepers", tile]],
+  );
+});
+
+test.each([
+  [Difficulty.Easy, false],
+  [Difficulty.Impossible, true],
+])("rivals on %s play street moves: %s", async (difficulty, plays) => {
+  const { game, me, turn } = await open(false, difficulty);
+  for (let i = 0; i < 600; i++) turn();
+  const used = game
+    .allPlayers()
+    .filter((p) => p !== me)
+    .flatMap((p) => p.streetMovesUsed());
+  expect(used.some((n) => n > 0)).toBe(plays);
+});

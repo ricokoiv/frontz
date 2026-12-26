@@ -38,6 +38,7 @@ import { NationAttackBehavior } from "./nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
 import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
+import { maybeStreetMove } from "./nation/NationStreetMoves";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "./nation/NationWarshipBehavior";
 import { tutorialCollapse } from "./nation/TutorialCollapse";
@@ -269,6 +270,13 @@ export class NationExecution implements Execution {
     this.attackBehavior.maybeAttack();
     this.warshipBehavior.counterWarshipInfestation();
     this.nukeBehavior.maybeSendNuke();
+    maybeStreetMove(
+      this.mg,
+      this.player,
+      this.random,
+      this.nukeBehavior,
+      this.attackBehavior,
+    );
   }
 
   private initializeBehaviors(): void {

@@ -289,6 +289,8 @@ export interface PlayerUpdate {
   hasSpawned?: boolean;
   spawnTile?: TileRef;
   betrayals?: number;
+  /** Times each of StreetMoves was used, in that order. */
+  streetMovesUsed?: number[];
   lastDeleteUnitTick?: Tick;
   isLobbyCreator?: boolean;
   /** Scenario nations: a human may be assigned this one. */

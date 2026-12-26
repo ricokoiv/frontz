@@ -3,6 +3,7 @@ import {
   TerrainType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
+import { StreetMoves } from "@openfront/engine-api/Schemas";
 import { html, nothing, render, svg } from "lit";
 import { frontz as strings } from "../../resources/lang/en.json";
 import { setStandaloneTranslations, translateText } from "../client/Translate";
@@ -573,6 +574,16 @@ function react(m: Match, changed: number[]) {
     }
   }
 
+  for (const { move, by, tile } of m.hits.splice(0))
+    m.note(
+      say(move === "sleepers" ? "sleepers_in" : "gang_war_on_you", {
+        name: by,
+      }),
+      "bad",
+      "betrayed",
+      { x: v.x(tile), y: v.y(tile) },
+    );
+
   const units = me.units().filter((u) => ICONS[u.type()] !== undefined);
   for (const u of units) {
     if (seen.units.has(u.id())) continue;
@@ -686,6 +697,9 @@ function onTick(changed: number[]) {
     if (at !== undefined)
       glide = { x: at.x, y: at.y, scale: Math.max(5, renderer.minScale()) };
   }
+  if (me !== null)
+    for (const move of StreetMoves)
+      costs.set(move, v.config().streetMoveCost(move, me.streetMovesUsed()));
   if (me !== null && !v.inSpawnPhase() && v.ticks() - costsAt > 10) {
     costsAt = v.ticks();
     void me
@@ -697,8 +711,6 @@ function onTick(changed: number[]) {
         (list) => {
           for (const b of list)
             costs.set(b.type === UnitType.AtomBomb ? "raid" : b.type, b.cost);
-          for (const move of ["sleepers", "gang_war"] as const)
-            costs.set(move, v.config().streetMoveCost(move));
         },
         () => {},
       );
