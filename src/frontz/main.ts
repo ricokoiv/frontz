@@ -25,6 +25,7 @@ import {
   joinLobby,
   type Lobby,
   type LobbyEvents,
+  MAX_PLAYERS,
   online,
   openLobby,
   type Shared,
@@ -391,6 +392,8 @@ async function enterLobby(link?: string) {
   }
   connecting = false;
   paint();
+  // The button that opened it is gone; the next step is to invite someone.
+  ui.querySelector<HTMLElement>(".lobby .primary")?.focus();
   const entered = lobby;
   // It keeps trying after this; the player just hears what may be wrong.
   setTimeout(async () => {
@@ -1378,12 +1381,24 @@ const gangSheet = () =>
     <p>${translateText("frontz.lobby_about")}</p>
   </section>`;
 
-/** Who's in the lobby. */
+/** The open lobby: who's in it, and the link that lets more in. */
 const lobbyList = () =>
   lobby === null
     ? nothing
     : html`<section class="lobby">
-        <h3>${translateText("frontz.lobby_title")}</h3>
+        <h3 class=${lobby.seats.length > 0 ? "live" : ""}>
+          ${
+            lobby.seats.length > 0
+              ? html`${translateText("frontz.lobby_title")}
+                  <span
+                    >${translateText("frontz.lobby_count", {
+                      n: lobby.seats.length,
+                      max: MAX_PLAYERS,
+                    })}</span
+                  >`
+              : translateText("frontz.lobby_connecting")
+          }
+        </h3>
         <ul>
           ${lobby.seats.map(
             (s, i) =>
@@ -1402,7 +1417,14 @@ const lobbyList = () =>
               </li>`,
           )}
         </ul>
-        <button type="button" @click=${quitLobby}>
+        ${
+          lobby.host
+            ? html`<button type="button" class="primary" @click=${copyInvite}>
+                ${translateText(copied ? "frontz.lobby_copied" : "frontz.lobby_copy")}
+              </button>`
+            : nothing
+        }
+        <button type="button" class="quit" @click=${quitLobby}>
           ${translateText(lobby.host ? "frontz.lobby_close" : "frontz.lobby_leave")}
         </button>
       </section>`;
@@ -1489,22 +1511,18 @@ const menu = () =>
         <div class="pitch">
           <p>${(leaving ?? pick.city).blurb}</p>
           ${
-            lobby?.host === false || linkInHash() !== undefined
+            lobby !== null || linkInHash() !== undefined
               ? nothing
               : html`<button
                   type="button"
                   class="invite"
                   ?disabled=${connecting || starting}
-                  @click=${() => (lobby === null ? enterLobby() : copyInvite())}
+                  @click=${() => enterLobby()}
                 >
                   ${translateText(
                     connecting
                       ? "frontz.lobby_connecting"
-                      : lobby === null
-                        ? "frontz.lobby_open"
-                        : copied
-                          ? "frontz.lobby_copied"
-                          : "frontz.lobby_copy",
+                      : "frontz.lobby_open",
                   )}
                 </button>`
           }
