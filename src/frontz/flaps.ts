@@ -2,11 +2,21 @@
 // through the letters before its own, and they land from left to right.
 
 const DRUM = " ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÕÜ";
+/** Letters wider than a tile, and how far to narrow them. */
+const NARROW: Record<string, number> = { M: 0.88, W: 0.77 };
 /** One flip, and the last one, which settles. */
 const FLIP = 70;
 const LAND = 190;
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+function print(char: string, ...halves: HTMLElement[]) {
+  for (const half of halves) {
+    const letter = half.firstElementChild as HTMLElement;
+    letter.textContent = char;
+    letter.style.transform = `scaleX(${NARROW[char] ?? 1})`;
+  }
+}
 
 class Tile {
   readonly el = document.createElement("i");
@@ -18,6 +28,8 @@ class Tile {
   private halves = ["", "lower", "", "lower"].map((name) => {
     const half = document.createElement("b");
     half.className = name;
+    const letter = document.createElement("span");
+    half.append(letter);
     this.el.append(half);
     return half;
   });
@@ -43,8 +55,8 @@ class Tile {
           : DRUM[(at + DRUM.length * 2) % DRUM.length];
       const old = this.shown;
       this.shown = next;
-      top.textContent = landing.textContent = next;
-      bottom.textContent = falling.textContent = old;
+      print(next, top, landing);
+      print(old, bottom, falling);
       if (!calm.matches && this.el.isConnected) {
         // Transforms alone, so a flip stays smooth while the next map loads.
         const half = (this.left === 0 ? LAND : FLIP) / 2;
@@ -60,7 +72,8 @@ class Tile {
           // Cancelled when the board leaves the page.
           .finished.catch(() => {});
       }
-      bottom.textContent = next;
+      // The fallen flap too: it rests edge-on, a sliver of it in sight.
+      print(next, bottom, falling);
     }
     this.turning = false;
   }

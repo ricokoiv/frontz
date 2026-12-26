@@ -141,6 +141,9 @@ flap-board b {
   inset: 0 0 auto;
   height: calc(var(--tall) / 2 - 0.008em);
   overflow: hidden;
+  /* Centres a letter even when it's wider than the tile. */
+  display: grid;
+  justify-content: center;
   font-weight: inherit;
   white-space: pre;
   background: linear-gradient(#262626, #1c1c1c);
