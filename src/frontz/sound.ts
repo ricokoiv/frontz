@@ -128,10 +128,9 @@ function open() {
     lfo.start();
     l.g.connect(air);
   }
-  const f = loop(c, "bandpass", 1500, 0.5);
-  front = f.g;
+  // Low and without echo: it can go on for minutes, and higher up it is static.
+  front = loop(c, "bandpass", 500).g;
   front.connect(out);
-  front.connect(room);
   setTimeout(passing, 4000);
   setTimeout(birds, 1000);
 }
@@ -347,7 +346,7 @@ const CUES = {
   /** Crew sent out. */
   attack(pan: number) {
     tone(130, 0.38, 0.5, { to: 42, pan });
-    hiss(900, 0.3, 0.35, { to: 200, pan, wet: 0.4 });
+    hiss(500, 0.35, 0.22, { attack: 0.03, to: 160, pan });
   },
   /** Someone is coming for you. */
   alarm(pan: number) {
@@ -435,8 +434,8 @@ export function taking(tiles: number) {
   const t = ctx.currentTime;
   const g = front.gain;
   g.cancelScheduledValues(t);
-  g.setTargetAtTime(Math.min(0.3, 0.05 + Math.sqrt(tiles) * 0.018), t, 0.06);
-  g.setTargetAtTime(0, t + 0.22, 0.25);
+  g.setTargetAtTime(Math.min(0.18, 0.03 + Math.sqrt(tiles) * 0.011), t, 0.15);
+  g.setTargetAtTime(0, t + 0.22, 0.45);
 }
 
 export function setCity(key: string) {
