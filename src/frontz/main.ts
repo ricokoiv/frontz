@@ -4,11 +4,11 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { html, nothing, render, svg } from "lit";
-import { keyed } from "lit/directives/keyed.js";
 import { frontz as strings } from "../../resources/lang/en.json";
 import { setStandaloneTranslations, translateText } from "../client/Translate";
 import type { PlayerView } from "../client/view";
 import { CITIES, type CityDef } from "./cities";
+import "./flaps";
 import {
   crew,
   css,
@@ -1251,8 +1251,19 @@ function pickCity(c: CityDef) {
   if (lobby?.host !== false) goTo(c);
 }
 
+/** The city whose pitch is fading out. The next one's waits until it has. */
+let leaving: CityDef | null = null;
+
 function goTo(c: CityDef) {
   if (c === pick.city) return;
+  if (leaving === null && !calm) {
+    leaving = pick.city;
+    // A little longer than .away takes in style.css, so it's fully gone.
+    setTimeout(() => {
+      leaving = null;
+      paint();
+    }, 320);
+  }
   pick.city = c;
   problem = "";
   paint();
@@ -1404,6 +1415,28 @@ function mainButton() {
   return html`<button class="primary" ?disabled=${!ready}>${text}</button>`;
 }
 
+/** The city that many steps along, round the ends. */
+const cityBy = (step: number) =>
+  CITIES[(CITIES.indexOf(pick.city) + step + CITIES.length) % CITIES.length];
+
+const cityArrow = (step: 1 | -1) =>
+  html`<button
+    type="button"
+    aria-label=${translateText(
+      step === 1 ? "frontz.menu_next" : "frontz.menu_previous",
+      { city: cityBy(step).name },
+    )}
+    ?disabled=${starting || lobby?.host === false}
+    @click=${() => pickCity(cityBy(step))}
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      ${svg`<path d=${step === 1 ? "M9 5l7 7-7 7" : "M15 5l-7 7 7 7"} />`}
+    </svg>
+  </button>`;
+
+/** The board has a tile for every letter of the longest name. */
+const LONGEST = Math.max(...CITIES.map((c) => c.name.length));
+
 const menu = () =>
   html`<main class="menu">
       <header>
@@ -1411,13 +1444,19 @@ const menu = () =>
         ${pick.urlas ? html`<img class="crest" src=${logo} alt="Urlas Room" />` : nothing}
         <div class="tools">${soundButton()}</div>
       </header>
-      <form novalidate @submit=${start}>
+      <form class=${leaving === null ? "" : "away"} novalidate @submit=${start}>
         <div class="top">
-          ${keyed(pick.city.key, html`<h2>${pick.city.name}</h2>`)}
+          <h2 aria-label=${pick.city.name}>
+            <flap-board
+              aria-hidden="true"
+              cells=${LONGEST}
+              text=${pick.city.name}
+            ></flap-board>
+          </h2>
           ${lobbyList()}
         </div>
         <div class="pitch">
-          <p>${pick.city.blurb}</p>
+          <p>${(leaving ?? pick.city).blurb}</p>
           ${
             lobby?.host === false || linkInHash() !== undefined
               ? nothing
@@ -1454,15 +1493,7 @@ const menu = () =>
         </div>
         ${problem === "" ? nothing : html`<p class="problem" role="alert">${problem}</p>`}
         <div class="foot">
-          ${choices(
-            "cities",
-            translateText("frontz.menu_cities"),
-            CITIES,
-            pick.city,
-            (c) => c.name,
-            pickCity,
-            lobby?.host === false,
-          )}
+          <div class="cities">${cityArrow(-1)}${cityArrow(1)}</div>
           <p class="credits">
             <a
               href="https://github.com/openfrontio/OpenFrontIO"
@@ -1494,8 +1525,7 @@ addEventListener("keydown", (e) => {
   const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
   if (step === 0 || (e.target as Element).closest("input, select, .sheet"))
     return;
-  const n = CITIES.length;
-  pickCity(CITIES[(CITIES.indexOf(pick.city) + step + n) % n]);
+  pickCity(cityBy(step));
 });
 
 /** The whole city as one line. The leader fills it from the left, up to the win mark. */
@@ -1540,7 +1570,7 @@ function hoverTip(m: Match) {
   // Kept clear of the right edge and the dock.
   return html`<div
     class="tip"
-    style="left:min(${tip.x}px, 100vw - 230px);top:min(${tip.y}px, 100vh - ${90 + rows * 18}px);--c:${tip.color}"
+    style="left:min(${tip.x}px, 100vw - 230px);top:min(${tip.y}px, 100vh - var(--dock) - ${36 + rows * 18}px);--c:${tip.color}"
   >
     <span>${tip.name}</span><span class="num">${tip.crew}</span>${list}
   </div>`;
@@ -1583,67 +1613,95 @@ function standings(m: Match) {
   </ol>`;
 }
 
+/** One tool: its key, how many you have, its name and price, and what it still needs. */
+function slot(t: Tool, me: PlayerView) {
+  const i = TOOLS.indexOf(t);
+  const cost = costs.get(t.key);
+  const unit = isAimed(t) ? null : unitOf(t);
+  const owned = unit === null ? 0 : me.units(unit).length;
+  const lacking = t.key === "raid" && !hasInsider(me);
+  const short = cost !== undefined && me.gold() < cost;
+  const needs = lacking
+    ? say("tool_needs_insider", { name: nameOf(t) })
+    : short
+      ? translateText("frontz.tool_short", { cash: cash(cost - me.gold()) })
+      : "";
+  const about = translateText("frontz.tool_key", {
+    name: nameOf(t),
+    does: doesOf(t),
+    key: i + 1,
+  });
+  // aria-disabled, not disabled: the keyboard can still reach what it says.
+  return html`<button
+    type="button"
+    aria-label=${[about, cost === undefined ? "" : cash(cost), needs].filter(Boolean).join(". ")}
+    aria-pressed=${building === t}
+    aria-disabled=${!canUse(t, me)}
+    @click=${() => toggleBuild(t)}
+  >
+    <kbd>${i + 1}</kbd>
+    ${owned > 0 ? html`<span class="owned num">×${owned}</span>` : nothing}
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      ${svg`<path d=${(pick.urlas ? URLAS_ICONS[t.key] : undefined) ?? ICONS[t.key]!} />`}
+    </svg>
+    <b>${nameOf(t)}</b>
+    <small class="num">${cost === undefined ? "" : cash(cost)}</small>
+    ${short ? html`<i class="saved" style="width:${(Number(me.gold()) / Number(cost)) * 100}%"></i>` : nothing}
+    <span class="about" aria-hidden="true">
+      <strong>${nameOf(t)}</strong><kbd>${i + 1}</kbd>
+      <span>${doesOf(t)}.</span>
+      ${needs === "" ? nothing : html`<em>${needs}.</em>`}
+    </span>
+  </button>`;
+}
+
 function dock(m: Match, me: PlayerView) {
   const max = m.view.config().maxTroops(me);
   const gain = m.view.config().troopIncreaseRate(me) * 10;
-  return html`<section class="dock" aria-label="Your gang">
+  const share = Math.round(ratio * 100);
+  return html`<section
+    class="dock"
+    aria-label=${translateText("frontz.menu_gang")}
+  >
     <div class="stat crew">
-      <span class="big num">${crew(me.troops())}</span>
-      <span class="cap num">of ${crew(max)} crew, +${crew(gain)}/s</span>
+      <span class="cap"
+        ><span>${translateText("frontz.crew")}</span
+        ><span class="num">+${crew(gain)}/s</span></span
+      >
+      <span class="big num"
+        >${crew(me.troops())} <small>/ ${crew(max)}</small></span
+      >
       <div class="bar">
         <i style="width:${Math.min(100, (me.troops() / max) * 100)}%"></i>
       </div>
     </div>
     <div class="stat money">
+      <span class="cap">${say("cash_owned")}</span>
       <span class="big num"
         >${pick.urlas ? html`<svg class="beer" viewBox="0 0 9 21" aria-hidden="true">${svg`<path d=${BOTTLE} />`}</svg>` : nothing}${cash(me.gold())}</span
       >
-      <span class="cap">${say("cash")}</span>
     </div>
     <div class="builds">
-      ${TOOLS.map((t, i) => {
-        const cost = costs.get(t.key);
-        const lacking = t.key === "raid" && !hasInsider(me);
-        const title = lacking
-          ? say("tool_needs_insider", { name: nameOf(t) })
-          : translateText("frontz.tool_key", {
-              name: nameOf(t),
-              does: doesOf(t),
-              key: i + 1,
-            });
-        return html`<button
-          class=${i === AIMED ? "first-move" : ""}
-          aria-label=${title}
-          aria-pressed=${building === t}
-          ?disabled=${!canUse(t, me)}
-          @click=${() => toggleBuild(t)}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            ${svg`<path d=${(pick.urlas ? URLAS_ICONS[t.key] : undefined) ?? ICONS[t.key]!} />`}
-          </svg>
-          <b>${nameOf(t)}</b>
-          <small class="num">${cost === undefined ? "" : cash(cost)}</small>
-          <span class="about" aria-hidden="true">
-            <strong>${nameOf(t)}</strong><kbd>${i + 1}</kbd>
-            <span>${doesOf(t)}.</span>
-            ${lacking ? html`<em>${title}.</em>` : nothing}
-          </span>
-        </button>`;
-      })}
+      <div role="group" aria-label=${translateText("frontz.tools_build")}>
+        ${TOOLS.slice(0, AIMED).map((t) => slot(t, me))}
+      </div>
+      <div role="group" aria-label=${translateText("frontz.tools_aimed")}>
+        ${TOOLS.slice(AIMED).map((t) => slot(t, me))}
+      </div>
     </div>
-    <label class="stat send">
-      <span class="big num">${crew(me.troops() * ratio)}</span>
+    <label class="stat send" title=${translateText("frontz.send_keys")}>
       <span class="cap"
-        ><span>per attack</span
-        ><b class="num">${Math.round(ratio * 100)}%</b></span
+        ><span>${translateText("frontz.per_attack")}</span
+        ><b class="num">${share}%</b></span
       >
+      <span class="big num">${crew(me.troops() * ratio)}</span>
       <input
         type="range"
         min="1"
         max="100"
-        .value=${String(Math.round(ratio * 100))}
-        style="--v:${ratio * 100}%"
-        aria-label="Share of crew to send"
+        .value=${String(share)}
+        style="--v:${share}%"
+        aria-label=${translateText("frontz.send_share")}
         @input=${(e: InputEvent) => {
           setRatio(Number((e.target as HTMLInputElement).value) / 100);
         }}

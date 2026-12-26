@@ -48,7 +48,7 @@
   content: "";
   position: absolute;
   inset: -18px 0 auto;
-  height: 18px;
+  height: 14px;
   background: var(--stripes);
 }
 [data-urlas] .about {
@@ -84,10 +84,9 @@
 }
 /* The share to send is a fader. */
 [data-urlas] .send input {
-  height: 16px;
   background:
     linear-gradient(90deg, var(--white) var(--v), var(--faint) var(--v))
-      center / 100% 3px no-repeat,
+      center / 100% 4px no-repeat,
     repeating-linear-gradient(
         90deg,
         var(--faint) 0 1px,
@@ -97,12 +96,12 @@
 }
 [data-urlas] .send input::-webkit-slider-thumb {
   width: 11px;
-  height: 16px;
+  height: 14px;
   background: linear-gradient(90deg, #fff 4px, #000 4px 7px, #fff 7px);
 }
 [data-urlas] .send input::-moz-range-thumb {
   width: 11px;
-  height: 16px;
+  height: 14px;
   background: linear-gradient(90deg, #fff 4px, #000 4px 7px, #fff 7px);
 }
 [data-urlas] .end {
@@ -124,48 +123,18 @@
 [data-urlas] .dock :is(.big, small) {
   white-space: nowrap;
 }
-@media (max-width: 1900px) {
+@media (max-width: 1720px) {
   /* These names are longer: keep them in the tooltip a while longer. */
   [data-urlas] .builds b {
     display: none;
   }
 }
-@media (max-width: 1240px) {
-  /* The bottle says it. */
-  [data-urlas] .dock .money .cap {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-  [data-urlas] .dock {
-    grid-template-columns: minmax(150px, max-content) auto 1fr minmax(
-        130px,
-        max-content
-      );
-    gap: 12px;
-  }
-}
-@media (max-width: 900px) {
-  [data-urlas] .dock {
-    grid-template-columns: minmax(0, 1.3fr) auto auto minmax(96px, 0.8fr);
-    gap: 10px;
-  }
-  [data-urlas] .crew .cap {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  /* The share says enough next to the crew it sends. */
-  [data-urlas] .send .cap span {
-    display: none;
-  }
-  [data-urlas] .send .cap {
-    justify-content: end;
+@media (min-width: 1721px) {
+  [data-urlas] .builds button {
+    width: 112px;
   }
 }
 @media (max-width: 760px) {
-  [data-urlas] .dock {
-    grid-template-columns: minmax(0, 1.7fr) auto minmax(0, 1fr);
-    gap: 2px 14px;
-  }
   [data-urlas] .menu {
     padding-right: calc(var(--pad) + 14px);
   }

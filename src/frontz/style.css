@@ -7,6 +7,8 @@
   --soft: rgb(255 255 255 / 0.66);
   --faint: rgb(255 255 255 / 0.16);
   --edge: clamp(10px, 1.2vw, 18px);
+  /* How tall the action bar is; what floats above it keeps clear. */
+  --dock: 76px;
   font:
     450 13px/1.35 "Mona Sans Variable",
     system-ui,
@@ -111,14 +113,45 @@ ol {
   margin-top: auto;
   padding-top: 40px;
 }
+/* The city's name, on a departure board. */
 .menu h2 {
-  font-size: min(12.4vw, 27vh);
+  font-size: clamp(38px, 5.5vw, 88px);
   font-weight: 800;
-  font-stretch: 125%;
-  line-height: 0.92;
-  letter-spacing: -0.05em;
-  margin-left: -0.03em;
-  white-space: nowrap;
+  font-stretch: 88%;
+}
+flap-board {
+  --tall: 1.16em;
+  display: flex;
+  gap: 0.045em;
+  line-height: var(--tall);
+  text-align: center;
+  user-select: none;
+}
+flap-board i {
+  position: relative;
+  width: 0.86em;
+  height: var(--tall);
+  perspective: 4em;
+  font-style: normal;
+}
+/* Each half shows its side of the letter; the gap between them is the hinge. */
+flap-board b {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--tall) / 2 - 0.008em);
+  overflow: hidden;
+  font-weight: inherit;
+  white-space: pre;
+  background: linear-gradient(#262626, #1c1c1c);
+  border-radius: 0.04em 0.04em 0 0;
+  transform-origin: bottom;
+}
+flap-board .lower {
+  inset: auto 0 0;
+  line-height: 0;
+  background: linear-gradient(#161616, #202020);
+  border-radius: 0 0 0.04em 0.04em;
+  transform-origin: top;
 }
 .top {
   display: flex;
@@ -257,44 +290,44 @@ ol {
   gap: 12px 32px;
   margin-top: clamp(22px, 3vw, 46px);
 }
-:is(.menu, .sheet) input[type="radio"] {
+.sheet input[type="radio"] {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
-:is(.menu, .sheet) label:has([type="radio"]:focus-visible) {
+.sheet label:has([type="radio"]:focus-visible) {
   outline: 2px solid var(--white);
   outline-offset: 2px;
 }
 .cities {
   display: flex;
-  flex-wrap: wrap;
-  margin-left: -10px;
+  gap: 4px;
 }
-.cities legend {
-  position: absolute;
-  clip-path: inset(50%);
+.cities button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  background: rgb(52 52 52 / 0.8);
+  transition: background 0.12s;
 }
-.cities label {
-  padding: 8px 10px;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 20px;
-  color: rgb(255 255 255 / 0.55);
-  cursor: pointer;
-  transition: color 0.12s;
+.cities button:hover {
+  background: rgb(84 84 84 / 0.9);
 }
-.cities:disabled label:not(:has(:checked)) {
+.cities button:disabled {
   opacity: 0.45;
   pointer-events: none;
+}
+.cities svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
 }
 .sheet fieldset:disabled {
   opacity: 0.5;
   pointer-events: none;
-}
-.cities label:hover,
-.cities label:has(:checked) {
-  color: var(--white);
 }
 .credits {
   display: flex;
@@ -568,50 +601,50 @@ ol {
   inset: auto 0 0;
   pointer-events: auto;
   display: grid;
-  grid-template-columns: minmax(190px, max-content) auto 1fr minmax(
-      170px,
-      max-content
-    );
-  gap: clamp(14px, 2.2vw, 32px);
+  grid-template-columns: 196px auto 1fr 196px;
+  column-gap: clamp(12px, 1.6vw, 28px);
   align-items: center;
-  height: 54px;
+  height: var(--dock);
   padding: 0 var(--edge);
   background: var(--black);
+  border-top: 1px solid var(--faint);
 }
+/* A label, the number, and a line under it: the same rows in every block. */
 .stat {
   display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 6px;
-  align-items: baseline;
+  grid-template-rows: 16px 24px 14px;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
 }
 .stat .big {
-  font-size: 19px;
+  font-size: 20px;
   line-height: 24px;
   font-weight: 700;
   font-stretch: 112%;
   letter-spacing: -0.03em;
 }
-.stat .cap {
-  color: var(--soft);
+.stat .big small {
   font-size: 12px;
-  white-space: nowrap;
+  font-weight: 450;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  color: var(--soft);
 }
-.send .cap {
+.stat .cap {
   display: flex;
   justify-content: space-between;
   gap: 8px;
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 16px;
 }
 .send .cap b {
   color: var(--white);
   font-weight: 650;
 }
-.bar,
-.send input {
-  grid-column: 1 / -1;
-}
 .bar {
-  height: 2px;
-  margin: 5px 0 6px;
+  height: 4px;
   background: var(--faint);
 }
 .bar i {
@@ -619,52 +652,63 @@ ol {
   height: 100%;
   background: var(--white);
 }
+/* Taller than its line, so it is easy to grab. */
 .send input {
   appearance: none;
   width: 100%;
-  height: 14px;
-  margin: 0;
+  height: 24px;
+  margin: -5px 0;
   cursor: pointer;
   background: linear-gradient(
       90deg,
       var(--white) var(--v),
       var(--faint) var(--v)
     )
-    center / 100% 2px no-repeat;
+    center / 100% 4px no-repeat;
 }
 .send input::-webkit-slider-thumb {
   appearance: none;
-  width: 6px;
+  width: 10px;
   height: 14px;
   background: var(--white);
+  box-shadow: 0 0 0 2px var(--black);
 }
 .send input::-moz-range-thumb {
-  width: 6px;
+  width: 10px;
   height: 14px;
   border: 0;
   border-radius: 0;
   background: var(--white);
+  box-shadow: 0 0 0 2px var(--black);
 }
 .builds {
   justify-self: center;
   display: flex;
   height: 100%;
 }
-.builds button {
-  display: grid;
-  grid-template-columns: 20px auto;
-  column-gap: 8px;
-  align-content: center;
-  padding: 0 12px;
-  text-align: left;
-  font-size: 12px;
-  line-height: 16px;
+.builds [role="group"] {
+  display: flex;
 }
-.builds svg {
-  grid-row: span 2;
-  align-self: center;
-  width: 20px;
-  height: 20px;
+.builds [role="group"] + [role="group"] {
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid var(--faint);
+}
+.builds button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 82px;
+  padding: 6px 2px 0;
+  font-size: 12px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.builds button > svg {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 3px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -674,9 +718,35 @@ ol {
 }
 .builds small {
   font-size: 12px;
+}
+.builds button > :is(kbd, .owned) {
+  position: absolute;
+  top: 5px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 14px;
+}
+/* Close to their icon, so neither reads as the next tool's. */
+.builds button > kbd {
+  right: calc(50% + 15px);
   color: var(--soft);
 }
-.builds button:hover:not(:disabled) {
+.owned {
+  left: calc(50% + 13px);
+  font-weight: 650;
+}
+/* How far your cash gets you towards the price. */
+.saved {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--soft);
+}
+.builds button:focus-visible {
+  outline-offset: -2px;
+}
+.builds button:hover {
   background: var(--faint);
 }
 .builds button[aria-pressed="true"],
@@ -684,18 +754,18 @@ ol {
   background: var(--white);
   color: var(--black);
 }
-.builds button[aria-pressed="true"] small {
+.builds button[aria-pressed="true"] > kbd {
   color: inherit;
 }
-.builds .first-move {
-  border-left: 1px solid var(--faint);
+.builds button[aria-disabled="true"] {
+  cursor: default;
 }
-/* Faded piece by piece, so the description stays readable. */
-.builds button:disabled > :not(.about) {
+/* Faded piece by piece, so the price, the cash line and the description stay readable. */
+.builds button[aria-disabled="true"] > :is(svg, b) {
   opacity: 0.45;
 }
-.builds button {
-  position: relative;
+.builds button[aria-disabled="true"] > small {
+  color: var(--soft);
 }
 .about {
   position: absolute;
@@ -704,6 +774,7 @@ ol {
   bottom: calc(100% + 8px);
   width: 210px;
   margin-left: -105px;
+  white-space: normal;
   padding: 9px 12px 10px;
   display: none;
   grid-template-columns: 1fr auto;
@@ -738,7 +809,7 @@ ol {
 .feed {
   position: absolute;
   left: var(--edge);
-  bottom: 64px;
+  bottom: calc(var(--dock) + 10px);
   width: 260px;
   display: grid;
   gap: 2px;
@@ -762,7 +833,7 @@ ol {
 .fights {
   position: absolute;
   left: 50%;
-  bottom: 62px;
+  bottom: calc(var(--dock) + 8px);
   transform: translateX(-50%);
   display: grid;
   gap: 2px;
@@ -991,8 +1062,17 @@ ol {
     animation: arrive 0.6s;
     --by: 0;
   }
-  .menu h2 {
-    animation: reveal 1s cubic-bezier(0.16, 1, 0.3, 1);
+  /* Opacity alone, so it stays smooth while the next map loads. */
+  .menu .pitch p {
+    will-change: opacity;
+    transition: opacity 0.8s cubic-bezier(0.33, 0, 0.2, 1);
+    @starting-style {
+      opacity: 0;
+    }
+  }
+  .menu .away .pitch p {
+    opacity: 0;
+    transition: opacity 0.26s ease-in-out;
   }
   .sheet {
     translate: 100% 0;
@@ -1028,20 +1108,13 @@ ol {
   }
 }
 
-@media (max-width: 1500px) {
+@media (max-width: 1420px) {
   /* Nine tools: the icon and price stay, the name moves to the tooltip. */
   .builds b {
     display: none;
   }
   .builds button {
-    grid-template-columns: auto;
-    justify-items: center;
-    row-gap: 1px;
-    min-width: 54px;
-    padding: 0 6px;
-  }
-  .builds svg {
-    grid-row: auto;
+    width: 60px;
   }
 }
 @media (max-width: 1100px) {
@@ -1061,23 +1134,45 @@ ol {
     text-overflow: ellipsis;
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 1020px) {
+  /* Two rows: what you have and send, then the tools. */
+  :root {
+    --dock: 126px;
+  }
   .dock {
-    grid-template-columns: minmax(160px, max-content) auto 1fr minmax(
-        106px,
-        max-content
-      );
-    gap: 10px;
+    grid-template-columns: minmax(0, 1.4fr) auto minmax(0, 1fr);
+    grid-template-rows: 54px 56px;
+    align-content: center;
+    row-gap: 4px;
+  }
+  .builds {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+  .builds [role="group"] {
+    flex: 6;
+    min-width: 0;
+  }
+  .builds [role="group"] + [role="group"] {
+    flex: 3;
+    margin-left: 4px;
+    padding-left: 4px;
   }
   .builds button {
-    min-width: 44px;
-    padding: 0 2px;
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  /* Across the screen above the bar, whichever tool it belongs to. */
+  .about {
+    position: fixed;
+    inset: auto 0 var(--dock);
+    width: auto;
+    margin: 0;
   }
 }
 @media (max-width: 760px) {
-  .menu h2 {
-    font-size: 14.6vw;
-  }
   .pitch,
   .foot {
     flex-wrap: wrap;
@@ -1113,50 +1208,30 @@ ol {
   .hint p {
     display: none;
   }
+  :root {
+    --dock: calc(126px + env(safe-area-inset-bottom));
+  }
   .dock {
-    grid-template-columns: minmax(0, 1.7fr) auto minmax(0, 1fr);
-    gap: 2px 14px;
-    height: auto;
-    padding: 8px var(--edge) max(8px, env(safe-area-inset-bottom));
-  }
-  .crew .cap {
-    font-size: 11px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  /* The share says enough next to the crew it sends. */
-  .send .cap span {
-    display: none;
-  }
-  .send .cap {
-    justify-content: end;
-  }
-  .builds {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    justify-self: stretch;
-    height: 44px;
+    column-gap: 14px;
+    padding-bottom: env(safe-area-inset-bottom);
   }
   .builds button {
-    flex: 1;
-    min-width: 0;
-    padding: 0;
+    padding-inline: 0;
   }
-  /* As wide as the row, whichever item it belongs to. */
-  .builds {
-    position: relative;
+  .builds button > .owned {
+    inset: 0 1px auto auto;
+    font-size: 10px;
   }
-  .builds button {
-    position: static;
-  }
-  .about {
-    left: 0;
-    width: 100%;
-    margin: 0;
-    bottom: calc(100% + 58px);
+  .stat .big {
+    font-size: 17px;
   }
   .builds small {
     font-size: 10px;
+    letter-spacing: -0.02em;
+  }
+  /* Tapped, not typed: the keys would only crowd the icons. */
+  .builds button > kbd {
+    display: none;
   }
   .legend p {
     display: flex;
@@ -1175,10 +1250,10 @@ ol {
     gap: 10px;
   }
   .fights {
-    bottom: 106px;
+    bottom: calc(var(--dock) + 8px);
   }
   .feed {
-    bottom: 190px;
+    bottom: calc(var(--dock) + 92px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
