@@ -158,22 +158,106 @@ ol {
   margin-top: auto;
   padding-top: 40px;
 }
-/* The city's name, on a departure board. */
+/* The city's name, on a departure board: one row of tiles, the arrows too. */
+.city {
+  /* The buttons' grey, but solid: a falling flap hides the letter behind it. */
+  --flap: color-mix(in srgb, var(--white) 18%, var(--black));
+  --end: max(44px, 1em);
+  --more: max(28px, 0.6em);
+  --tall: max(1.28em, 56px);
+  --wide: 0.86em;
+  flex: none;
+  display: flex;
+  gap: 2px;
+  /* The board takes 11 letters' width, the buttons beside it 640px. */
+  font-size: clamp(44px, (100vw - 2 * var(--pad) - 640px) / 11.2, 60px);
+}
+/* Whole pixels, or the tiles end up at different heights. */
+@supports (width: round(1px, 1px)) {
+  .city {
+    --tall: round(max(1.28em, 56px), 2px);
+    --wide: round(down, 0.86em, 1px);
+  }
+}
+[data-day] .city {
+  --flap: color-mix(in srgb, var(--white) 13%, var(--black));
+}
+.city button {
+  display: grid;
+  place-items: center;
+  width: var(--end);
+  padding: 0;
+  font: inherit;
+  background: var(--flap);
+}
+.city svg {
+  width: clamp(20px, 0.5em, 32px);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.city .face {
+  position: relative;
+  display: flex;
+  gap: 2px;
+}
+.city .face svg {
+  width: var(--more);
+  height: var(--tall);
+  padding: 0 calc((var(--more) - clamp(16px, 0.36em, 24px)) / 2);
+  background: var(--flap);
+}
+.city select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  color: transparent;
+  background: none;
+  cursor: pointer;
+}
+.city select::picker-icon {
+  display: none;
+}
+.city select::picker(select) {
+  min-width: 220px;
+}
+/* Without a list of ours there is still no second arrow. */
+@supports not (appearance: base-select) {
+  .city select {
+    appearance: none;
+  }
+}
+.city :is(button, select):disabled {
+  cursor: default;
+}
+.city button:disabled,
+.city .face:has(select:disabled) svg {
+  color: var(--faint);
+}
+@media (hover: hover) {
+  .city :is(button:enabled, .face:has(select:enabled)):hover {
+    --flap: color-mix(in srgb, var(--white) 26%, var(--black));
+  }
+}
 .menu h2 {
-  font-size: clamp(38px, 5.5vw, 88px);
+  font-size: inherit;
   font-weight: 800;
   font-stretch: 88%;
 }
 flap-board {
-  --tall: 1.16em;
   display: flex;
-  gap: 0.045em;
+  gap: 2px;
   line-height: var(--tall);
   text-align: center;
 }
 flap-board i {
   position: relative;
-  width: 0.86em;
+  width: var(--wide);
   height: var(--tall);
   perspective: 4em;
   font-style: normal;
@@ -182,37 +266,36 @@ flap-board i {
 flap-board b {
   position: absolute;
   inset: 0 0 auto;
-  height: calc(var(--tall) / 2 - 0.008em);
+  height: calc(var(--tall) / 2 - 0.5px);
   overflow: hidden;
   /* Centres a letter even when it's wider than the tile. */
   display: grid;
   justify-content: center;
   font-weight: inherit;
   white-space: pre;
-  background: linear-gradient(
-    color-mix(in srgb, var(--white) 15%, var(--black)),
-    color-mix(in srgb, var(--white) 11%, var(--black))
-  );
-  border-radius: 0.04em 0.04em 0 0;
+  background: var(--flap);
   transform-origin: bottom;
 }
 flap-board .lower {
   inset: auto 0 0;
   line-height: 0;
-  background: linear-gradient(
-    color-mix(in srgb, var(--white) 9%, var(--black)),
-    color-mix(in srgb, var(--white) 13%, var(--black))
-  );
-  border-radius: 0 0 0.04em 0.04em;
   transform-origin: top;
 }
-.top {
+/* Above the board, so a longer text moves nothing below it. */
+.over {
   display: flex;
   align-items: end;
   justify-content: space-between;
   gap: 20px 32px;
+  margin-bottom: 16px;
 }
-/* The open lobby, level with the city's name. */
+/* The city, and what to do there. */
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px 32px;
+}
+/* The open lobby, over the buttons. */
 .lobby {
   flex: none;
   width: 300px;
@@ -237,11 +320,21 @@ flap-board .lower {
   border-radius: 50%;
   background: var(--live);
 }
-.lobby h3 span {
-  margin-left: auto;
-  font-size: 13px;
-  font-weight: 450;
+/* Says what the thing under it is. */
+.menu h4 {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 16px;
   color: var(--soft);
+}
+.lobby h4:not(h3 + h4) {
+  margin-top: 14px;
+}
+.lobby h4 span {
+  font-weight: 450;
 }
 .lobby ul {
   margin: 0;
@@ -374,9 +467,6 @@ flap-board .lower {
     scale: 1;
   }
 }
-.lobby .mode {
-  margin-top: 12px;
-}
 .lobby .mode select {
   width: 100%;
   height: 36px;
@@ -395,24 +485,32 @@ flap-board .lower {
   color: var(--soft);
 }
 .lobby .rules {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   width: 100%;
-  margin-top: 6px;
+  min-height: 36px;
   padding: 8px 10px;
-  font-size: 13px;
+  font-weight: 600;
   line-height: 18px;
   text-align: left;
   background: var(--tile);
 }
 .lobby p.rules {
+  min-height: 0;
   padding: 0;
   background: none;
 }
-.lobby .rules b {
-  font-weight: 600;
-}
-.lobby .rules span {
-  color: var(--soft);
+.lobby .rules svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .lobby li svg {
   flex: none;
@@ -466,7 +564,6 @@ flap-board .lower {
 }
 .lobby .primary {
   width: 100%;
-  margin-top: 12px;
 }
 .lobby .quit {
   display: block;
@@ -514,38 +611,29 @@ flap-board .lower {
     background: var(--tile-lit);
   }
 }
-/* No room beside a long name: it goes above. */
-@media (max-width: 1320px) {
-  .top {
-    flex-direction: column-reverse;
-    align-items: start;
-  }
-}
+/* As tall as the board beside them. */
 .pitch {
   display: flex;
-  align-items: center;
   gap: 12px;
-  margin-top: clamp(16px, 2vw, 30px);
+  min-width: 0;
+  min-height: 56px;
 }
-.pitch p {
-  flex: 1;
+.blurb {
   max-width: 46ch;
-  margin-right: auto;
   font-size: clamp(15px, 1.15vw, 18px);
   line-height: 1.4;
   text-wrap: pretty;
 }
-.pitch button {
-  height: 56px;
-}
 .pitch .primary {
+  flex: none;
+  height: auto;
   min-width: 220px;
   padding: 0 32px;
   font-size: 17px;
   font-stretch: 112%;
 }
 .gang {
-  flex: none;
+  min-width: 0;
   display: grid;
   grid-template-columns: 12px minmax(0, auto);
   max-width: 280px;
@@ -580,12 +668,17 @@ flap-board .lower {
   color: var(--soft);
   font-size: 13px;
 }
+/* No room for both: the buttons go under the board. */
+@media (max-width: 1240px) {
+  .top {
+    flex-direction: column;
+  }
+  .city {
+    font-size: min(60px, (100vw - 2 * var(--pad) - 140px) / 9);
+  }
+}
 .foot {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 12px 32px;
-  margin-top: clamp(22px, 3vw, 46px);
+  margin-top: 12px;
 }
 .sheet fieldset input {
   position: absolute;
@@ -596,31 +689,6 @@ flap-board .lower {
   outline: 2px solid var(--white);
   outline-offset: 2px;
 }
-.cities {
-  display: flex;
-  gap: 4px;
-}
-.cities button {
-  display: grid;
-  place-items: center;
-  width: 48px;
-}
-.cities :is(button, select) {
-  height: 48px;
-  background: var(--tile);
-  transition: background 0.12s;
-}
-.cities select {
-  width: 150px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 0;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 700;
-  color: inherit;
-  cursor: pointer;
-}
 /* Our own list where the browser can; elsewhere its own opens. */
 @supports (appearance: base-select) {
   select,
@@ -630,7 +698,7 @@ flap-board .lower {
   select {
     align-items: center;
   }
-  /* Lucide's chevron-down, like the chevrons beside it (.cities svg). */
+  /* Lucide's chevron-down, like the one on the city's board (.city svg). */
   select::picker-icon {
     content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     height: 20px;
@@ -696,24 +764,6 @@ flap-board .lower {
       translate: 0 -4px;
     }
   }
-}
-@media (hover: hover) {
-  .cities :is(button, select):hover {
-    background: var(--tile-lit);
-  }
-}
-.cities :is(button, select):disabled {
-  opacity: 0.45;
-  pointer-events: none;
-}
-.cities svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .sheet fieldset:disabled {
   opacity: 0.5;
@@ -1013,13 +1063,30 @@ flap-board .lower {
   font-size: 12px;
   font-weight: 400;
 }
-.mix input:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.mix .secondary {
+.mix :is(.primary, .secondary) {
+  position: relative;
   height: 36px;
   font-size: 13px;
+}
+/* A keycap: thicker below, where a key has its front. */
+.mix kbd {
+  position: absolute;
+  right: 8px;
+  top: 7px;
+  min-width: 20px;
+  padding: 2px 5px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 13px;
+  text-align: center;
+  border: 1px solid;
+  border-bottom-width: 3px;
+  border-radius: 3px;
+}
+@media (hover: none) {
+  .mix kbd {
+    display: none;
+  }
 }
 .taunts:popover-open {
   grid-template-columns: repeat(5, 1fr);
@@ -1908,14 +1975,14 @@ flap-board .lower {
     --by: 0;
   }
   /* Opacity alone, so it stays smooth while the next map loads. */
-  .menu .pitch p {
+  .menu .blurb {
     will-change: opacity;
     transition: opacity 0.8s cubic-bezier(0.33, 0, 0.2, 1);
     @starting-style {
       opacity: 0;
     }
   }
-  .menu .away .pitch p {
+  .menu .away .blurb {
     opacity: 0;
     transition: opacity 0.26s ease-in-out;
   }
@@ -2086,20 +2153,42 @@ flap-board .lower {
   }
 }
 @media (max-width: 760px) {
-  .pitch,
-  .foot {
+  .over {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .lobby {
+    width: auto;
+  }
+  .city {
+    --end: 42px;
+    --more: 24px;
+    /* As wide as the screen lets it be. */
+    font-size: min(60px, (100vw - 2 * var(--pad) - 132px) / 8.6);
+  }
+  .city button {
+    flex: 1;
+  }
+  .pitch {
     flex-wrap: wrap;
   }
-  .pitch p {
-    flex-basis: 100%;
+  .foot {
+    margin-top: 22px;
   }
-  .pitch button {
-    flex: 1 1 auto;
+  .pitch > button,
+  .pitch .primary {
+    height: 56px;
+  }
+  .invite {
+    padding: 0 14px;
+  }
+  .gang {
+    flex: 1 1 0;
+    max-width: none;
+    padding: 0 12px;
   }
   .pitch .primary {
-    min-width: 0;
-    padding: 0 14px;
-    font-size: 16px;
+    flex: 1 0 100%;
   }
   .credits {
     justify-content: start;

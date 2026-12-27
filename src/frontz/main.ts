@@ -1657,7 +1657,6 @@ addEventListener("keydown", (e) => {
   // An open list or the sound panel has its own use for the keys.
   if ((e.target as Element).closest("select, .mix, .guide") !== null) return;
   held.add(e.code);
-  if (e.code === "KeyM") toggleSound();
   if (e.code === "KeyP") togglePause();
   if (e.code === "KeyC") goHome();
   if (e.code === "Minus") setRatio(ratio - 0.05);
@@ -1672,6 +1671,13 @@ addEventListener("keydown", (e) => {
     surveying = true;
     paint();
   }
+});
+/** M mutes everywhere, but not where one is typing or choosing. */
+addEventListener("keydown", (e) => {
+  if (e.code !== "KeyM" || e.repeat || e.metaKey || e.ctrlKey || e.altKey)
+    return;
+  const typing = "select, .guide, input:not([type=range], [type=checkbox])";
+  if ((e.target as Element).closest(typing) === null) toggleSound();
 });
 const letGo = () => {
   if (!surveying) return;
@@ -1735,7 +1741,9 @@ const radioLine = () => {
 for (const type of ["play", "waiting", "playing", "error", "emptied"])
   sound.radio.addEventListener(type, () => paint());
 
-/** How much traffic, birdsong and radio there is. Halfway is as the game was made, without radio. */
+const SOUNDS = ["traffic", "birds", "radio"] as const;
+
+/** How much traffic, birdsong and radio there is. Halfway is as the game was made, without radio. Muted, there is only the way back. */
 const soundPanel = () =>
   html`<section
     id="mix"
@@ -1743,7 +1751,17 @@ const soundPanel = () =>
     popover
     aria-label=${translateText("frontz.sound")}
   >
-    ${(["traffic", "birds", "radio"] as const).map((what) => {
+    <button
+      type="button"
+      class=${sound.isMuted() ? "primary" : "secondary"}
+      aria-keyshortcuts="M"
+      @click=${toggleSound}
+    >
+      ${translateText(
+        sound.isMuted() ? "frontz.sound_unmute" : "frontz.sound_mute",
+      )}<kbd aria-hidden="true">M</kbd>
+    </button>
+    ${(sound.isMuted() ? [] : SOUNDS).map((what) => {
       const share = Math.round(sound.mixOf(what) * 50);
       const name = translateText(`frontz.sound_${what}`);
       return html`<div>
@@ -1752,7 +1770,6 @@ const soundPanel = () =>
             type="checkbox"
             role="switch"
             .checked=${sound.isOn(what)}
-            ?disabled=${sound.isMuted()}
             @change=${(e: Event) => {
               sound.setOn(what, (e.target as HTMLInputElement).checked);
               if (what === "birds") sound.sing();
@@ -1770,7 +1787,6 @@ const soundPanel = () =>
                   aria-label=${name}
                   .value=${String(share)}
                   style="--v:${share}%"
-                  ?disabled=${sound.isMuted()}
                   @input=${(e: InputEvent) => {
                     const to = Number((e.target as HTMLInputElement).value);
                     sound.setMix(what, to / 50);
@@ -1785,11 +1801,6 @@ const soundPanel = () =>
         ${what === "radio" && sound.isOn(what) ? html`<small role="status">${radioLine()}</small>` : ""}
       </div>`;
     })}
-    <button type="button" class="secondary" @click=${toggleSound}>
-      ${translateText(
-        sound.isMuted() ? "frontz.sound_unmute" : "frontz.sound_mute",
-      )}
-    </button>
   </section>`;
 
 /** Goes over to the other light, map and all. */
@@ -2061,29 +2072,30 @@ const modeSelect = () => {
       : MODES[mode] > 0
         ? "mode_sides_does"
         : null;
-  return html`<div class="mode">
-    ${
-      host
-        ? html`<select
-            name="mode"
-            aria-label=${translateText("frontz.mode")}
-            @change=${(e: Event) => {
-              pick.mode = (e.target as HTMLSelectElement).value as Mode;
-              // The lobby hears of it in there.
-              paint();
-            }}
-          >
-            ${(Object.keys(MODES) as Mode[]).map(
-              (k) =>
-                html`<option value=${k} ?selected=${k === mode}>
-                  ${translateText(`frontz.mode_${k}`)}
-                </option>`,
-            )}
-          </select>`
-        : html`<b>${translateText(`frontz.mode_${mode}`)}</b>`
-    }
-    ${does === null ? nothing : html`<p>${translateText(`frontz.${does}`)}</p>`}
-  </div>`;
+  return html`<h4>${translateText("frontz.mode")}</h4>
+    <div class="mode">
+      ${
+        host
+          ? html`<select
+              name="mode"
+              aria-label=${translateText("frontz.mode")}
+              @change=${(e: Event) => {
+                pick.mode = (e.target as HTMLSelectElement).value as Mode;
+                // The lobby hears of it in there.
+                paint();
+              }}
+            >
+              ${(Object.keys(MODES) as Mode[]).map(
+                (k) =>
+                  html`<option value=${k} ?selected=${k === mode}>
+                    ${translateText(`frontz.mode_${k}`)}
+                  </option>`,
+              )}
+            </select>`
+          : html`<b>${translateText(`frontz.mode_${mode}`)}</b>`
+      }
+      ${does === null ? nothing : html`<p>${translateText(`frontz.${does}`)}</p>`}
+    </div>`;
 };
 
 const cashRule = (n: number) => cash(n).replace(".00", "");
@@ -2106,13 +2118,23 @@ const rulesText = ({ minutes, cash, banned }: Rules) =>
 
 /** The house rules: the host changes them, the others read them. */
 const rulesLine = () => {
-  const words = html`<b>${translateText("frontz.rules")}</b>
-    <span>${rulesText(lobby!.rules)}</span>`;
-  return lobby!.host
-    ? html`<button type="button" class="rules" popovertarget="rules">
-        ${words}
-      </button>`
-    : html`<p class="rules">${words}</p>`;
+  const words = rulesText(lobby!.rules);
+  return html`<h4 id="rules-label">${translateText("frontz.rules")}</h4>
+    ${
+      lobby!.host
+        ? html`<button
+            type="button"
+            class="rules"
+            popovertarget="rules"
+            aria-describedby="rules-label"
+          >
+            ${words}
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              ${svg`<path d="m9 18 6-6-6-6" />`}
+            </svg>
+          </button>`
+        : html`<p class="rules">${words}</p>`
+    }`;
 };
 
 const setRules = (change: Partial<Rules>) => {
@@ -2284,16 +2306,23 @@ const lobbyList = () =>
         <h3 class=${lobby.seats.length > 0 && !lobby.lost ? "live" : ""}>
           ${
             lobby.seats.length > 0 && !lobby.lost
-              ? html`${translateText("frontz.lobby_title")}
-                  <span
-                    >${translateText("frontz.lobby_count", {
-                      n: lobby.seats.length,
-                      max: MAX_PLAYERS,
-                    })}</span
-                  >`
+              ? translateText("frontz.lobby_title")
               : translateText("frontz.lobby_connecting")
           }
         </h3>
+        ${
+          lobby.seats.length > 0
+            ? html`<h4>
+                ${translateText("frontz.lobby_players")}
+                <span
+                  >${translateText("frontz.lobby_count", {
+                    n: lobby.seats.length,
+                    max: MAX_PLAYERS,
+                  })}</span
+                >
+              </h4>`
+            : nothing
+        }
         <ul>
           ${lobby.seats.map(
             (s, i) =>
@@ -2339,7 +2368,8 @@ const lobbyList = () =>
         ${lobby.host ? versionNote() : nothing}
         ${
           lobby.host
-            ? html`<button type="button" class="primary" @click=${copyInvite}>
+            ? html`<h4>${translateText("frontz.lobby_invite")}</h4>
+                <button type="button" class="primary" @click=${copyInvite}>
                   ${translateText(copied ? "frontz.lobby_copied" : "frontz.lobby_copy")}
                 </button>
                 <button type="button" class="show-qr" popovertarget="qr">
@@ -2446,6 +2476,26 @@ const styleSelect = () =>
 /** The board has a tile for every letter of the longest name. */
 const LONGEST = Math.max(...CITIES.map((c) => c.name.length));
 
+/** The city's name on a departure board, an arrow at each end. The list lies over the name, unseen, so a click there opens it. */
+const cityBoard = () =>
+  html`<div class="city">
+    ${cityArrow(-1)}
+    <div class="face">
+      <h2 aria-label=${pick.city.name}>
+        <flap-board
+          aria-hidden="true"
+          cells=${LONGEST}
+          text=${pick.city.name}
+        ></flap-board>
+      </h2>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        ${svg`<path d="m6 9 6 6 6-6" />`}
+      </svg>
+      ${citySelect()}
+    </div>
+    ${cityArrow(1)}
+  </div>`;
+
 /** This build, by when it was made, in UTC: the same for everyone who has it. */
 const BUILD = `v${new Date(__VERSION__).toISOString().slice(0, 16).replace(/[-T]/g, ".").replace(":", "")}`;
 
@@ -2462,52 +2512,45 @@ const menu = () =>
         </div>
       </header>
       <form class=${leaving === null ? "" : "away"} novalidate @submit=${start}>
-        <div class="top">
-          <h2 aria-label=${pick.city.name}>
-            <flap-board
-              aria-hidden="true"
-              cells=${LONGEST}
-              text=${pick.city.name}
-            ></flap-board>
-          </h2>
+        <div class="over">
+          <p class="blurb">${(leaving ?? pick.city).blurb}</p>
           ${lobbyList()}
         </div>
-        <div class="pitch">
-          <p>${(leaving ?? pick.city).blurb}</p>
-          ${
-            lobby !== null || linkInHash() !== undefined
-              ? nothing
-              : html`<button
-                  type="button"
-                  class="invite"
-                  ?disabled=${connecting || starting}
-                  @click=${() => enterLobby()}
-                >
-                  ${translateText(
-                    connecting
-                      ? "frontz.lobby_connecting"
-                      : "frontz.lobby_open",
-                  )}
-                </button>`
-          }
-          <button
-            type="button"
-            class="gang"
-            popovertarget="gang"
-            title=${translateText("frontz.menu_change")}
-          >
-            <i style="--c:${css(COLORS[pick.color])}"></i>
-            <b>${myName()}</b>
-            <span
-              >${translateText("frontz.menu_rivals", { level: LEVELS[pick.level][1] })}${lobby === null && rulesText(pick.rules) !== translateText("frontz.rules_standard") ? ` · ${rulesText(pick.rules)}` : ""}</span
+        <div class="top">
+          ${cityBoard()}
+          <div class="pitch">
+            ${
+              lobby !== null || linkInHash() !== undefined
+                ? nothing
+                : html`<button
+                    type="button"
+                    class="invite"
+                    ?disabled=${connecting || starting}
+                    @click=${() => enterLobby()}
+                  >
+                    ${translateText(
+                      connecting
+                        ? "frontz.lobby_connecting"
+                        : "frontz.lobby_open",
+                    )}
+                  </button>`
+            }
+            <button
+              type="button"
+              class="gang"
+              popovertarget="gang"
+              title=${translateText("frontz.menu_change")}
             >
-          </button>
-          ${mainButton()}
+              <i style="--c:${css(COLORS[pick.color])}"></i>
+              <b>${myName()}</b>
+              <span
+                >${translateText("frontz.menu_rivals", { level: LEVELS[pick.level][1].toLowerCase() })}${lobby === null && rulesText(pick.rules) !== translateText("frontz.rules_standard") ? ` · ${rulesText(pick.rules)}` : ""}</span
+              >
+            </button>
+            ${mainButton()}
+          </div>
         </div>
         <div class="foot">
-          <div class="cities">
-            ${cityArrow(-1)}${citySelect()}${cityArrow(1)}
-          </div>
           <p class="credits">
             <a
               href="https://github.com/openfrontio/OpenFrontIO"
