@@ -110,6 +110,24 @@ export function newGame(
   };
 }
 
+/** Whether any other player here can still win. */
+export function friendsFighting(
+  view: Pick<GameView, "gameOver" | "inSpawnPhase" | "playerViews">,
+  players: Pick<Player, "clientID">[],
+  me: string,
+) {
+  if (view.gameOver()) return false;
+  const friends = new Set(players.map((p) => p.clientID));
+  friends.delete(me);
+  return view.playerViews().some(
+    (p) =>
+      friends.has(p.clientID() ?? "") &&
+      !p.isDisconnected() &&
+      // Nobody has any turf until they pick a corner.
+      (p.isAlive() || view.inSpawnPhase()),
+  );
+}
+
 /**
  * Browsers slow the timers of a tab in the background to one a second. The
  * host's tab keeps time for everyone, so its timer runs in a worker.
@@ -239,6 +257,14 @@ export class Match {
     }
     o.shared?.loaded();
     return m;
+  }
+
+  /** Host: leaving now would end the match for a friend still in it. */
+  get neededByFriends() {
+    return (
+      this.shared?.host === true &&
+      friendsFighting(this.view, this.info.players, this.clientID)
+    );
   }
 
   get paused() {

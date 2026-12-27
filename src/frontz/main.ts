@@ -664,6 +664,16 @@ async function begin(stage?: Stage, shared?: Shared) {
   paint();
 }
 
+/** The player's own choice to go. The host's takes everyone along, so it asks. */
+function askToLeave() {
+  if (
+    match?.neededByFriends === true &&
+    !confirm(translateText("frontz.lobby_leave_ends"))
+  )
+    return;
+  leave();
+}
+
 function leave() {
   if (import.meta.env.DEV) remember(null);
   match?.stop();
@@ -2769,7 +2779,7 @@ function hud(m: Match) {
       >
         ?
       </button>
-      <button @click=${leave}>Leave</button>
+      <button @click=${askToLeave}>Leave</button>
     </div>
     ${hint(m)}
     <div class="feed" role="log">
@@ -2792,11 +2802,18 @@ function hud(m: Match) {
             <p>
               ${m.result.won ? `${me?.displayName() ?? myName()} took it in ${clock(m.result.seconds)}.` : `${m.result.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
               ${pick.urlas ? say(m.result.won ? "won" : "lost") : nothing}
+              ${m.neededByFriends ? translateText("frontz.lobby_needed") : nothing}
             </p>
             <div class="row">
-              <button class="primary" @click=${leave}>New war</button>
+              ${
+                m.neededByFriends
+                  ? nothing
+                  : html`<button class="primary" @click=${askToLeave}>
+                      New war
+                    </button>`
+              }
               <button
-                class="secondary"
+                class=${m.neededByFriends ? "primary" : "secondary"}
                 @click=${() => {
                   endSeen = true;
                   paint();

@@ -69,6 +69,8 @@
     "lobby_host": "Host",
     "lobby_latest": "You have the latest version.",
     "lobby_leave": "Leave lobby",
+    "lobby_leave_ends": "Your friends are still playing. If you leave, the match ends for everyone. Leave anyway?",
+    "lobby_needed": "Your friends are still fighting, and the match runs in your browser. Stay until they finish.",
     "lobby_newer": "The host has an older version of the game. Ask them to reload their page and send you a new invite link.",
     "lobby_offline": "None of the public servers that connect players answered. Check your connection. We'll keep trying.",
     "lobby_older": "The host has a newer version of the game. Reload this page, then open the invite link again.",

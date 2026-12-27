@@ -14,6 +14,7 @@ import {
   upToDate,
   type Wire,
 } from "../src/frontz/lobby";
+import { friendsFighting } from "../src/frontz/match";
 import { scriptedGameStart } from "./util/ScriptedGame";
 
 /** Browsers on one table: what one sends arrives at the other as plain JSON. */
@@ -230,6 +231,39 @@ describe("Frontz lobby", () => {
     host.lobby.close();
     expect(b.on.closed).toHaveBeenCalledWith("gone");
   });
+});
+
+test("the host is needed only while a friend can still win", () => {
+  const needed = (o: {
+    id?: string;
+    alive?: boolean;
+    gone?: boolean;
+    over?: boolean;
+    spawning?: boolean;
+  }) =>
+    friendsFighting(
+      {
+        gameOver: () => o.over ?? false,
+        inSpawnPhase: () => o.spawning ?? false,
+        playerViews: () =>
+          [
+            {
+              clientID: () => o.id ?? "friend",
+              isAlive: () => o.alive ?? true,
+              isDisconnected: () => o.gone ?? false,
+            },
+          ] as never,
+      },
+      [{ clientID: "host" }, { clientID: "friend" }],
+      "host",
+    );
+  expect(needed({})).toBe(true);
+  expect(needed({ alive: false, spawning: true })).toBe(true);
+  expect(needed({ alive: false })).toBe(false);
+  expect(needed({ gone: true })).toBe(false);
+  expect(needed({ over: true })).toBe(false);
+  expect(needed({ id: "host" })).toBe(false);
+  expect(needed({ id: "a rival gang" })).toBe(false);
 });
 
 test("the host learns whether friends would get the same version", async () => {
