@@ -8,6 +8,8 @@ export interface CityDef {
   blurb: string;
   /** Where the menu's camera rests, in tiles. */
   view: { x: number; y: number };
+  /** A station from there, live. Over https and not HLS, or browsers refuse it. */
+  radio: { name: string; url: string };
 }
 
 export const CITIES: CityDef[] = [
@@ -16,6 +18,10 @@ export const CITIES: CityDef[] = [
     mapId: "FrontzParnu",
     name: "Pärnu",
     view: { x: 450, y: 390 },
+    radio: {
+      name: "Tre Raadio Pärnu",
+      url: "https://cdn.treraadio.ee/parnu",
+    },
     blurb:
       "The whole town, beach to bog, split by one river. No bridges: cross by boat or hold your bank.",
   },
@@ -24,6 +30,10 @@ export const CITIES: CityDef[] = [
     mapId: "FrontzTartu",
     name: "Tartu",
     view: { x: 600, y: 450 },
+    radio: {
+      name: "Raadio Elmar",
+      url: "https://router.euddn.net/8103046e16b71d15d692b57c187875c7/elmar.aac",
+    },
     blurb:
       "A student town on a slow river. Pick a side, then fight for the bridges.",
   },
@@ -32,6 +42,10 @@ export const CITIES: CityDef[] = [
     mapId: "FrontzTallinn",
     name: "Tallinn",
     view: { x: 620, y: 460 },
+    radio: {
+      name: "Raadio 2",
+      url: "https://icecast.err.ee/raadio2.mp3",
+    },
     blurb:
       "A walled old town in the middle of everything. Hard to take, harder to leave.",
   },
@@ -39,15 +53,23 @@ export const CITIES: CityDef[] = [
     key: "newyork",
     mapId: "FrontzNewYork",
     name: "New York",
-    view: { x: 430, y: 480 },
+    view: { x: 450, y: 640 },
+    radio: {
+      name: "WKCR 89.9",
+      url: "https://wkcr.streamguys1.com/live",
+    },
     blurb:
-      "Two boroughs, three bridges. Whoever holds the crossings holds the city.",
+      "Four bridges over the East River, none over the Hudson. Whoever holds the crossings holds the city.",
   },
   {
     key: "hongkong",
     mapId: "FrontzHongKong",
     name: "Hong Kong",
     view: { x: 650, y: 262 },
+    radio: {
+      name: "RTHK Radio 2",
+      url: "https://stm2.rthk.hk/radio2",
+    },
     blurb: "One harbour, no bridges. Cross by boat or hold your shore.",
   },
   {
@@ -55,6 +77,10 @@ export const CITIES: CityDef[] = [
     mapId: "FrontzIstanbul",
     name: "Istanbul",
     view: { x: 420, y: 570 },
+    radio: {
+      name: "İstanbul'un Sesi",
+      url: "https://yayin.radyomadyo.com:9180/stream",
+    },
     blurb:
       "Two continents, two bridges, and an inlet through the middle. Shut a crossing and you cut the city in half.",
   },
@@ -63,6 +89,10 @@ export const CITIES: CityDef[] = [
     mapId: "FrontzStockholm",
     name: "Stockholm",
     view: { x: 620, y: 440 },
+    radio: {
+      name: "P4 Stockholm",
+      url: "https://live1.sr.se/p4sth-mp3-96",
+    },
     blurb:
       "Fourteen islands and a lock between two waters. The bridges decide everything.",
   },
@@ -71,6 +101,10 @@ export const CITIES: CityDef[] = [
     mapId: "FrontzSeoul",
     name: "Seoul",
     view: { x: 560, y: 500 },
+    radio: {
+      name: "Verdi Radio",
+      url: "https://radio.verthi.me/stream/kr-music.aac",
+    },
     blurb:
       "One wide river, mountains all around. Hold your bank, then pick where to cross.",
   },
@@ -79,6 +113,10 @@ export const CITIES: CityDef[] = [
     mapId: "FrontzCopenhagen",
     name: "Copenhagen",
     view: { x: 600, y: 450 },
+    radio: {
+      name: "Radio Jazz Copenhagen",
+      url: "https://asima.out.airtime.pro:8000/radiojazzcopenhagen_a",
+    },
     blurb:
       "One harbour down the middle, canals and lakes on the sides. Hold a bridge or bring a boat.",
   },
@@ -87,6 +125,10 @@ export const CITIES: CityDef[] = [
     mapId: "FrontzMalta",
     name: "Malta",
     view: { x: 900, y: 580 },
+    radio: {
+      name: "89.7 Bay",
+      url: "https://stream.v3.network/proxy/897bay/stream.mp3",
+    },
     blurb:
       "Two big islands and a small one between them. No bridges: every crossing is by boat.",
   },

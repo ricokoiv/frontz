@@ -1,97 +1,132 @@
 {
   "name": "New York",
   "country": "United States",
-  "blurb": "Two boroughs, three bridges. Whoever holds the crossings holds the city.",
+  "blurb": "Four bridges over the East River, none over the Hudson. Whoever holds the crossings holds the city.",
   "places": [
     {
-      "name": "Brooklyn Navy Yard",
-      "x": 1000,
-      "y": 817
-    },
-    {
-      "name": "Battery Park City",
-      "x": 127,
-      "y": 491
-    },
-    {
-      "name": "Whitehall",
-      "x": 203,
-      "y": 641
-    },
-    {
       "name": "Financial District",
-      "x": 288,
-      "y": 584
-    },
-    {
-      "name": "Lower Manhattan",
-      "x": 370,
-      "y": 421
+      "x": 365,
+      "y": 669
     },
     {
       "name": "Tribeca",
-      "x": 288,
-      "y": 370
-    },
-    {
-      "name": "Hudson Square",
-      "x": 316,
-      "y": 52
-    },
-    {
-      "name": "Seaport",
-      "x": 426,
-      "y": 596
-    },
-    {
-      "name": "Civic Center",
-      "x": 433,
-      "y": 417
-    },
-    {
-      "name": "Two Bridges",
-      "x": 648,
-      "y": 484
-    },
-    {
-      "name": "Dumbo",
-      "x": 692,
-      "y": 717
-    },
-    {
-      "name": "Little Italy",
-      "x": 522,
-      "y": 262
-    },
-    {
-      "name": "Chinatown",
-      "x": 563,
-      "y": 339
-    },
-    {
-      "name": "SoHo",
-      "x": 510,
-      "y": 161
-    },
-    {
-      "name": "University Village",
-      "x": 507,
-      "y": 48
-    },
-    {
-      "name": "NoHo",
-      "x": 611,
-      "y": 78
+      "x": 371,
+      "y": 581
     },
     {
       "name": "Lower East Side",
-      "x": 762,
-      "y": 354
+      "x": 504,
+      "y": 601
     },
     {
-      "name": "Alphabet City",
-      "x": 915,
-      "y": 99
+      "name": "Greenwich Village",
+      "x": 413,
+      "y": 462
+    },
+    {
+      "name": "Chelsea",
+      "x": 413,
+      "y": 359
+    },
+    {
+      "name": "Midtown",
+      "x": 534,
+      "y": 292
+    },
+    {
+      "name": "Hell's Kitchen",
+      "x": 467,
+      "y": 223
+    },
+    {
+      "name": "Central Park",
+      "x": 594,
+      "y": 140
+    },
+    {
+      "name": "Upper East Side",
+      "x": 681,
+      "y": 144
+    },
+    {
+      "name": "Roosevelt Island",
+      "x": 721,
+      "y": 239
+    },
+    {
+      "name": "Astoria",
+      "x": 883,
+      "y": 215
+    },
+    {
+      "name": "Long Island City",
+      "x": 745,
+      "y": 363
+    },
+    {
+      "name": "Sunnyside",
+      "x": 901,
+      "y": 382
+    },
+    {
+      "name": "Maspeth",
+      "x": 974,
+      "y": 541
+    },
+    {
+      "name": "Ridgewood",
+      "x": 1016,
+      "y": 704
+    },
+    {
+      "name": "Bushwick",
+      "x": 907,
+      "y": 768
+    },
+    {
+      "name": "Greenpoint",
+      "x": 708,
+      "y": 490
+    },
+    {
+      "name": "Williamsburg",
+      "x": 684,
+      "y": 629
+    },
+    {
+      "name": "Bedford-Stuyvesant",
+      "x": 769,
+      "y": 836
+    },
+    {
+      "name": "Downtown Brooklyn",
+      "x": 504,
+      "y": 788
+    },
+    {
+      "name": "Park Slope",
+      "x": 546,
+      "y": 875
+    },
+    {
+      "name": "Governors Island",
+      "x": 317,
+      "y": 812
+    },
+    {
+      "name": "Jersey City",
+      "x": 148,
+      "y": 573
+    },
+    {
+      "name": "Hoboken",
+      "x": 226,
+      "y": 378
+    },
+    {
+      "name": "Union City",
+      "x": 232,
+      "y": 196
     }
   ]
 }

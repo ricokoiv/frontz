@@ -1,4 +1,5 @@
-/** All of the game's sound, made in the browser: there are no audio files. */
+/** All of the game's sound, made in the browser. Only the radio comes from outside. */
+import { CITIES } from "./cities";
 import { isDay } from "./day";
 
 let ctx: AudioContext | undefined;
@@ -60,7 +61,7 @@ function loop(c: AudioContext, type: BiquadFilterType, hz: number, q = 0.7) {
 }
 
 /** How much of each there is, as the player set it: 0 is none, 1 is as made, 2 the most. */
-export type Ambience = "traffic" | "birds";
+export type Ambience = "traffic" | "birds" | "radio";
 const amount = (key: string) => {
   const kept = Number(localStorage.getItem(`frontz-${key}`) ?? 1);
   return kept >= 0 && kept <= 2 ? kept : 1;
@@ -68,17 +69,62 @@ const amount = (key: string) => {
 const mix: Record<Ambience, number> = {
   traffic: amount("traffic"),
   birds: amount("birds"),
+  radio: amount("radio"),
 };
 export const mixOf = (what: Ambience) => mix[what];
+
+/** Which are switched on. Each keeps its level while it is off. */
+const on: Record<Ambience, boolean> = {
+  traffic: localStorage.getItem("frontz-traffic-on") !== "0",
+  birds: localStorage.getItem("frontz-birds-on") !== "0",
+  // Off until asked for: tuning in tells the station the player's address.
+  radio: localStorage.getItem("frontz-radio-on") === "1",
+};
+export const isOn = (what: Ambience) => on[what];
+const heard = (what: Ambience) => (on[what] ? mix[what] : 0);
+
+export function setOn(what: Ambience, to: boolean) {
+  on[what] = to;
+  localStorage.setItem(`frontz-${what}-on`, to ? "1" : "0");
+  setLight();
+  tune();
+}
 
 export function setMix(what: Ambience, level: number) {
   mix[what] = level;
   localStorage.setItem(`frontz-${what}`, String(level));
   setLight();
+  tune();
 }
 
+/** The city's own radio, live. It skips the mixer, which most stations forbid. */
+export const radio = new Audio();
+export const station = () => CITIES.find((c) => c.key === city)?.radio;
+
+/** Plays the station of the city on screen, in other tabs too, or lets go of it: a paused stream falls behind. */
+function tune() {
+  const url = station()?.url;
+  if (muted || heard("radio") === 0 || url === undefined) {
+    if (!radio.hasAttribute("src")) return;
+    radio.removeAttribute("src");
+    radio.load();
+    return;
+  }
+  // ponytail: iPhones ignore this and play at full volume, so there it is on or off.
+  radio.volume = mix.radio / 2;
+  if (radio.getAttribute("src") !== url) radio.src = url;
+  // Refused before the first click, which then tries again.
+  if (radio.paused) radio.play().catch(() => {});
+}
+
+/** Whether it is still looking for the station. */
+export const isTuning = () =>
+  !radio.paused &&
+  radio.error === null &&
+  radio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
+
 /** How loud the traffic is: by day it leaves room for the birds. */
-const traffic = () => mix.traffic * (isDay() ? 0.45 : 1);
+const traffic = () => heard("traffic") * (isDay() ? 0.45 : 1);
 
 /** Call when day and night change over. */
 export function setLight() {
@@ -88,6 +134,7 @@ export function setLight() {
 
 /** Browsers only allow sound after a click or key, so the first one builds it. */
 function open() {
+  tune();
   if (muted) return;
   if (ctx !== undefined) {
     if (ctx.state === "suspended" && !document.hidden) void ctx.resume();
@@ -316,7 +363,7 @@ function birds() {
 
 /** One bird, if it's day. More birds are both more often and louder. */
 export function sing() {
-  if (ctx?.state !== "running" || !isDay() || mix.birds === 0) return;
+  if (ctx?.state !== "running" || !isDay() || heard("birds") === 0) return;
   const loud = Math.sqrt(mix.birds);
   const song = SONGS[Math.floor(Math.random() * SONGS.length)];
   const far = Math.random();
@@ -430,6 +477,7 @@ export function taking(tiles: number) {
 
 export function setCity(key: string) {
   city = key;
+  tune();
 }
 
 /** Streets are louder from close by. */
@@ -447,6 +495,7 @@ export const isMuted = () => muted;
 export function toggleMuted() {
   muted = !muted;
   localStorage.setItem("frontz-muted", muted ? "1" : "0");
+  tune();
   if (muted) void ctx?.suspend();
   else open();
 }

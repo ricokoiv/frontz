@@ -4,62 +4,88 @@
   "name": "Frontz New York",
   "translation_key": "map.frontznewyork",
   "display_name": "New York",
-  "categories": ["fictional"],
-  "description": "Two boroughs, three bridges. Whoever holds the crossings holds the city.",
+  "categories": [
+    "fictional"
+  ],
+  "description": "Four bridges over the East River, none over the Hudson. Whoever holds the crossings holds the city.",
   "custom_tribes": [
     "Ludlow Boys",
-    "Eldridge Six",
     "Mott Street Runners",
     "Pike Slip Crew",
-    "Orchard Lot",
     "Hudson Nights",
-    "Jay Street Few",
-    "Water Street Set",
     "Myrtle Line",
     "Delancey Late",
-    "Grand Street Ten",
     "Pier 35",
     "Rivington Row",
     "Henry Street",
-    "Fulton Hands",
-    "Tillary Crew",
     "Vandam Heads",
-    "Spring Street",
-    "Gold Street",
-    "Cherry Block"
+    "Navy Yard Crew",
+    "Court Street Social",
+    "Canal Street Union",
+    "Bushwick Lofts",
+    "Queens Plaza Few",
+    "Greenpoint Ten",
+    "Maspeth Yards",
+    "Journal Square Set",
+    "Red Hook Cranes",
+    "Roosevelt Tram"
   ],
   "nations": [
     {
       "name": "Bowery Saints",
-      "coordinates": [621, 172]
-    },
-    {
-      "name": "Canal Street Union",
-      "coordinates": [410, 255]
+      "coordinates": [
+        458,
+        565
+      ]
     },
     {
       "name": "Battery Park Firm",
-      "coordinates": [199, 589]
+      "coordinates": [
+        347,
+        661
+      ]
     },
     {
-      "name": "Two Bridges Set",
-      "coordinates": [600, 478]
+      "name": "Columbus Circle Club",
+      "coordinates": [
+        516,
+        200
+      ]
     },
     {
-      "name": "Avenue C Kings",
-      "coordinates": [938, 172]
+      "name": "Yorkville Stoop",
+      "coordinates": [
+        708,
+        128
+      ]
     },
     {
       "name": "Dumbo Exchange",
-      "coordinates": [748, 737]
+      "coordinates": [
+        495,
+        711
+      ]
     },
     {
-      "name": "Navy Yard Crew",
-      "coordinates": [1064, 812]
+      "name": "Williamsburg Rooftops",
+      "coordinates": [
+        708,
+        621
+      ]
     },
     {
-      "name": "Court Street Social",
-      "coordinates": [632, 840]
+      "name": "Astoria Social",
+      "coordinates": [
+        883,
+        215
+      ]
+    },
+    {
+      "name": "Hoboken Ferry Firm",
+      "coordinates": [
+        232,
+        378
+      ]
     }
   ]
 }

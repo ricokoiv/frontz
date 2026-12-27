@@ -1723,7 +1723,19 @@ const soundButton = () => {
   </button>`;
 };
 
-/** How much traffic and birdsong there is. Halfway is as the game was made. */
+/** Which station it is, and why it is quiet if it is. */
+const radioLine = () => {
+  const name = sound.station()?.name ?? "";
+  if (sound.radio.error !== null)
+    return translateText("frontz.sound_radio_off_air", { name });
+  return sound.isTuning()
+    ? translateText("frontz.sound_radio_loading", { name })
+    : name;
+};
+for (const type of ["play", "waiting", "playing", "error", "emptied"])
+  sound.radio.addEventListener(type, () => paint());
+
+/** How much traffic, birdsong and radio there is. Halfway is as the game was made, without radio. */
 const soundPanel = () =>
   html`<section
     id="mix"
@@ -1731,28 +1743,47 @@ const soundPanel = () =>
     popover
     aria-label=${translateText("frontz.sound")}
   >
-    ${(["traffic", "birds"] as const).map((what) => {
+    ${(["traffic", "birds", "radio"] as const).map((what) => {
       const share = Math.round(sound.mixOf(what) * 50);
-      return html`<label>
-        <span>${translateText(`frontz.sound_${what}`)}</span
-        ><b class="num">${share}%</b>
-        <input
-          type="range"
-          min="0"
-          max="100"
-          .value=${String(share)}
-          style="--v:${share}%"
-          ?disabled=${sound.isMuted()}
-          @input=${(e: InputEvent) => {
-            const to = Number((e.target as HTMLInputElement).value);
-            sound.setMix(what, to / 50);
-            paint();
-          }}
-          @change=${() => {
-            if (what === "birds") sound.sing();
-          }}
-        />
-      </label>`;
+      const name = translateText(`frontz.sound_${what}`);
+      return html`<div>
+        <label>
+          <input
+            type="checkbox"
+            role="switch"
+            .checked=${sound.isOn(what)}
+            ?disabled=${sound.isMuted()}
+            @change=${(e: Event) => {
+              sound.setOn(what, (e.target as HTMLInputElement).checked);
+              if (what === "birds") sound.sing();
+              paint();
+            }}
+          />${name}
+        </label>
+        ${
+          sound.isOn(what)
+            ? html`<b class="num">${share}%</b>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  aria-label=${name}
+                  .value=${String(share)}
+                  style="--v:${share}%"
+                  ?disabled=${sound.isMuted()}
+                  @input=${(e: InputEvent) => {
+                    const to = Number((e.target as HTMLInputElement).value);
+                    sound.setMix(what, to / 50);
+                    paint();
+                  }}
+                  @change=${() => {
+                    if (what === "birds") sound.sing();
+                  }}
+                />`
+            : ""
+        }
+        ${what === "radio" && sound.isOn(what) ? html`<small role="status">${radioLine()}</small>` : ""}
+      </div>`;
     })}
     <button type="button" class="secondary" @click=${toggleSound}>
       ${translateText(
