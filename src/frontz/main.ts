@@ -540,6 +540,9 @@ let latest: boolean | undefined;
 /** From the click or the link until the lobby is there. */
 let connecting = false;
 
+/** Guest: a match that came in while another was still loading. */
+let next: Shared | undefined;
+
 const events: LobbyEvents = {
   change() {
     if (lobby?.host === false && match === null) {
@@ -550,6 +553,10 @@ const events: LobbyEvents = {
     paint();
   },
   start(shared) {
+    if (starting) {
+      next = shared;
+      return;
+    }
     // The lobby is already on to this next match.
     if (match !== null) leave(false);
     void begin(undefined, shared);
@@ -711,6 +718,11 @@ async function begin(stage?: Stage, shared?: Shared) {
     problem = err instanceof Error ? err.message : String(err);
   }
   starting = false;
+  if (next !== undefined && lobby !== null) {
+    const shared = next;
+    next = undefined;
+    events.start(shared);
+  }
   paint();
 }
 
@@ -2806,6 +2818,11 @@ function hint(m: Match) {
         <i style="--t:var(--slow)"></i>${translateText("frontz.terrain_slow")}
       </p>
     </section>`;
+  if (lobby?.lost === true && m.result === null)
+    return html`<section class="hint" role="status">
+      <h2>${translateText("frontz.lobby_lost")}</h2>
+      <p>${translateText("frontz.lobby_lost_does")}</p>
+    </section>`;
   if (m.paused && m.shared?.host === false)
     return html`<section class="hint">
       <h2>${translateText("frontz.lobby_paused")}</h2>
@@ -2816,6 +2833,8 @@ function hint(m: Match) {
       <h2>${say("paused")}</h2>
       <p>${say("paused_does")}</p>
     </section>`;
+  // Coming back to a match: where it stands is known in a moment.
+  if (m.shared?.resume !== undefined && v.ticks() === 0) return nothing;
   if (v.inSpawnPhase()) {
     const left = Math.max(
       0,

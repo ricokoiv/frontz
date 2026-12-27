@@ -156,6 +156,17 @@ function steadyTimer(tick: () => void, ms: number): () => void {
   return () => w.terminate();
 }
 
+/** A game as text, for a player who comes back to it. */
+const pack = (bytes: Uint8Array) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1]);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+  });
+const unpack = (text: string) =>
+  Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
 /** The engine's messages about boats, by their key and the unit they name. */
 const BOAT_NEWS: Partial<Record<string, Match["boats"][number]["what"]>> = {
   "events_display.unit_destroyed unit_type.warship": "speedboat_sunk",
@@ -187,6 +198,8 @@ export class Match {
   private stopTimer = () => {};
   private stopped = false;
   private halted = false;
+  /** Host: no turns while a returning player's copy of the game is made. */
+  private copying = false;
   /** Guest: turns that came in, until it's their turn. */
   private inbox = new Map<number, Turn>();
   /** Checksums seen once, here or at the host, waiting for the other. */
@@ -224,10 +237,15 @@ export class Match {
       ]);
     const staged = await stage?.(fresh);
     const info = staged?.info ?? fresh;
+    const resume = o.shared?.resume;
     const { clientID, username } =
       info.players.find((p) => p.clientID === o.shared?.clientID) ??
       info.players[0];
-    const worker = new WorkerClient(info, clientID, staged?.snapshot);
+    const worker = new WorkerClient(
+      info,
+      clientID,
+      resume === undefined ? staged?.snapshot : unpack(resume.snapshot),
+    );
     const [terrain] = await Promise.all([
       loadCachedTerrainMap(info.config.gameMap, info.config.gameMapSize),
       worker.initialize(),
@@ -255,6 +273,7 @@ export class Match {
       onError,
     );
     m.picked = staged !== undefined;
+    m.turn = resume?.turn ?? 0;
     worker.start((gu) => {
       if ("errMsg" in gu) {
         m.stop();
@@ -295,6 +314,10 @@ export class Match {
       this.follow(this.shared);
       return;
     }
+    // Between two turns: what comes after is in the turns they get from here on.
+    if (this.shared?.returning() && this.done === this.turn && !this.copying)
+      void this.bringBack(this.shared);
+    if (this.copying) return;
     const now = performance.now();
     // One turn at a time, so a slow machine slows the game instead of lagging it.
     if (
@@ -319,6 +342,18 @@ export class Match {
     this.worker.sendTurn(turn);
     this.shared?.pass(turn, this.check);
     this.check = undefined;
+  }
+
+  private async bringBack(shared: Shared) {
+    this.copying = true;
+    let game: string | null = null;
+    try {
+      if (!this.view.gameOver()) game = await pack(await this.snapshot());
+    } catch (e) {
+      console.error("Couldn't bring a player back:", e);
+    }
+    shared.bringBack(game, this.turn);
+    this.copying = false;
   }
 
   /** Guest: plays the host's turns, in order, as fast as they come. */
@@ -422,6 +457,8 @@ export class Match {
   private apply(gu: GameUpdateViewData) {
     this.done++;
     this.view.update(gu);
+    if (this.done === 1 && this.shared?.resume !== undefined)
+      this.picked = this.me?.hasSpawned() ?? false;
     const mine = this.me?.smallID() ?? -1;
     const name = (id: number) => {
       const p = this.view.playerBySmallID(id);

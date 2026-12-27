@@ -11,8 +11,12 @@ import {
 import {
   type GameConfig,
   GameStartInfoSchema,
+  type StampedIntent,
 } from "@openfront/engine-api/Schemas";
-import { createGameRunner } from "@openfront/engine/GameRunner";
+import {
+  createGameRunner,
+  createGameRunnerFromSnapshot,
+} from "@openfront/engine/GameRunner";
 import fs from "fs";
 import { CITIES } from "../src/frontz/cities";
 import type { Mode } from "../src/frontz/lobby";
@@ -24,6 +28,14 @@ vi.stubGlobal("location", { search: "" });
 const city = CITIES.find((c) => c.mapId === "FrontzZurich")!;
 const dir = "resources/maps/frontzzurich";
 const read = (f: string) => new Uint8Array(fs.readFileSync(`${dir}/${f}`));
+
+const files = () => ({
+  map: GameMapType.FrontzZurich,
+  mapSize: GameMapSize.Normal,
+  manifest: JSON.parse(fs.readFileSync(`${dir}/manifest.json`, "utf8")),
+  mapBin: read("map.bin"),
+  map4xBin: read("map4x.bin"),
+});
 
 /** A match in Zürich with the players on these sides. */
 async function open(
@@ -45,28 +57,17 @@ async function open(
   // Guests get it over the wire.
   expect(GameStartInfoSchema.safeParse(info).success).toBe(true);
   const wins: WinUpdate[] = [];
-  const runner = await createGameRunner(
-    info,
-    undefined,
-    {
-      map: GameMapType.FrontzZurich,
-      mapSize: GameMapSize.Normal,
-      manifest: JSON.parse(fs.readFileSync(`${dir}/manifest.json`, "utf8")),
-      mapBin: read("map.bin"),
-      map4xBin: read("map4x.bin"),
-    },
-    (gu) => {
-      if ("errMsg" in gu) throw new Error(gu.errMsg);
-      wins.push(...gu.updates[GameUpdateType.Win]);
-    },
-  );
+  const runner = await createGameRunner(info, undefined, files(), (gu) => {
+    if ("errMsg" in gu) throw new Error(gu.errMsg);
+    wins.push(...gu.updates[GameUpdateType.Win]);
+  });
   const { game } = runner;
   const teams = (type: PlayerType) =>
     game
       .allPlayers()
       .filter((p) => p.type() === type)
       .map((p) => p.team());
-  return { runner, game, wins, teams };
+  return { info, runner, game, wins, teams };
 }
 
 test("players get the side they picked, and AI gangs even it out", async () => {
@@ -129,4 +130,41 @@ test("a side wins with everyone on it", async () => {
     runner.executeNextTick();
   }
   expect(wins[0]?.winner).toEqual(["team", "Red", "PLAYER00", "PLAYER01"]);
+});
+
+test("who comes back gets the very same game", async () => {
+  const { info, runner } = await open("two", [0, 1]);
+  let turnNumber = 0;
+  const clientID = "PLAYER01";
+  const gone = (isDisconnected: boolean) =>
+    [{ type: "mark_disconnected", isDisconnected, clientID }] as const;
+  const play = (
+    r: typeof runner,
+    n: number,
+    intents: readonly StampedIntent[] = [],
+  ) => {
+    r.addTurn({ turnNumber: n, intents: [...intents] });
+    r.executeNextTick();
+  };
+  const land = [...Array(1200 * 900).keys()].find(
+    (t) => runner.game.isLand(t) && !runner.game.hasOwner(t),
+  )!;
+  play(runner, turnNumber++, [{ type: "spawn", tile: land, clientID }]);
+  while (turnNumber < 400) play(runner, turnNumber++);
+  play(runner, turnNumber++, gone(true));
+  const copy = await createGameRunnerFromSnapshot(
+    info,
+    runner.snapshot(),
+    clientID,
+    files(),
+    () => {},
+  );
+  // As the worker does for a page that starts from a snapshot.
+  copy.game.queueViewResync();
+  for (let i = 0; i < 200; i++, turnNumber++)
+    for (const r of [runner, copy])
+      play(r, turnNumber, i === 0 ? gone(false) : []);
+  expect(copy.game.playerByClientID(clientID)?.isDisconnected()).toBe(false);
+  expect(copy.game.ticks()).toBe(runner.game.ticks());
+  expect(Buffer.compare(copy.snapshot(), runner.snapshot())).toBe(0);
 });
