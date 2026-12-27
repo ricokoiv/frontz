@@ -1302,20 +1302,13 @@ flap-board .lower {
   height: 32px;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 10px;
-  /* The clock's buttons sit in the bar's right end: --clock keeps them clear. */
-  --clock: 494px;
-  padding: 0 var(--clock) 0 var(--side);
+  /* The clock's buttons sit in the bar's right end: keep them clear. */
+  padding: 0 494px 0 var(--side);
   background: var(--black);
   border-bottom: 1px solid var(--faint);
   font-size: 12px;
   white-space: nowrap;
-}
-/* As much on the left, so the line is centred; it gives way first. */
-.hint::before {
-  content: "";
-  flex: 0 9999 calc(var(--clock) - var(--side) - 10px);
 }
 /* Fills up until the war starts. A tick is a tenth of a second. */
 .hint .countdown {
@@ -1853,7 +1846,6 @@ flap-board .lower {
     font-size: 11px;
   }
   .hint {
-    justify-content: start;
     top: 40px;
     height: auto;
     min-height: 32px;
@@ -1861,9 +1853,6 @@ flap-board .lower {
     padding: 6px var(--side);
     gap: 0 10px;
     white-space: normal;
-  }
-  .hint::before {
-    display: none;
   }
   .control + .standings ~ .hint {
     top: 77px;
