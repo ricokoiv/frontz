@@ -24,6 +24,9 @@ import { generateID } from "@openfront/shared/SharedUtil";
 import { z } from "zod";
 
 export const MAX_PLAYERS = 8;
+/** Who fights whom, and how many sides there are to pick from. */
+export const MODES = { ffa: 0, two: 2, three: 3, four: 4, city: 0 } as const;
+export type Mode = keyof typeof MODES;
 /** How long the first turn waits for players whose city is still loading. */
 const LOAD_MS = 15_000;
 /** Moves one guest can have waiting for the next turn. */
@@ -45,6 +48,7 @@ const GUEST_MOVES = new Set<Intent["type"]>([
   "breakAlliance",
   "donate_troops",
   "donate_gold",
+  "emoji",
 ]);
 
 /**
@@ -78,6 +82,10 @@ const SeatSchema = z.object({
   peer: z.string(),
   name: JoinUsernameSchema,
   color: ColorSchema,
+  /** Which side they're on, in a mode with sides. */
+  side: z.number().int().min(0).max(3),
+  /** Matches won since the lobby opened. */
+  wins: z.number().int().min(0),
 });
 export type Seat = z.infer<typeof SeatSchema>;
 
@@ -92,7 +100,10 @@ const FromGuest = z.discriminatedUnion("t", [
     t: z.literal("hello"),
     name: JoinUsernameSchema,
     color: ColorSchema,
+    // Keeps a player's score when they reload. Only the host ever sees it.
+    who: z.string().min(1).max(40),
   }),
+  z.object({ t: z.literal("side"), side: z.number().int().min(0).max(3) }),
   z.object({ t: z.literal("loaded") }),
   z.object({ t: z.literal("move"), intent: IntentSchema }),
   z.object({ t: z.literal("out") }),
@@ -103,6 +114,7 @@ const FromHost = z.discriminatedUnion("t", [
     seats: SeatSchema.array().max(MAX_PLAYERS),
     city: z.string(),
     level: z.number().int(),
+    mode: z.enum(Object.keys(MODES) as [Mode, ...Mode[]]),
     playing: z.boolean(),
   }),
   z.object({ t: z.literal("full") }),
@@ -153,6 +165,8 @@ export interface Shared {
   moves(): StampedIntent[];
   /** Host: hands a turn to everyone. */
   pass(turn: Turn, check?: Check): void;
+  /** Host: they won, together if it's more than one, so their scores go up. */
+  won(clientIDs: string[]): void;
   /** Host: stops or resumes the match for everyone. */
   pause(on: boolean): void;
   /** Guest: a move of this player's. */
@@ -179,11 +193,19 @@ export class Lobby {
   seats: Seat[] = [];
   city = "";
   level = 1;
+  mode: Mode = "ffa";
   playing = false;
   /** Host: who has the same version. Nobody else gets a seat. */
   private same = new Set<string>();
   /** Host: what each player asked to be. */
-  private wants = new Map<string, { name: string; color: number }>();
+  private wants = new Map<
+    string,
+    { name: string; color: number; who: string; side?: number }
+  >();
+  /** Host: matches won, by `who`. */
+  private wins = new Map<string, number>();
+  /** Host: who plays in this match, by client id. Empty once it is won. */
+  private playersWho = new Map<string, string>();
   /** Host: the client ids of the players still in the match. */
   private inGame = new Map<string, string>();
   private loading = new Set<string>();
@@ -199,6 +221,7 @@ export class Lobby {
     readonly hostPeer: string,
     private on: LobbyEvents,
     private version = __VERSION__,
+    private who = generateID(),
   ) {
     wire.onData = (data, from) => {
       if (!this.host && from !== hostPeer) return;
@@ -229,19 +252,43 @@ export class Lobby {
   }
 
   /** What this player picked in the menu. Tells the others only what changed. */
-  set(p: { name: string; color: number; city: string; level: number }) {
+  set(p: {
+    name: string;
+    color: number;
+    city: string;
+    level: number;
+    mode: Mode;
+  }) {
     if (this.host) {
-      this.wants.set(this.me, { name: p.name, color: p.color });
+      this.wants.set(this.me, {
+        ...this.wants.get(this.me),
+        name: p.name,
+        color: p.color,
+        who: this.who,
+      });
       this.city = p.city;
       this.level = p.level;
+      this.mode = p.mode;
       this.arrange();
       return;
     }
     const said = `${p.color} ${p.name}`;
     if (said === this.said) return;
     this.said = said;
-    this.hello = { t: "hello", name: p.name, color: p.color };
+    this.hello = { t: "hello", name: p.name, color: p.color, who: this.who };
     if (this.connected) this.wire.send(this.hello, this.hostPeer);
+  }
+
+  /** Puts a player on a side: the host anyone, a guest only themself. */
+  takeSide(peer: string, side: number) {
+    if (this.host) {
+      const want = this.wants.get(peer);
+      if (want === undefined || side >= MODES[this.mode]) return;
+      want.side = side;
+      this.arrange();
+      this.on.change();
+    } else if (peer === this.me)
+      this.wire.send({ t: "side", side } satisfies Message, this.hostPeer);
   }
 
   /** Host: starts a match with everyone here. */
@@ -254,9 +301,13 @@ export class Lobby {
         username: s.name,
         clanTag: null,
         isLobbyCreator: s.peer === this.me,
+        ...(MODES[this.mode] > 0 ? { teamIndex: s.side } : {}),
       })),
     );
     const colors = Object.fromEntries(this.seats.map((s) => [id(s), s.color]));
+    this.playersWho = new Map(
+      this.seats.map((s) => [id(s), this.wants.get(s.peer)!.who]),
+    );
     const you = this.inGame.get(this.me)!;
     this.inGame.delete(this.me);
     this.waiting = [];
@@ -308,6 +359,15 @@ export class Lobby {
       moves: () => empty(this.waiting),
       pass: (turn, check) =>
         this.toPlayers({ t: "turn", game: info.gameID, turn, check }),
+      won: (clientIDs) => {
+        const winners = clientIDs.flatMap((c) => this.playersWho.get(c) ?? []);
+        if (!this.host || winners.length === 0) return;
+        this.playersWho.clear();
+        for (const who of winners)
+          this.wins.set(who, (this.wins.get(who) ?? 0) + 1);
+        this.arrange();
+        this.on.change();
+      },
       pause: (on) => {
         game.paused = on;
         this.toPlayers({ t: "pause", on });
@@ -325,6 +385,17 @@ export class Lobby {
 
   /** Host: gives everyone a name and a colour of their own, and tells them. */
   private arrange(asker?: string) {
+    const sizes = Array<number>(MODES[this.mode]).fill(0);
+    const wants = [...this.wants.values()];
+    for (const { side } of wants)
+      if (side !== undefined && side < sizes.length) sizes[side]++;
+    // Whoever has no side yet goes where the fewest are.
+    if (sizes.length > 0)
+      for (const want of wants) {
+        if (want.side !== undefined && want.side < sizes.length) continue;
+        want.side = sizes.indexOf(Math.min(...sizes));
+        sizes[want.side]++;
+      }
     const names = new Set<string>();
     const colors = new Set<number>();
     this.seats = [...this.wants].map(([peer, want]) => {
@@ -334,10 +405,16 @@ export class Lobby {
       for (let c = 0; colors.has(color); c++) color = c;
       names.add(name.toLowerCase());
       colors.add(color);
-      return { peer, name, color };
+      return {
+        peer,
+        name,
+        color,
+        side: sizes.length > 0 ? want.side! : 0,
+        wins: this.wins.get(want.who) ?? 0,
+      };
     });
-    const { seats, city, level, playing } = this;
-    const m: Message = { t: "lobby", seats, city, level, playing };
+    const { seats, city, level, mode, playing } = this;
+    const m: Message = { t: "lobby", seats, city, level, mode, playing };
     const said = JSON.stringify(m);
     // Whoever asks gets an answer, even if nothing changed.
     const news = said !== this.said;
@@ -384,10 +461,16 @@ export class Lobby {
         this.wire.send({ t: "full" } satisfies Message, from);
         return;
       }
-      this.wants.set(from, { name: m.name, color: m.color });
+      this.wants.set(from, {
+        ...this.wants.get(from),
+        name: m.name,
+        color: m.color,
+        who: m.who,
+      });
       this.arrange(from);
       this.on.change();
-    } else if (m.t === "loaded") this.loading.delete(from);
+    } else if (m.t === "side") this.takeSide(from, m.side);
+    else if (m.t === "loaded") this.loading.delete(from);
     else if (m.t === "out") this.drop(from);
     else {
       const clientID = this.inGame.get(from);
@@ -403,8 +486,8 @@ export class Lobby {
     if (!r.success) return;
     const m = r.data;
     if (m.t === "lobby") {
-      const { seats, city, level, playing } = m;
-      Object.assign(this, { seats, city, level, playing });
+      const { seats, city, level, mode, playing } = m;
+      Object.assign(this, { seats, city, level, mode, playing });
       this.on.change();
     } else if (m.t === "full") this.on.closed("full");
     else if (m.t === "start") {
@@ -500,5 +583,8 @@ export async function openLobby(on: LobbyEvents) {
 export async function joinLobby(invite: string, on: LobbyEvents) {
   const [room, host] = invite.split(".");
   if (!room || !host) throw new Error("That invite link is incomplete");
-  return new Lobby(await connect(room), host, on);
+  // A reload stays the same player; another tab is someone else.
+  const who = sessionStorage.getItem("frontz-who") ?? generateID();
+  sessionStorage.setItem("frontz-who", who);
+  return new Lobby(await connect(room), host, on, __VERSION__, who);
 }

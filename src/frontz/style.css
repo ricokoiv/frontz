@@ -261,11 +261,56 @@ flap-board .lower {
   background: var(--c);
 }
 .lobby li b {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 700;
   white-space: nowrap;
 }
+.lobby li em {
+  font-size: 13px;
+  font-style: normal;
+  white-space: nowrap;
+  color: var(--live);
+}
 .lobby li span {
   margin-left: auto;
+  font-size: 13px;
+  color: var(--soft);
+}
+.lobby li .side {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--tile);
+}
+.lobby li .side:disabled {
+  background: none;
+  cursor: default;
+}
+.lobby li .side + span {
+  flex: none;
+  min-width: 28px;
+  margin-left: 0;
+}
+.lobby .mode {
+  margin-top: 12px;
+}
+.lobby .mode select {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: var(--tile);
+  cursor: pointer;
+}
+.lobby .mode p {
+  margin-top: 6px;
   font-size: 13px;
   color: var(--soft);
 }
@@ -758,6 +803,20 @@ flap-board .lower {
   height: 36px;
   font-size: 13px;
 }
+.taunts:popover-open {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  padding: 6px;
+}
+.taunts button {
+  height: 44px;
+  font-size: 24px;
+}
+@media (hover: hover) {
+  .taunts button:hover {
+    background: var(--faint);
+  }
+}
 
 /* In the match: everything sits on an edge of the screen. */
 .control {
@@ -807,15 +866,19 @@ flap-board .lower {
     background: var(--faint);
   }
 }
-.standings .me {
-  background: var(--white);
-  color: var(--black);
+.standings .side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  font-size: 12px;
   font-weight: 700;
+  background: color-mix(in srgb, var(--c) 30%, transparent);
+  border-left: 3px solid var(--c);
 }
-@media (hover: hover) {
-  .standings .me:hover {
-    background: var(--pressed);
-  }
+.standings .me {
+  font-weight: 700;
 }
 .standings .who {
   flex: 1;
@@ -1254,6 +1317,15 @@ flap-board .lower {
   content: "";
   flex: 0 9999 calc(var(--clock) - var(--side) - 10px);
 }
+/* Fills up until the war starts. A tick is a tenth of a second. */
+.hint .countdown {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--white);
+  transform-origin: left;
+  transition: scale 0.1s linear;
+}
 .hint h2 {
   font-size: 13px;
   font-weight: 700;
@@ -1508,7 +1580,22 @@ flap-board .lower {
   font-size: 15px;
   color: var(--soft);
 }
+.end .score {
+  margin: 18px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  list-style: none;
+  font-size: 17px;
+  font-weight: 600;
+}
+.end .score li {
+  padding-left: 10px;
+  border-left: 3px solid var(--c);
+}
 .end .row {
+  flex-wrap: wrap;
   margin-top: 22px;
   display: flex;
   gap: 12px;
@@ -1690,6 +1777,11 @@ flap-board .lower {
   .clock button {
     height: 100%;
   }
+  /* The emoji button is one more than the bar has room for. */
+  .clock:has(.taunt) button {
+    min-width: 32px;
+    padding-inline: 5px;
+  }
   .goal {
     height: 4px;
     padding: 0;
@@ -1708,12 +1800,17 @@ flap-board .lower {
   .standings li {
     flex: none;
   }
+  .standings .side {
+    height: 32px;
+  }
   /* You stay in sight while the others scroll by. */
   .standings li:has(.me) {
     order: -1;
     position: sticky;
     left: 0;
     z-index: 1;
+    /* The others pass under it. */
+    background: var(--black);
   }
   .standings button {
     height: 32px;

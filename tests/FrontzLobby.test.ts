@@ -35,7 +35,13 @@ function table() {
     };
     return w;
   };
-  const sit = (me: string, name: string, color = 0, version = 1) => {
+  const sit = (
+    me: string,
+    name: string,
+    color = 0,
+    version = 1,
+    who?: string,
+  ) => {
     const w = wire(me);
     const on = {
       change: vi.fn(),
@@ -44,8 +50,8 @@ function table() {
       closed: vi.fn(),
       outdated: vi.fn(),
     };
-    const lobby = new Lobby(w, "host", on, version);
-    lobby.set({ name, color, city: "parnu", level: 2 });
+    const lobby = new Lobby(w, "host", on, version, who);
+    lobby.set({ name, color, city: "parnu", level: 2, mode: "ffa" });
     for (const [peer, o] of wires) {
       o.onJoin(me);
       w.onJoin(peer);
@@ -91,6 +97,7 @@ describe("Frontz lobby", () => {
       color: 0,
       city: "tallinn",
       level: 0,
+      mode: "ffa",
     });
     expect(guest.lobby.city).toBe("tallinn");
   });
@@ -191,6 +198,88 @@ describe("Frontz lobby", () => {
     expect(game.moves()[0].clientID).toBe(ga.clientID);
     for (let i = 0; i < 100; i++) ga.move({ type: "spawn", tile: i });
     expect(game.moves().length).toBeLessThanOrEqual(20);
+  });
+
+  it("keeps score over rematches, and through a reload", () => {
+    const t = table();
+    const host = t.sit("host", "Host");
+    const a = t.sit("a", "Alpha", 0, 1, "alpha's tab");
+    const b = t.sit("b", "Bravo");
+    const wins = (l: Lobby) =>
+      Object.fromEntries(l.seats.map((s) => [s.name, s.wins]));
+    const first = launch(host.lobby);
+    const id = started(a.on).clientID;
+    // Only the host keeps score.
+    started(b.on).won([id]);
+    expect(wins(host.lobby).Alpha).toBe(0);
+    first.won([id]);
+    first.won([id]);
+    first.won(["nobody"]);
+    expect(wins(b.lobby)).toEqual({ Host: 0, Alpha: 1, Bravo: 0 });
+
+    // A rematch goes straight on, without a trip to the menu.
+    const second = launch(host.lobby);
+    expect(b.on.over).not.toHaveBeenCalled();
+    expect(b.on.start).toHaveBeenCalledTimes(2);
+    second.pass({ turnNumber: 0, intents: [] });
+    expect(b.on.start.mock.calls[1][0].turns()).toHaveLength(1);
+    second.won([second.clientID]);
+
+    a.lobby.close();
+    t.sit("a2", "Alpha", 0, 1, "alpha's tab");
+    expect(wins(b.lobby)).toEqual({ Host: 1, Alpha: 1, Bravo: 0 });
+    expect(JSON.stringify(b.lobby.seats)).not.toContain("alpha's tab");
+  });
+
+  it("lets players pick sides, and pins them there", () => {
+    const t = table();
+    const host = t.sit("host", "Host");
+    const a = t.sit("a", "Alpha");
+    const b = t.sit("b", "Bravo");
+    const menu = { name: "Host", color: 0, city: "parnu", level: 2 };
+    const sides = (l: Lobby) => l.seats.map((s) => s.side);
+    host.lobby.set({ ...menu, mode: "two" });
+    expect(b.lobby.mode).toBe("two");
+    // Newcomers fill the smaller side.
+    expect(sides(b.lobby)).toEqual([0, 1, 0]);
+
+    b.lobby.takeSide("b", 1);
+    expect(sides(a.lobby)).toEqual([0, 1, 1]);
+    // Not someone else's, and not a side that isn't there.
+    a.lobby.takeSide("b", 0);
+    a.lobby.takeSide("a", 3);
+    a.wire.send({ t: "side", side: 9 }, "host");
+    expect(sides(host.lobby)).toEqual([0, 1, 1]);
+    host.lobby.takeSide("a", 0);
+    // A new name keeps the side.
+    a.lobby.set({ ...menu, name: "Al", mode: "ffa" });
+    expect(sides(b.lobby)).toEqual([0, 0, 1]);
+
+    const game = launch(host.lobby);
+    expect(game.info.players.map((p) => p.teamIndex)).toEqual([0, 0, 1]);
+    // A side wins together.
+    game.won([game.clientID, started(a.on).clientID]);
+    expect(b.lobby.seats.map((s) => s.wins)).toEqual([1, 1, 0]);
+
+    host.lobby.set({ ...menu, mode: "ffa" });
+    expect(launch(host.lobby).info.players[0]).not.toHaveProperty("teamIndex");
+  });
+
+  it("passes on emojis", () => {
+    const t = table();
+    const host = t.sit("host", "Host");
+    const a = t.sit("a", "Alpha");
+    const game = launch(host.lobby);
+    const ga = started(a.on);
+    ga.move({ type: "emoji", recipient: "AllPlayers", emoji: 3 });
+    expect(game.moves()).toEqual([
+      {
+        type: "emoji",
+        recipient: "AllPlayers",
+        emoji: 3,
+        clientID: ga.clientID,
+      },
+    ]);
   });
 
   it("listens to nobody but the host", () => {

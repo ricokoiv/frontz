@@ -42,6 +42,7 @@ export const ICONS: Partial<Record<string, string>> = {
   attack: "M3.500 12h11M10.500 7.500l4.500 4.500-4.500 4.500M19.500 4v16",
   boat: "M3.500 15h17l-2.500 4.500H6zM11.500 15V4l6 7.500h-6",
   help: "M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M3 19.500a6 6 0 0 1 12 0M18.500 8v6M15.500 11h6",
+  cash: "M3 7h18v10H3zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5",
   // Struck through.
   betray: `${HANDSHAKE}M3 21 21 3`,
   truce: HANDSHAKE,
@@ -703,7 +704,19 @@ export class Labels {
       const me = p.isMe();
       const size = Math.min(24, n.size * s * 0.58);
       const truce = view.myPlayer()?.isAlliedWith(p) === true;
-      if (size < 9 && !me && !truce && only === 0 && !linked.has(p.smallID()))
+      const emoji =
+        p.type() === PlayerType.Human
+          ? p.outgoingEmojis()[0]?.message
+          : undefined;
+      if (
+        size < 9 &&
+        !me &&
+        !truce &&
+        view.myPlayer()?.isOnSameTeam(p) !== true &&
+        emoji === undefined &&
+        only === 0 &&
+        !linked.has(p.smallID())
+      )
         continue;
       const px = Math.max(me ? 13 : 10, size);
       const [x, y] = this.r.toScreen(n.x, n.y);
@@ -722,6 +735,11 @@ export class Labels {
         const side = px * 1.25;
         const left = x - c.measureText(p.displayName()).width / 2;
         this.handshake(left - side * 0.7, y - px * 0.36, side);
+      }
+      if (emoji !== undefined) {
+        c.font = `${Math.max(30, px * 1.6)}px sans-serif`;
+        c.fillStyle = css(INK);
+        c.fillText(emoji, x, y - px * 1.2);
       }
       const small = Math.max(10, px * 0.6);
       c.font = `500 ${small}px "Satoshi", "Mona Sans Variable", sans-serif`;

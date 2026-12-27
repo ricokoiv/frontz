@@ -1,10 +1,15 @@
 import {
+  AllPlayers,
   PlayerType,
   TerrainType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import type { AllianceView } from "@openfront/engine-api/game/GameUpdates";
-import { StreetMoves } from "@openfront/engine-api/Schemas";
+import {
+  type Emoji,
+  flattenedEmojiTable,
+  StreetMoves,
+} from "@openfront/engine-api/Schemas";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, nothing, render, svg } from "lit";
 import { repeat } from "lit/directives/repeat.js";
@@ -33,12 +38,22 @@ import {
   type Lobby,
   type LobbyEvents,
   MAX_PLAYERS,
+  type Mode,
+  MODES,
   online,
   openLobby,
+  type Seat,
   type Shared,
   upToDate,
 } from "./lobby";
-import { Difficulty, Match, newGame, type Staged, WIN_TENTHS } from "./match";
+import {
+  Difficulty,
+  Match,
+  newGame,
+  sideName,
+  type Staged,
+  WIN_TENTHS,
+} from "./match";
 import { flight } from "./raids";
 import { CityRenderer, type Rgb } from "./render";
 import * as sound from "./sound";
@@ -67,6 +82,18 @@ const RIVALS: Rgb[] = [
 ];
 /** All colours a player in a lobby can get. The first ones are the ones to pick. */
 const PALETTE = [COLORS[0], ...RIVALS];
+/** The engine's teams, in its order, and the colour each side wears. */
+const SIDES = ["Red", "Blue", "Yellow", "Green"];
+const SIDE_COLORS: Record<string, Rgb> = {
+  Red: COLORS[1],
+  Blue: COLORS[4],
+  Yellow: COLORS[2],
+  Green: COLORS[3],
+  Humans: COLORS[4],
+  Nations: COLORS[1],
+};
+/** Gangs on one side differ by how light they are: towards white, or black. */
+const SHADES = [0, 0.4, -0.3, 0.2, -0.45, 0.6, -0.15, 0.5];
 const LEVELS: [Difficulty, string][] = [
   [Difficulty.Easy, "Easy"],
   [Difficulty.Medium, "Fair"],
@@ -143,6 +170,7 @@ const saved = JSON.parse(localStorage.getItem("frontz") ?? "{}") as Partial<{
   color: number;
   level: number;
   city: string;
+  mode: Mode;
   urlas: boolean;
 }>;
 const inUrlas = saved.urlas ?? saved.city === "skrunda";
@@ -151,6 +179,8 @@ const pick = {
   color: COLORS[saved.color ?? 0] === undefined ? 0 : (saved.color ?? 0),
   level: LEVELS[saved.level ?? 1] === undefined ? 1 : (saved.level ?? 1),
   city: CITIES.find((c) => c.key === saved.city) ?? CITIES[0],
+  /** How to play with friends. The host's counts. */
+  mode: saved.mode !== undefined && saved.mode in MODES ? saved.mode : "ffa",
   /** The Urlas Room style (urlas.ts). It never touches the rules. */
   urlas: inUrlas,
 };
@@ -194,6 +224,7 @@ let card: {
   truce: boolean;
   betray: boolean;
   gift: boolean;
+  giftCash: boolean;
 } | null = null;
 /** The gang whose truces are shown: the one under the pointer on the map. */
 let eyed = 0;
@@ -286,7 +317,8 @@ let glide: {
 let hasSpawned = false;
 /** A staged match's first tick brings everything at once; none of it just happened. */
 let staging = false;
-let endSeen = false;
+/** The end screen that was put away. The match can still get another. */
+let endSeen: Match["result"] = null;
 
 const cash = (g: number | bigint) => {
   const n = Number(g);
@@ -304,6 +336,8 @@ const percent = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
 
 /** In a lobby two players can't share a colour, so yours may not be your pick. */
 const myColor = (): Rgb => {
+  const me = match?.teams === true ? match.me : null;
+  if (me !== null) return colorFor(me);
   const shared = match?.shared;
   return shared === undefined
     ? COLORS[pick.color]
@@ -315,7 +349,16 @@ function colorFor(p: PlayerView): Rgb {
   let c = colors.get(p.smallID());
   if (c !== undefined) return c;
   const players = match?.shared?.colors ?? {};
-  if (p.isMe()) c = myColor();
+  const side = SIDE_COLORS[p.team() ?? ""];
+  if (match !== null && side !== undefined) {
+    const place = match.view
+      .playerViews()
+      .filter((o) => o.team() === p.team() && o.smallID() < p.smallID()).length;
+    const shade = SHADES[place % SHADES.length];
+    const tint = (v: number) =>
+      Math.round(shade > 0 ? v + (255 - v) * shade : v * (1 + shade));
+    c = [tint(side[0]), tint(side[1]), tint(side[2])];
+  } else if (p.isMe()) c = myColor();
   else if (players[p.clientID() ?? ""] !== undefined)
     c = PALETTE[players[p.clientID() ?? ""]];
   else if (p.type() === PlayerType.Bot) {
@@ -468,17 +511,23 @@ function previewTurf() {
 function start(e: Event) {
   e.preventDefault();
   if (lobby === null) void begin();
-  else if (lobby.host && lobby.seats.length > 1 && !starting)
-    void begin(
-      undefined,
-      lobby.launch((players) =>
-        newGame(
-          { city: pick.city, difficulty: LEVELS[pick.level][0] },
-          players,
-          true,
-        ),
+  else launch();
+}
+
+/** Host: starts a match with everyone in the lobby, or the next one. */
+function launch() {
+  if (lobby?.host !== true || lobby.seats.length < 2 || starting) return;
+  if (match !== null) leave(false);
+  void begin(
+    undefined,
+    lobby.launch((players) =>
+      newGame(
+        { city: pick.city, difficulty: LEVELS[pick.level][0] },
+        players,
+        pick.mode,
       ),
-    );
+    ),
+  );
 }
 
 // ── Friends ──────────────────────────────────────────────────────────────
@@ -501,7 +550,8 @@ const events: LobbyEvents = {
     paint();
   },
   start(shared) {
-    if (match !== null) leave();
+    // The lobby is already on to this next match.
+    if (match !== null) leave(false);
     void begin(undefined, shared);
   },
   over() {
@@ -620,7 +670,7 @@ async function begin(stage?: Stage, shared?: Shared) {
     colors = new Map();
     costs = new Map();
     hasSpawned = staging = stage !== undefined;
-    endSeen = false;
+    endSeen = null;
     Object.assign(seen, {
       note: -1,
       attacks: new Set(),
@@ -674,11 +724,11 @@ function askToLeave() {
   leave();
 }
 
-function leave() {
+function leave(tellLobby = true) {
   if (import.meta.env.DEV) remember(null);
   match?.stop();
   match = null;
-  lobby?.leaveMatch();
+  if (tellLobby) lobby?.leaveMatch();
   building = asked = ghost = steer = card = tip = glide = null;
   labels.fronts.clear();
   point(0);
@@ -948,7 +998,7 @@ function onTick(changed: number[]) {
 }
 
 async function act(sx: number, sy: number) {
-  if (match === null || (match.result !== null && !endSeen)) return;
+  if (match === null || match.result !== endSeen) return;
   // A click beside an open menu only closes it.
   const open = ui.querySelector(".card") !== null;
   card = null;
@@ -974,7 +1024,7 @@ async function act(sx: number, sy: number) {
     const tool = building;
     if (tool.key === "sleepers") {
       const o = v.owner(tile);
-      if (!o.isPlayer() || o.isMe() || me.isAlliedWith(o)) return;
+      if (!o.isPlayer() || o.isMe() || me.isFriendly(o)) return;
       match.send({
         type: "street_move",
         move: tool.key,
@@ -1135,6 +1185,7 @@ async function openCard(sx: number, sy: number) {
       truce: can?.canSendAllianceRequest ?? false,
       betray: can?.canBreakAlliance ?? false,
       gift: can?.canDonateTroops ?? false,
+      giftCash: can?.canDonateGold ?? false,
     };
   }
   paint();
@@ -1162,7 +1213,7 @@ async function hover(sx: number, sy: number) {
     let ok =
       target.isPlayer() &&
       !target.isMe() &&
-      match.me?.isAlliedWith(target) === false;
+      match.me?.isFriendly(target) === false;
     let routes: number[][] = [];
     let way: Ghost["flight"];
     if (unit !== null) {
@@ -1898,6 +1949,62 @@ const versionNote = () =>
     }
   </p>`;
 
+/** In a mode with sides, a player wears their side's colour. */
+const seatColor = (s: Seat) =>
+  lobby!.mode === "city"
+    ? SIDE_COLORS.Humans
+    : MODES[lobby!.mode] > 0
+      ? SIDE_COLORS[SIDES[s.side]]
+      : PALETTE[s.color];
+
+/** Who fights whom: the host picks, the others read it. */
+const modeSelect = () => {
+  const { mode, host } = lobby!;
+  const does =
+    mode === "city"
+      ? "mode_city_does"
+      : MODES[mode] > 0
+        ? "mode_sides_does"
+        : null;
+  return html`<div class="mode">
+    ${
+      host
+        ? html`<select
+            name="mode"
+            aria-label=${translateText("frontz.mode")}
+            @change=${(e: Event) => {
+              pick.mode = (e.target as HTMLSelectElement).value as Mode;
+              // The lobby hears of it in there.
+              paint();
+            }}
+          >
+            ${(Object.keys(MODES) as Mode[]).map(
+              (k) =>
+                html`<option value=${k} ?selected=${k === mode}>
+                  ${translateText(`frontz.mode_${k}`)}
+                </option>`,
+            )}
+          </select>`
+        : html`<b>${translateText(`frontz.mode_${mode}`)}</b>`
+    }
+    ${does === null ? nothing : html`<p>${translateText(`frontz.${does}`)}</p>`}
+  </div>`;
+};
+
+/** The side a player is on. A click moves them to the next one. */
+const sideButton = (s: Seat) =>
+  MODES[lobby!.mode] === 0
+    ? nothing
+    : html`<button
+        type="button"
+        class="side"
+        title=${translateText("frontz.side_change", { name: s.name })}
+        ?disabled=${!lobby!.host && s.peer !== lobby!.me}
+        @click=${() => lobby!.takeSide(s.peer, (s.side + 1) % MODES[lobby!.mode])}
+      >
+        ${sideName(SIDES[s.side])}
+      </button>`;
+
 /** The open lobby: who's in it, and the link that lets more in. */
 const lobbyList = () =>
   lobby === null
@@ -1920,8 +2027,16 @@ const lobbyList = () =>
           ${lobby.seats.map(
             (s, i) =>
               html`<li>
-                <i style="--c:${css(PALETTE[s.color])}"></i>
+                <i style="--c:${css(seatColor(s))}"></i>
                 <b>${s.name}</b>
+                ${
+                  s.wins > 0
+                    ? html`<em
+                        >${translateText("frontz.lobby_wins", { n: s.wins })}</em
+                      >`
+                    : nothing
+                }
+                ${sideButton(s)}
                 <span
                   >${
                     s.peer === lobby!.me
@@ -1934,6 +2049,7 @@ const lobbyList = () =>
               </li>`,
           )}
         </ul>
+        ${lobby.seats.length > 0 ? modeSelect() : nothing}
         ${lobby.host ? versionNote() : nothing}
         ${
           lobby.host
@@ -2144,14 +2260,12 @@ addEventListener("keydown", (e) => {
 function control(m: Match) {
   const goal = m.view.config().percentageTilesOwnedToWin(0);
   return html`<div class="control">
-    ${m
-      .standings()
-      .map(
-        (p) =>
-          html`<i
-            style="width:${m.share(p) * 100}%;background:${css(colorFor(p))}"
-          ></i>`,
-      )}
+    ${(m.teams ? m.sides().flatMap((s) => s.gangs) : m.standings()).map(
+      (p) =>
+        html`<i
+          style="width:${m.share(p) * 100}%;background:${css(colorFor(p))}"
+        ></i>`,
+    )}
     <span class="goal" style="left:${goal}%">${goal}% wins</span>
   </div>`;
 }
@@ -2198,6 +2312,17 @@ function standings(m: Match) {
   const all = m.standings();
   const top = all.slice(0, 7);
   if (me !== null && me.numTilesOwned() > 0 && !top.includes(me)) top[6] = me;
+  const sides = m.teams ? m.sides() : [];
+  // Every side with its total, and under it the gangs that matter most to you.
+  const most = sides.length > 2 ? 2 : 4;
+  const rank = (p: PlayerView) =>
+    p.isMe() ? 0 : p.type() === PlayerType.Human ? 1 : 2;
+  const rows = m.teams
+    ? sides.flatMap((s) => [
+        s,
+        ...[...s.gangs].sort((a, b) => rank(a) - rank(b)).slice(0, most),
+      ])
+    : top;
   return html`<ol
     class="standings"
     aria-label="Standings"
@@ -2208,10 +2333,18 @@ function standings(m: Match) {
     }}
   >
     ${repeat(
-      top,
-      (p) => p.smallID(),
-      (p) =>
-        html`<li>
+      rows,
+      (p) => ("team" in p && "gangs" in p ? p.team : p.smallID()),
+      (p) => {
+        if ("gangs" in p)
+          return html`<li
+            class="side"
+            style="--c:${css(SIDE_COLORS[p.team] ?? COLORS[0])}"
+          >
+            <span class="who">${sideName(p.team)}</span>
+            <span class="num">${percent(p.share)}</span>
+          </li>`;
+        return html`<li>
           <button
             class=${p.isMe() ? "me" : ""}
             style="--c:${css(colorFor(p))}"
@@ -2236,11 +2369,14 @@ function standings(m: Match) {
                 };
             }}
           >
-            <span class="who">${p.displayName()}</span>
+            <span class="who"
+              >${p.isMe() ? translateText("frontz.you") : p.displayName()}</span
+            >
             ${me?.isAlliedWith(p) === true ? html`<svg class="truce" viewBox="0 0 24 24" role="img" aria-label="Truce">${svg`<path d=${ICONS.truce!} />`}</svg>` : nothing}
             <span class="num">${percent(m.share(p))}</span>
           </button>
-        </li>`,
+        </li>`;
+      },
     )}
   </ol>`;
 }
@@ -2499,7 +2635,7 @@ function slice(i: number, n: number) {
 
 function rivalCard(m: Match, me: PlayerView) {
   if (card === null) return nothing;
-  const { tile, attack, boat, truce, gift, betray } = card;
+  const { tile, attack, boat, truce, gift, giftCash, betray } = card;
   const p = m.view.playerBySmallID(card.id);
   if (p.isPlayer() && !p.isAlive()) return nothing;
   const close = () => {
@@ -2514,12 +2650,19 @@ function rivalCard(m: Match, me: PlayerView) {
     /** The whole sentence, where the slice only has room for a word. */
     says?: string;
     crew?: boolean;
+    /** What it sends, if not crew. */
+    amount?: string;
     can: boolean;
     run: () => void;
   };
+  const allied = p.isPlayer() && me.isAlliedWith(p);
+  // The turf of a teammate who left is there for their side to take.
+  const mate = p.isPlayer() && me.isOnSameTeam(p) && !p.isDisconnected();
+  // What the engine sends when it isn't told how much.
+  const third = cash(me.gold() / 3n);
   // What can't be done now stays, dimmed, so the others keep their place.
   const options: Option[] =
-    p.isPlayer() && me.isAlliedWith(p)
+    p.isPlayer() && (allied || mate)
       ? [
           {
             icon: "help",
@@ -2535,11 +2678,25 @@ function rivalCard(m: Match, me: PlayerView) {
               }),
           },
           {
-            icon: "betray",
-            text: translateText("frontz.truce_break"),
-            can: betray,
-            run: () => m.send({ type: "breakAlliance", recipient: p.id() }),
+            icon: "cash",
+            text: translateText("frontz.ring_cash"),
+            says: translateText("frontz.send_cash", { cash: third }),
+            amount: third,
+            can: giftCash && me.gold() >= 3n,
+            run: () =>
+              m.send({ type: "donate_gold", recipient: p.id(), gold: null }),
           },
+          ...(allied
+            ? [
+                {
+                  icon: "betray",
+                  text: translateText("frontz.truce_break"),
+                  can: betray,
+                  run: () =>
+                    m.send({ type: "breakAlliance", recipient: p.id() }),
+                },
+              ]
+            : []),
         ]
       : [
           {
@@ -2571,7 +2728,7 @@ function rivalCard(m: Match, me: PlayerView) {
               },
         ];
   // The small crews never make truces.
-  if (p.isPlayer() && !me.isAlliedWith(p) && p.type() !== PlayerType.Bot)
+  if (p.isPlayer() && !allied && !mate && p.type() !== PlayerType.Bot)
     options.push({
       icon: "truce",
       text: translateText("frontz.truce_offer"),
@@ -2619,7 +2776,7 @@ function rivalCard(m: Match, me: PlayerView) {
         <svg viewBox="0 0 ${2 * RING} ${2 * RING}" aria-hidden="true">
           ${svg`<path class="icon" transform="translate(${x - 12} ${y - 12})" d=${ICONS[o.icon]!} />
             <path id=${id} fill="none" d=${words} />
-            <text><textPath href="#${id}" startOffset="50%">${o.text}${o.crew === true && o.can ? svg`<tspan class="num" dx="5">${sent}</tspan>` : nothing}</textPath></text>`}
+            <text><textPath href="#${id}" startOffset="50%">${o.text}${(o.crew === true || o.amount !== undefined) && o.can ? svg`<tspan class="num" dx="5">${o.amount ?? sent}</tspan>` : nothing}</textPath></text>`}
         </svg>
       </button>`;
     })}
@@ -2664,6 +2821,11 @@ function hint(m: Match) {
       0,
       Math.ceil((v.config().numSpawnPhaseTurns() - v.ticks()) / 10),
     );
+    // Alone, the war starts as soon as you pick.
+    const bar =
+      m.shared === undefined
+        ? nothing
+        : html`<i class="countdown" style="scale:${m.countdown} 1"></i>`;
     return m.picked
       ? html`<section class="hint">
           <h2>That's your corner</h2>
@@ -2672,6 +2834,7 @@ function hint(m: Match) {
             starts in
             <span class="num">${left}</span>s.
           </p>
+          ${bar}
         </section>`
       : html`<section class="hint">
           <h2>Pick your corner</h2>
@@ -2684,6 +2847,7 @@ function hint(m: Match) {
                     <span class="num">${left}</span>s.`
             }
           </p>
+          ${bar}
         </section>`;
   }
   // On a phone the tool's own description says it, next to the thumb.
@@ -2722,6 +2886,62 @@ function hint(m: Match) {
   }
   return nothing;
 }
+
+/** What players can say to each other, from the engine's own list. */
+const TAUNTS: Emoji[] = [
+  ...(["😀", "😎", "😈", "🤡", "🥱"] as const),
+  ...(["😭", "😱", "😡", "🙏", "🤝"] as const),
+  ...(["👋", "👏", "👍", "👎", "💪"] as const),
+  ...(["🔥", "💀", "👑", "🐔", "🐀"] as const),
+];
+/** The knocked-out keep their say. */
+const canTaunt = (m: Match) =>
+  m.shared !== undefined && m.me !== null && !m.view.inSpawnPhase();
+
+const tauntButton = (m: Match) =>
+  canTaunt(m)
+    ? html`<button
+        type="button"
+        class="icon taunt"
+        title=${translateText("frontz.emoji")}
+        aria-label=${translateText("frontz.emoji")}
+        popovertarget="taunts"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.500" />
+          <path
+            d="M8.500 14.200a4.200 4.200 0 0 0 7 0M9.200 9.200v1M14.800 9.200v1"
+          />
+        </svg>
+      </button>`
+    : nothing;
+
+const tauntPanel = (m: Match) =>
+  canTaunt(m)
+    ? html`<section
+        id="taunts"
+        class="mix taunts"
+        popover
+        aria-label=${translateText("frontz.emoji")}
+      >
+        ${TAUNTS.map(
+          (e) =>
+            html`<button
+              type="button"
+              popovertarget="taunts"
+              popovertargetaction="hide"
+              @click=${() =>
+                m.send({
+                  type: "emoji",
+                  recipient: AllPlayers,
+                  emoji: flattenedEmojiTable.indexOf(e),
+                })}
+            >
+              ${e}
+            </button>`,
+        )}
+      </section>`
+    : nothing;
 
 function hud(m: Match) {
   const me = m.me;
@@ -2770,7 +2990,7 @@ function hud(m: Match) {
             </button>`
           : nothing
       }
-      ${dayButton()}${soundButton()}
+      ${dayButton()}${soundButton()}${tauntButton(m)}
       <button
         class="opt"
         title=${translateText("frontz.guide_title")}
@@ -2787,43 +3007,87 @@ function hud(m: Match) {
     </div>
     ${alive ? html`${fights(m, me)}${dock(m, me)}${rivalCard(m, me)}` : nothing}
     ${hoverTip(m)}${soundPanel()}${guideDialog()}
-    ${
-      m.result === null || endSeen
-        ? nothing
-        : html`<section
-            class="end"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="end"
-          >
-            <h2 id="end">
-              ${m.result.won ? `${pick.city.name} is yours` : `You lost ${pick.city.name}`}
-            </h2>
-            <p>
-              ${m.result.won ? `${me?.displayName() ?? myName()} took it in ${clock(m.result.seconds)}.` : `${m.result.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
-              ${pick.urlas ? say(m.result.won ? "won" : "lost") : nothing}
-              ${m.neededByFriends ? translateText("frontz.lobby_needed") : nothing}
-            </p>
-            <div class="row">
-              ${
-                m.neededByFriends
-                  ? nothing
-                  : html`<button class="primary" @click=${askToLeave}>
-                      New war
-                    </button>`
-              }
-              <button
-                class=${m.neededByFriends ? "primary" : "secondary"}
-                @click=${() => {
-                  endSeen = true;
-                  paint();
-                }}
-              >
-                Keep watching
-              </button>
-            </div>
-          </section>`
-    }`;
+    ${tauntPanel(m)}${m.result === endSeen ? nothing : endScreen(m)}`;
+}
+
+/** Who has won how many, once anyone in the lobby has. */
+const score = () =>
+  lobby?.seats.some((s) => s.wins > 0) === true
+    ? html`<ul class="score" aria-label=${translateText("frontz.lobby_score")}>
+        ${[...lobby.seats]
+          .sort((a, b) => b.wins - a.wins)
+          .map(
+            (s) =>
+              html`<li style="--c:${css(seatColor(s))}">
+                ${s.name} <b class="num">${s.wins}</b>
+              </li>`,
+          )}
+      </ul>`
+    : nothing;
+
+function endScreen(m: Match) {
+  const r = m.result;
+  if (r === null) return nothing;
+  const needed = m.neededByFriends;
+  const friends = m.shared !== undefined && lobby !== null;
+  const rematch = friends && lobby!.host && lobby!.seats.length > 1;
+  const host = lobby?.seats[0]?.name;
+  // Knocked out, but the others on your side can still win it for you.
+  const out =
+    m.teams &&
+    !r.won &&
+    !m.view.gameOver() &&
+    m.sides().some((s) => s.team === m.me?.team());
+  return html`<section
+    class="end"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="end"
+  >
+    <h2 id="end">
+      ${r.won ? `${pick.city.name} is yours` : out ? translateText("frontz.out") : `You lost ${pick.city.name}`}
+    </h2>
+    <p>
+      ${r.won ? `${m.teams ? r.winner : (m.me?.displayName() ?? myName())} took it in ${clock(r.seconds)}.` : `${r.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
+      ${pick.urlas ? say(r.won ? "won" : "lost") : nothing}
+      ${out ? translateText("frontz.side_fights_on") : nothing}
+      ${needed ? translateText("frontz.lobby_needed") : nothing}
+      ${
+        friends && !lobby!.host && host !== undefined && m.view.gameOver()
+          ? translateText("frontz.lobby_rematch_wait", { host })
+          : nothing
+      }
+    </p>
+    ${friends ? score() : nothing}
+    <div class="row">
+      ${
+        rematch && !needed
+          ? html`<button class="primary" @click=${launch}>
+              ${translateText("frontz.lobby_rematch")}
+            </button>`
+          : nothing
+      }
+      ${
+        needed
+          ? nothing
+          : html`<button
+              class=${rematch ? "secondary" : "primary"}
+              @click=${askToLeave}
+            >
+              ${friends ? translateText("frontz.lobby_back") : "New war"}
+            </button>`
+      }
+      <button
+        class=${needed ? "primary" : "secondary"}
+        @click=${() => {
+          endSeen = r;
+          paint();
+        }}
+      >
+        Keep watching
+      </button>
+    </div>
+  </section>`;
 }
 
 /** Dresses the page in the picked style. */
@@ -2844,6 +3108,7 @@ function paint() {
       color: pick.color,
       city: pick.city.key,
       level: pick.level,
+      mode: pick.mode,
     });
   const open = ui.querySelector<HTMLElement>(".card");
   render(match === null ? menu() : hud(match), ui);

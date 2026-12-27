@@ -4,11 +4,13 @@
  * turns are made here; a guest gets them from the host (lobby.ts).
  */
 import {
+  AllPlayers,
   Difficulty,
   GameMapSize,
   GameMapType,
   GameMode,
   GameType,
+  HumansVsNations,
   PlayerType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
@@ -32,7 +34,7 @@ import { translateText } from "../client/Translate";
 import { GameView, type PlayerView } from "../client/view";
 import { WorkerClient } from "../client/WorkerClient";
 import type { CityDef } from "./cities";
-import type { Check, Shared } from "./lobby";
+import { type Check, type Mode, MODES, type Shared } from "./lobby";
 import type { Cue } from "./sound";
 
 export { Difficulty };
@@ -65,6 +67,8 @@ export interface Note {
   cue?: Cue;
   /** Where it happened, in tiles. */
   at?: { x: number; y: number };
+  /** Whose emoji this is. A gang's next one takes its place. */
+  emojiOf?: number;
 }
 
 /** Ticks run before the match waits for the player to pick a corner. */
@@ -79,18 +83,24 @@ const DISABLED = [UnitType.MIRV];
 export function newGame(
   o: Pick<MatchOptions, "city" | "difficulty">,
   players: Player[],
-  shared = false,
+  /** Played with friends. */
+  mode?: Mode,
 ): GameStartInfo {
+  const sides = MODES[mode ?? "ffa"];
+  const city = mode === "city";
   return {
     gameID: generateID(),
     lobbyCreatedAt: Date.now(),
     config: {
       gameMap: GameMapType[o.city.mapId],
       gameMapSize: GameMapSize.Normal,
-      gameType: shared ? GameType.Private : GameType.Singleplayer,
-      gameMode: GameMode.FFA,
+      gameType: mode === undefined ? GameType.Singleplayer : GameType.Private,
+      gameMode: sides > 0 || city ? GameMode.Team : GameMode.FFA,
+      playerTeams: city ? HumansVsNations : sides > 0 ? sides : undefined,
       difficulty: o.difficulty,
-      nations: "default",
+      // The AI gangs even out the sides. Against the city they are all on one,
+      // so there are only as many as players.
+      nations: city ? players.length : "default",
       bots: 20,
       donateGold: true,
       donateTroops: true,
@@ -109,6 +119,10 @@ export function newGame(
     players,
   };
 }
+
+/** What the engine's teams are called here. */
+export const sideName = (team: string) =>
+  translateText(`frontz.side_${team.toLowerCase()}`);
 
 /** Whether any other player here can still win. */
 export function friendsFighting(
@@ -351,6 +365,14 @@ export class Match {
     else this.intents.push(intent);
   }
 
+  /** How much of the countdown to the war has gone by, 0 to 1. */
+  get countdown() {
+    return Math.min(
+      1,
+      this.view.ticks() / this.view.config().numSpawnPhaseTurns(),
+    );
+  }
+
   get me(): PlayerView | null {
     return this.view.myPlayer();
   }
@@ -364,6 +386,26 @@ export class Match {
           p.isAlive() && p.numTilesOwned() > 0 && p.type() !== PlayerType.Bot,
       )
       .sort((a, b) => b.numTilesOwned() - a.numTilesOwned());
+  }
+
+  /** Gangs win as a side, not alone. */
+  get teams() {
+    return this.info.config.gameMode === GameMode.Team;
+  }
+
+  /** The sides still standing with their gangs, biggest turf first. */
+  sides() {
+    const sides = new Map<string, { gangs: PlayerView[]; share: number }>();
+    for (const p of this.standings()) {
+      const team = p.team() ?? "";
+      const side = sides.get(team) ?? { gangs: [], share: 0 };
+      side.gangs.push(p);
+      side.share += this.share(p);
+      sides.set(team, side);
+    }
+    return [...sides]
+      .map(([team, side]) => ({ team, ...side }))
+      .sort((a, b) => b.share - a.share);
   }
 
   share(p: PlayerView): number {
@@ -472,6 +514,24 @@ export class Match {
             : null;
       if (other !== null) this.note(`Your truce with ${name(other)} ran out`);
     }
+    for (const d of u[GameUpdateType.DonateEvent]) {
+      if (d.recipientId !== this.me?.id()) continue;
+      const from = this.view.player(d.senderId).displayName();
+      this.note(
+        translateText(`frontz.gift_${d.donationType}`, { name: from }),
+        "good",
+        "truce",
+      );
+    }
+    for (const { emoji } of u[GameUpdateType.Emoji]) {
+      const p = this.view.playerBySmallID(emoji.senderID);
+      // The AI gangs send plenty of their own: only the players' are shown.
+      if (!p.isPlayer() || p.type() !== PlayerType.Human) continue;
+      if (emoji.recipientID !== AllPlayers) continue;
+      this.notes = this.notes.filter((n) => n.emojiOf !== emoji.senderID);
+      this.note(`${p.displayName()} ${emoji.message}`);
+      this.notes[0].emojiOf = emoji.senderID;
+    }
     // Same lifetime as the engine's request.
     for (const [id, at] of this.offers) {
       if (this.view.ticks() - at > this.view.config().allianceRequestDuration())
@@ -480,15 +540,25 @@ export class Match {
 
     const seconds = Math.floor(this.view.elapsedGameSeconds());
     const win = u[GameUpdateType.Win].find((w) => w.winner !== undefined);
-    if (win?.winner !== undefined && this.result === null) {
-      const [type, id] = win.winner;
-      const won = type === "player" && id === this.clientID;
+    // Also for whoever was knocked out before and stayed to watch.
+    if (win?.winner !== undefined) {
+      const [type, id, ...ids] = win.winner;
+      const won =
+        type === "team"
+          ? id === this.me?.team()
+          : type === "player" && id === this.clientID;
       const friend = this.info.players.find((p) => p.clientID === id);
       this.result = {
         won,
-        winner: won ? "You" : (friend?.username ?? String(id)),
+        winner:
+          type === "team"
+            ? sideName(id)
+            : won
+              ? "You"
+              : (friend?.username ?? String(id)),
         seconds,
       };
+      if (type !== "nation") this.shared?.won(type === "team" ? ids : [id]);
     } else if (
       this.result === null &&
       !this.view.inSpawnPhase() &&
@@ -497,7 +567,10 @@ export class Match {
     ) {
       this.result = {
         won: false,
-        winner: this.standings()[0]?.displayName() ?? "Nobody",
+        winner:
+          (this.teams
+            ? this.sides().map((s) => sideName(s.team))[0]
+            : this.standings()[0]?.displayName()) ?? "Nobody",
         seconds,
       };
     }
