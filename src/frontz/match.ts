@@ -34,7 +34,7 @@ import { translateText } from "../client/Translate";
 import { GameView, type PlayerView } from "../client/view";
 import { WorkerClient } from "../client/WorkerClient";
 import type { CityDef } from "./cities";
-import { type Check, type Mode, MODES, type Shared } from "./lobby";
+import { type Check, fromText, type Mode, MODES, type Shared } from "./lobby";
 import type { Cue } from "./sound";
 
 export { Difficulty };
@@ -73,6 +73,9 @@ export interface Note {
 
 /** Ticks run before the match waits for the player to pick a corner. */
 const HOLD_AT = 40;
+
+/** The least time between two copies of the game for returning players. */
+const COPY_MS = 3000;
 
 /** Share of the city that wins, in tenths of a percent. OpenFront's 80% drags. */
 export const WIN_TENTHS = 650;
@@ -164,8 +167,6 @@ const pack = (bytes: Uint8Array) =>
     r.onerror = () => reject(r.error);
     r.readAsDataURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
   });
-const unpack = (text: string) =>
-  Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
 /** The engine's messages about boats, by their key and the unit they name. */
 const BOAT_NEWS: Partial<Record<string, Match["boats"][number]["what"]>> = {
@@ -200,6 +201,7 @@ export class Match {
   private halted = false;
   /** Host: no turns while a returning player's copy of the game is made. */
   private copying = false;
+  private copiedAt = -Infinity;
   /** Guest: turns that came in, until it's their turn. */
   private inbox = new Map<number, Turn>();
   /** Checksums seen once, here or at the host, waiting for the other. */
@@ -244,7 +246,7 @@ export class Match {
     const worker = new WorkerClient(
       info,
       clientID,
-      resume === undefined ? staged?.snapshot : unpack(resume.snapshot),
+      resume === undefined ? staged?.snapshot : fromText(resume.snapshot),
     );
     const [terrain] = await Promise.all([
       loadCachedTerrainMap(info.config.gameMap, info.config.gameMapSize),
@@ -273,7 +275,7 @@ export class Match {
       onError,
     );
     m.picked = staged !== undefined;
-    m.turn = resume?.turn ?? 0;
+    m.turn = m.done = resume?.turn ?? 0;
     worker.start((gu) => {
       if ("errMsg" in gu) {
         m.stop();
@@ -283,7 +285,8 @@ export class Match {
       m.apply(gu);
     });
     const tick = () => m.pump();
-    if (o.shared?.host === true) m.stopTimer = steadyTimer(tick, 10);
+    // Any player may have to take over from the host.
+    if (o.shared !== undefined) m.stopTimer = steadyTimer(tick, 10);
     else {
       const timer = setInterval(tick, 10);
       m.stopTimer = () => clearInterval(timer);
@@ -292,7 +295,7 @@ export class Match {
     return m;
   }
 
-  /** Host: leaving now would end the match for a friend still in it. */
+  /** Host: a friend is still in it, so someone else has to take over. */
   get neededByFriends() {
     return (
       this.shared?.host === true &&
@@ -310,15 +313,22 @@ export class Match {
   }
 
   private pump() {
-    if (this.shared?.host === false) {
+    if (this.shared !== undefined) {
+      // A new host first plays the last turns of the one before.
       this.follow(this.shared);
-      return;
+      if (!this.shared.host) return;
     }
+    const now = performance.now();
     // Between two turns: what comes after is in the turns they get from here on.
-    if (this.shared?.returning() && this.done === this.turn && !this.copying)
+    if (
+      this.shared?.returning() &&
+      this.done === this.turn &&
+      !this.copying &&
+      // It holds everyone up, so nobody can ask for it all the time.
+      now - this.copiedAt >= COPY_MS
+    )
       void this.bringBack(this.shared);
     if (this.copying) return;
-    const now = performance.now();
     // One turn at a time, so a slow machine slows the game instead of lagging it.
     if (
       this.paused ||
@@ -329,7 +339,7 @@ export class Match {
       return;
     if (this.shared === undefined) {
       if (this.turn >= HOLD_AT && !this.picked) return;
-    } else if (this.turn === 0 && this.shared.waiting()) return;
+    } else if (this.shared.waiting()) return;
     this.lastTurnAt = now;
     const intents: StampedIntent[] = this.intents.map((i) => ({
       ...i,
@@ -354,9 +364,10 @@ export class Match {
     }
     shared.bringBack(game, this.turn);
     this.copying = false;
+    this.copiedAt = performance.now();
   }
 
-  /** Guest: plays the host's turns, in order, as fast as they come. */
+  /** Plays the host's turns, in order, as fast as they come. */
   private follow(shared: Shared) {
     for (const { turn, check } of shared.turns()) {
       this.inbox.set(turn.turnNumber, turn);
@@ -457,7 +468,7 @@ export class Match {
   private apply(gu: GameUpdateViewData) {
     this.done++;
     this.view.update(gu);
-    if (this.done === 1 && this.shared?.resume !== undefined)
+    if (this.done - 1 === this.shared?.resume?.turn)
       this.picked = this.me?.hasSpawned() ?? false;
     const mine = this.me?.smallID() ?? -1;
     const name = (id: number) => {
@@ -470,6 +481,9 @@ export class Match {
         if (this.shared.host) this.check = [tick, hash];
         else this.compare([tick, hash]);
       const last = this.view.config().numSpawnPhaseTurns() - 25;
+      // The pick can get lost with the host it was sent to.
+      if (this.view.ticks() === last)
+        this.picked = this.me?.hasSpawned() ?? false;
       if (!this.picked && this.view.inSpawnPhase() && this.view.ticks() >= last)
         this.spawnAnywhere();
     }

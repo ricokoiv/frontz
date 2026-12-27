@@ -294,6 +294,93 @@ flap-board .lower {
   min-width: 28px;
   margin-left: 0;
 }
+.lobby .problem {
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  text-wrap: pretty;
+  color: var(--soft);
+}
+/* On its own it's all there is to read. */
+.lobby.notice .problem {
+  color: inherit;
+}
+.lobby.notice {
+  border-color: var(--slowing);
+}
+/* A wave of tiles from your box that fills the host's grey one. */
+.lobby .reaching {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  margin-bottom: 6px;
+}
+.lobby .reaching i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: var(--c);
+}
+.lobby .reaching i:last-child {
+  background: var(--faint);
+}
+.lobby .reaching s {
+  flex: 1;
+  height: 4px;
+  background: linear-gradient(90deg, #0000, var(--c)) -82% 0 / 45% 100%
+    no-repeat var(--faint);
+  /* As wide a gap to the boxes as between the tiles. */
+  mask: linear-gradient(90deg, #000 4px, #0000 0) 4px 0 / 8px 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lobby .reaching * {
+    animation: 1.8s linear infinite;
+  }
+  .lobby .reaching i:first-child {
+    animation-name: reach-out;
+  }
+  .lobby .reaching s {
+    animation-name: reach;
+  }
+  .lobby .reaching i:last-child {
+    animation-name: reached;
+  }
+}
+@keyframes reach-out {
+  0%,
+  16%,
+  100% {
+    scale: 1;
+  }
+  6% {
+    scale: 1.2;
+  }
+}
+/* The front of the wave gets there after 69% of the way. */
+@keyframes reach {
+  to {
+    background-position-x: 182%;
+  }
+}
+@keyframes reached {
+  0%,
+  68% {
+    background: var(--faint);
+    scale: 1;
+  }
+  76% {
+    background: var(--c);
+    scale: 1.2;
+  }
+  86% {
+    background: var(--c);
+    scale: 1;
+  }
+  100% {
+    background: var(--faint);
+    scale: 1;
+  }
+}
 .lobby .mode {
   margin-top: 12px;
 }
@@ -717,10 +804,6 @@ flap-board .lower {
   .secondary:hover {
     box-shadow: inset 0 0 0 2px var(--white);
   }
-}
-.problem {
-  margin-top: 16px;
-  font-weight: 600;
 }
 
 #hit {

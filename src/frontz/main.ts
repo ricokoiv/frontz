@@ -533,7 +533,8 @@ function launch() {
 // ── Friends ──────────────────────────────────────────────────────────────
 
 let lobby: Lobby | null = null;
-let invite = "";
+/** Who hosted when last looked: it can be someone else now. */
+let hostedBy = "";
 let copied = false;
 /** Host: whether friends would get this same version. Undefined if unknown. */
 let latest: boolean | undefined;
@@ -545,6 +546,7 @@ let next: Shared | undefined;
 
 const events: LobbyEvents = {
   change() {
+    if (lobby !== null) newHost(lobby);
     if (lobby?.host === false && match === null) {
       pick.level = LEVELS[lobby.level] === undefined ? 1 : lobby.level;
       const c = CITIES.find((c) => c.key === lobby!.city);
@@ -580,6 +582,35 @@ const events: LobbyEvents = {
   },
 };
 
+/** Notices a takeover, and keeps the address good for a reload. */
+function newHost(l: Lobby) {
+  // A host alone in the menu has nobody to come back to.
+  if (l.host && l.seats.length < 2 && match === null)
+    history.replaceState(null, "", location.pathname + location.search);
+  else if (l.hostPeer !== "")
+    history.replaceState(null, "", `#join=${l.invite}`);
+  const host = l.seats[0];
+  if (host === undefined || host.peer !== l.hostPeer) return;
+  if (hostedBy !== "" && hostedBy !== host.peer) {
+    if (l.host) {
+      // What the last host picked goes on.
+      pick.level = LEVELS[l.level] === undefined ? 1 : l.level;
+      pick.mode = l.mode;
+      pick.city = CITIES.find((c) => c.key === l.city) ?? pick.city;
+    }
+    // The lobby may number the names differently than the match.
+    const gang = match?.info.players.find((p) => p.clientID === host.clientID);
+    match?.note(
+      l.host
+        ? translateText("frontz.lobby_you_host")
+        : translateText("frontz.lobby_new_host", {
+            host: gang?.username ?? host.name,
+          }),
+    );
+  }
+  hostedBy = host.peer;
+}
+
 async function checkVersion() {
   latest = await upToDate();
   paint();
@@ -593,11 +624,12 @@ async function enterLobby(link?: string) {
   if (link === undefined) void checkVersion();
   paint();
   try {
-    if (link === undefined) ({ lobby, invite } = await openLobby(events));
+    if (link === undefined) lobby = await openLobby(events);
     else lobby = await joinLobby(link, events);
   } catch (e) {
     problem = e instanceof Error ? e.message : String(e);
   }
+  hostedBy = lobby?.host === true ? lobby.me : "";
   connecting = false;
   paint();
   // The button that opened it is gone; the next step is to invite someone.
@@ -626,7 +658,7 @@ function quitLobby() {
 async function copyInvite() {
   // The lobby may have been open for a while.
   void checkVersion();
-  const link = `${location.origin}${location.pathname}#join=${invite}`;
+  const link = `${location.origin}${location.pathname}#join=${lobby!.invite}`;
   try {
     await navigator.clipboard.writeText(link);
     copied = true;
@@ -644,10 +676,6 @@ async function copyInvite() {
 const linkInHash = () => /^#join=(.+)$/.exec(location.hash)?.[1];
 addEventListener("hashchange", () => {
   if (linkInHash() !== undefined) location.reload();
-});
-// Closing the host's tab ends the match for everyone in it.
-addEventListener("beforeunload", (e) => {
-  if (lobby?.host === true && lobby.seats.length > 1) e.preventDefault();
 });
 
 const remindMe = () =>
@@ -726,21 +754,12 @@ async function begin(stage?: Stage, shared?: Shared) {
   paint();
 }
 
-/** The player's own choice to go. The host's takes everyone along, so it asks. */
-function askToLeave() {
-  if (
-    match?.neededByFriends === true &&
-    !confirm(translateText("frontz.lobby_leave_ends"))
-  )
-    return;
-  leave();
-}
-
 function leave(tellLobby = true) {
   if (import.meta.env.DEV) remember(null);
+  const handOver = match?.neededByFriends;
   match?.stop();
   match = null;
-  if (tellLobby) lobby?.leaveMatch();
+  if (tellLobby) lobby?.leaveMatch(handOver);
   building = asked = ghost = steer = card = tip = glide = null;
   labels.fronts.clear();
   point(0);
@@ -2017,14 +2036,41 @@ const sideButton = (s: Seat) =>
         ${sideName(SIDES[s.side])}
       </button>`;
 
+/** You on the left, looking for the host on the right. */
+const reaching = () =>
+  html`<div
+    class="reaching"
+    style="--c:${css(PALETTE[pick.color])}"
+    aria-hidden="true"
+  >
+    <i></i><s></s><i></i>
+  </div>`;
+
+/** What went wrong, or is about to. */
+const problemText = () =>
+  problem === ""
+    ? nothing
+    : html`<p class="problem" role="alert">${problem}</p>`;
+
+/** The same without a lobby, in the lobby's place. */
+const notice = () =>
+  problem === ""
+    ? nothing
+    : html`<section class="lobby notice">
+        ${problemText()}
+        <button type="button" class="quit" @click=${quitLobby}>
+          ${translateText("frontz.dismiss")}
+        </button>
+      </section>`;
+
 /** The open lobby: who's in it, and the link that lets more in. */
 const lobbyList = () =>
   lobby === null
-    ? nothing
+    ? notice()
     : html`<section class="lobby">
-        <h3 class=${lobby.seats.length > 0 ? "live" : ""}>
+        <h3 class=${lobby.seats.length > 0 && !lobby.lost ? "live" : ""}>
           ${
-            lobby.seats.length > 0
+            lobby.seats.length > 0 && !lobby.lost
               ? html`${translateText("frontz.lobby_title")}
                   <span
                     >${translateText("frontz.lobby_count", {
@@ -2061,7 +2107,8 @@ const lobbyList = () =>
               </li>`,
           )}
         </ul>
-        ${lobby.seats.length > 0 ? modeSelect() : nothing}
+        ${lobby.seats.length === 0 || lobby.lost ? reaching() : nothing}
+        ${problemText()} ${lobby.seats.length > 0 ? modeSelect() : nothing}
         ${lobby.host ? versionNote() : nothing}
         ${
           lobby.host
@@ -2071,7 +2118,7 @@ const lobbyList = () =>
             : nothing
         }
         <button type="button" class="quit" @click=${quitLobby}>
-          ${translateText(lobby.host ? "frontz.lobby_close" : "frontz.lobby_leave")}
+          ${translateText("frontz.lobby_leave")}
         </button>
       </section>`;
 
@@ -2083,11 +2130,11 @@ function mainButton() {
   else if (lobby?.host === true && lobby.seats.length < 2) {
     text = translateText("frontz.lobby_alone");
     ready = false;
-  } else if (lobby?.host === false || linkInHash() !== undefined) {
+  } else if (lobby === null ? linkInHash() !== undefined : !lobby.host) {
     const host = lobby?.seats[0]?.name;
     ready = false;
     text =
-      host === undefined
+      host === undefined || lobby?.lost === true
         ? translateText("frontz.lobby_connecting")
         : translateText(
             lobby!.playing ? "frontz.lobby_playing" : "frontz.lobby_waiting",
@@ -2211,7 +2258,6 @@ const menu = () =>
           </button>
           ${mainButton()}
         </div>
-        ${problem === "" ? nothing : html`<p class="problem" role="alert">${problem}</p>`}
         <div class="foot">
           <div class="cities">
             ${cityArrow(-1)}${citySelect()}${cityArrow(1)}
@@ -3018,7 +3064,7 @@ function hud(m: Match) {
       >
         ?
       </button>
-      <button @click=${askToLeave}>Leave</button>
+      <button @click=${() => leave()}>Leave</button>
     </div>
     ${hint(m)}
     <div class="feed" role="log">
@@ -3070,7 +3116,6 @@ function endScreen(m: Match) {
       ${r.won ? `${m.teams ? r.winner : (m.me?.displayName() ?? myName())} took it in ${clock(r.seconds)}.` : `${r.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
       ${pick.urlas ? say(r.won ? "won" : "lost") : nothing}
       ${out ? translateText("frontz.side_fights_on") : nothing}
-      ${needed ? translateText("frontz.lobby_needed") : nothing}
       ${
         friends && !lobby!.host && host !== undefined && m.view.gameOver()
           ? translateText("frontz.lobby_rematch_wait", { host })
@@ -3086,18 +3131,14 @@ function endScreen(m: Match) {
             </button>`
           : nothing
       }
-      ${
-        needed
-          ? nothing
-          : html`<button
-              class=${rematch ? "secondary" : "primary"}
-              @click=${askToLeave}
-            >
-              ${friends ? translateText("frontz.lobby_back") : "New war"}
-            </button>`
-      }
       <button
-        class=${needed ? "primary" : "secondary"}
+        class=${rematch && !needed ? "secondary" : "primary"}
+        @click=${() => leave()}
+      >
+        ${friends ? translateText("frontz.lobby_back") : "New war"}
+      </button>
+      <button
+        class="secondary"
         @click=${() => {
           endSeen = r;
           paint();
@@ -3233,7 +3274,7 @@ if (import.meta.env.DEV) {
         return lobby;
       },
       get invite() {
-        return invite;
+        return lobby?.invite;
       },
     },
   });

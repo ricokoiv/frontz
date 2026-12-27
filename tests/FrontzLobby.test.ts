@@ -40,7 +40,7 @@ function table() {
     name: string,
     color = 0,
     version = 1,
-    who?: string,
+    who = `key of ${me}`,
   ) => {
     const w = wire(me);
     const on = {
@@ -50,15 +50,20 @@ function table() {
       closed: vi.fn(),
       outdated: vi.fn(),
     };
-    const lobby = new Lobby(w, "host", on, version, who);
+    const keys = {
+      who,
+      sign: (text: string) => `${who}: ${text}`,
+      check: (who: string, text: string, proof: string) =>
+        proof === `${who}: ${text}`,
+    };
+    const lobby = new Lobby(w, "host", on, keys, "room", version);
     lobby.set({ name, color, city: "parnu", level: 2, mode: "ffa" });
-    for (const [peer, o] of wires) {
+    const others = [...wires];
+    wires.set(me, w);
+    for (const [peer, o] of others) {
       o.onJoin(me);
       w.onJoin(peer);
     }
-    wires.set(me, w);
-    // The host's greeting can only arrive once this browser listens.
-    w.onJoin("host");
     return { lobby, on, wire: w };
   };
   return { sit };
@@ -77,6 +82,228 @@ const launch = (lobby: Lobby) =>
 
 const started = (on: { start: { mock: { calls: [Shared][] } } }) =>
   on.start.mock.calls[0][0];
+
+describe("when the host goes", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** Host, Alpha and Bravo in a match, three turns in. */
+  function match(mode: "ffa" | "two" = "ffa") {
+    const t = table();
+    const host = t.sit("host", "Host", 0, 1, "host's tab");
+    const a = t.sit("a", "Alpha", 1);
+    const b = t.sit("b", "Bravo", 2, 1, "bravo's tab");
+    const menu = { name: "Host", color: 0, city: "parnu", level: 2 };
+    host.lobby.set({ ...menu, mode });
+    const game = launch(host.lobby);
+    for (let turnNumber = 0; turnNumber < 3; turnNumber++)
+      game.pass({ turnNumber, intents: [] });
+    return { t, host, a, b, game, ga: started(a.on), gb: started(b.on) };
+  }
+  const numbers = (g: Shared) => g.turns().map((x) => x.turn.turnNumber);
+  const marks = (g: Shared) =>
+    Object.fromEntries(
+      g
+        .moves()
+        .map((i) => [
+          i.clientID,
+          i.type === "mark_disconnected" && i.isDisconnected,
+        ]),
+    );
+
+  it("lets the next player carry on where it was", () => {
+    const { host, a, b, game, ga, gb } = match();
+    host.wire.close();
+    // It could be a hiccup.
+    vi.advanceTimersByTime(3000);
+    expect(a.lobby.host).toBe(false);
+    expect(a.lobby.lost).toBe(true);
+    ga.move({ type: "spawn", tile: 5 });
+    vi.advanceTimersByTime(2000);
+    expect(ga.host).toBe(true);
+    expect(gb.host).toBe(false);
+    expect(b.lobby.hostPeer).toBe("a");
+    expect(b.lobby.invite).toBe("room.a");
+    expect([a.lobby.lost, b.lobby.lost]).toEqual([false, false]);
+    expect(ga.waiting()).toBe(false);
+    expect(b.on.start).toHaveBeenCalledOnce();
+
+    expect(numbers(ga)).toEqual([0, 1, 2]);
+    const intents = ga.moves();
+    expect(intents).toContainEqual({
+      type: "spawn",
+      tile: 5,
+      clientID: ga.clientID,
+    });
+    expect(intents).toContainEqual({
+      type: "mark_disconnected",
+      isDisconnected: true,
+      clientID: game.clientID,
+    });
+    ga.pass({ turnNumber: 3, intents });
+    expect(numbers(gb)).toEqual([0, 1, 2, 3]);
+    gb.move({ type: "spawn", tile: 6 });
+    expect(ga.moves()).toEqual([
+      { type: "spawn", tile: 6, clientID: gb.clientID },
+    ]);
+    // Colours stay, and the score counts on.
+    expect(b.lobby.seats.map((s) => [s.name, s.color])).toEqual([
+      ["Alpha", 1],
+      ["Bravo", 2],
+    ]);
+    ga.won([gb.clientID]);
+    expect(a.lobby.seats.map((s) => s.wins)).toEqual([0, 1]);
+  });
+
+  it("catches up who missed the last turns, and brings back who is ahead", () => {
+    const { t, host, a, b, game, ga, gb } = match();
+    const c = t.sit("c", "Charlie");
+    const turn = (turnNumber: number) => ({
+      t: "turn",
+      game: game.info.gameID,
+      turn: { turnNumber, intents: [] },
+    });
+    // The connection broke before the last ones reached everyone.
+    host.wire.send(turn(3), "a");
+    host.wire.close();
+    vi.advanceTimersByTime(5000);
+    expect(ga.returning()).toBe(false);
+    ga.pass({ turnNumber: 4, intents: [] });
+    expect(numbers(gb)).toEqual([0, 1, 2, 3, 4]);
+    expect(c.on.start).not.toHaveBeenCalled();
+
+    // Now Bravo is next, and Charlie was not in the match.
+    a.wire.send(turn(5), "b");
+    a.wire.close();
+    vi.advanceTimersByTime(5000);
+    expect(b.lobby.host).toBe(true);
+    expect(c.lobby.hostPeer).toBe("b");
+  });
+
+  it("gives the whole game to who has turns the new host never got", () => {
+    const { host, b, game, ga } = match();
+    host.wire.send(
+      {
+        t: "turn",
+        game: game.info.gameID,
+        turn: { turnNumber: 3, intents: [] },
+      },
+      "b",
+    );
+    host.wire.close();
+    vi.advanceTimersByTime(5000);
+    expect(ga.returning()).toBe(true);
+    ga.pass({ turnNumber: 3, intents: [] });
+    ga.bringBack("the game", 4);
+    expect(b.on.start).toHaveBeenCalledTimes(2);
+    expect(numbers(b.on.start.mock.calls[1][0])).toEqual([]);
+  });
+
+  it("goes on at once when the host leaves the match to them", () => {
+    const { host, a, b, game, ga } = match("two");
+    const sides = b.lobby.seats.map((s) => s.side);
+    host.lobby.leaveMatch(true);
+    expect(ga.host).toBe(true);
+    expect(b.on.over).not.toHaveBeenCalled();
+    expect(marks(ga)[game.clientID]).toBe(true);
+    // They stay in the lobby, but out of the match.
+    expect(host.lobby.host).toBe(false);
+    expect(host.lobby.lost).toBe(false);
+    expect(host.on.start).not.toHaveBeenCalled();
+    expect(ga.returning()).toBe(false);
+    expect(a.lobby.seats.map((s) => s.name).sort()).toEqual([
+      "Alpha",
+      "Bravo",
+      "Host",
+    ]);
+    expect(a.lobby.seats.find((s) => s.name === "Bravo")?.side).toBe(sides[2]);
+    // And are in the next one.
+    launch(a.lobby);
+    expect(host.on.start).toHaveBeenCalledOnce();
+  });
+
+  it("waits out a hiccup of the host", () => {
+    const { host, a, b, ga } = match();
+    for (const x of [a, b]) x.wire.onLeave("host");
+    vi.advanceTimersByTime(2000);
+    for (const x of [a, b]) x.wire.onJoin("host");
+    vi.advanceTimersByTime(60_000);
+    expect(host.lobby.host).toBe(true);
+    expect(ga.host).toBe(false);
+    expect(a.lobby.lost).toBe(false);
+  });
+
+  it("takes nothing over while the others still have the host", () => {
+    const { a, b, ga } = match();
+    a.wire.onLeave("host");
+    vi.advanceTimersByTime(20_000);
+    expect(ga.host).toBe(false);
+    expect(b.lobby.lost).toBe(false);
+    vi.advanceTimersByTime(20_000);
+    expect(a.on.closed).toHaveBeenCalledExactlyOnceWith("gone");
+  });
+
+  it("takes the old host back as a player", () => {
+    const { host, a, b, game, ga } = match();
+    // Cut off, with the match running on in their browser.
+    for (const x of [a, b]) x.wire.onLeave("host");
+    for (const peer of ["a", "b"]) host.wire.onLeave(peer);
+    vi.advanceTimersByTime(5000);
+    for (let turnNumber = 3; turnNumber < 50; turnNumber++)
+      game.pass({ turnNumber, intents: [] });
+    expect(ga.host).toBe(true);
+    host.wire.onJoin("a");
+    a.wire.onJoin("host");
+    expect(host.lobby.host).toBe(false);
+    expect(ga.host).toBe(true);
+    expect(ga.returning()).toBe(true);
+    ga.bringBack("the game", 3);
+    const back = started(host.on);
+    expect(back.clientID).toBe(game.clientID);
+    expect(back.host).toBe(false);
+  });
+
+  it("lets a reload in through the link to the old host", () => {
+    const { t, host, b, gb, ga } = match();
+    host.wire.close();
+    b.wire.close();
+    vi.advanceTimersByTime(5000);
+    expect(ga.host).toBe(true);
+    const again = t.sit("b2", "Bravo", 2, 1, "bravo's tab");
+    expect(again.lobby.seats).toEqual([]);
+    vi.advanceTimersByTime(6000);
+    expect(ga.returning()).toBe(true);
+    ga.bringBack("the game", 3);
+    expect(started(again.on).clientID).toBe(gb.clientID);
+  });
+
+  it("follows nobody who only says they host", () => {
+    const { t, host, a, b } = match();
+    b.wire.send({ t: "lead", term: 99 }, "a");
+    b.wire.send({ t: "lead", term: 99 }, "host");
+    const late = t.sit("late", "Late");
+    b.wire.send({ t: "lead", term: 99 }, "late");
+    vi.advanceTimersByTime(10_000);
+    expect([a, host, late].map((x) => x.lobby.hostPeer)).toEqual([
+      "host",
+      "host",
+      "host",
+    ]);
+  });
+
+  it("keeps the lobby open without a match", () => {
+    const t = table();
+    const host = t.sit("host", "Host");
+    const a = t.sit("a", "Alpha");
+    const b = t.sit("b", "Bravo");
+    host.lobby.close();
+    expect(a.lobby.host).toBe(true);
+    expect(b.lobby.hostPeer).toBe("a");
+    expect(b.lobby.lost).toBe(false);
+    launch(a.lobby);
+    expect(b.on.start).toHaveBeenCalledOnce();
+  });
+});
 
 describe("Frontz lobby", () => {
   it("shows everyone the same players, city and rivals", () => {
@@ -228,7 +455,6 @@ describe("Frontz lobby", () => {
     a.lobby.close();
     t.sit("a2", "Alpha", 0, 1, "alpha's tab");
     expect(wins(b.lobby)).toEqual({ Host: 1, Alpha: 1, Bravo: 0 });
-    expect(JSON.stringify(b.lobby.seats)).not.toContain("alpha's tab");
   });
 
   it("lets players pick sides, and pins them there", () => {
@@ -317,8 +543,10 @@ describe("Frontz lobby", () => {
     // The lobby is still there for another round.
     launch(host.lobby);
     expect(b.on.start).toHaveBeenCalledTimes(2);
+    // It outlives its host too.
     host.lobby.close();
-    expect(b.on.closed).toHaveBeenCalledWith("gone");
+    expect(b.lobby.host).toBe(true);
+    expect(b.on.closed).not.toHaveBeenCalled();
   });
 
   it("brings a player back into the running match after a reload", () => {
@@ -367,79 +595,79 @@ describe("Frontz lobby", () => {
     expect(a.on.closed).toHaveBeenCalledWith("moved");
     expect(host.lobby.seats).toHaveLength(2);
     expect(game.returning()).toBe(true);
-    // The same page can find its way back too.
-    const b = t.sit("b", "Bravo");
-    const next = launch(host.lobby);
-    b.wire.onLeave("host");
-    expect(b.lobby.lost).toBe(true);
-    b.wire.onJoin("host");
-    expect(next.returning()).toBe(true);
-    next.pass({ turnNumber: 5, intents: [] });
-    next.bringBack("the game", 6);
-    expect(b.lobby.lost).toBe(false);
-    expect(b.on.start).toHaveBeenCalledTimes(2);
-    expect(b.on.closed).not.toHaveBeenCalled();
+  });
+
+  it("catches up who missed a few turns, without the whole game", () => {
+    const t = table();
+    const host = t.sit("host", "Host");
+    const a = t.sit("a", "Alpha");
+    const game = launch(host.lobby);
+    const ga = started(a.on);
+    const pass = (turnNumber: number) =>
+      game.pass({ turnNumber, intents: [] }, [turnNumber, 7]);
+    const got = () => ga.turns().map((x) => x.turn.turnNumber);
+    pass(0);
+    a.wire.onLeave("host");
+    host.wire.onLeave("a");
+    expect(a.lobby.lost).toBe(true);
+    pass(1);
+    pass(2);
+    // It waits for the host instead of getting lost.
+    ga.move({ type: "spawn", tile: 4 });
+    host.wire.onJoin("a");
+    a.wire.onJoin("host");
+    expect(a.lobby.lost).toBe(false);
+    pass(3);
+    expect(got()).toEqual([0, 1, 2, 3]);
+    expect(game.returning()).toBe(false);
+    expect(a.on.start).toHaveBeenCalledOnce();
+    expect(game.moves()).toEqual([
+      {
+        type: "mark_disconnected",
+        isDisconnected: false,
+        clientID: ga.clientID,
+      },
+      { type: "spawn", tile: 4, clientID: ga.clientID },
+    ]);
   });
 
   it("keeps turns that overtake the game they belong to", () => {
     const t = table();
     const host = t.sit("host", "Host");
-    const a = t.sit("a", "Alpha");
+    const a = t.sit("a", "Alpha", 0, 1, "alpha's tab");
     const game = launch(host.lobby);
-    a.wire.onLeave("host");
+    a.wire.close();
+    const again = t.sit("a2", "Alpha", 0, 1, "alpha's tab");
     const turn = { turnNumber: 8, intents: [] };
-    host.wire.send({ t: "turn", game: game.info.gameID, turn }, "a");
-    // Not for the match that missed the ones before.
-    expect(started(a.on).turns()).toEqual([]);
-    a.wire.onJoin("host");
+    host.wire.send({ t: "turn", game: game.info.gameID, turn }, "a2");
     game.bringBack("the game", 8);
-    expect(a.on.start.mock.calls[1][0].turns()).toEqual([{ turn }]);
+    expect(started(again.on).turns()).toEqual([{ turn }]);
   });
 
   it("brings nobody back who left, or to a match that is over", () => {
     const t = table();
     const host = t.sit("host", "Host");
     const a = t.sit("a", "Alpha", 0, 1, "alpha's tab");
-    const b = t.sit("b", "Bravo");
+    const b = t.sit("b", "Bravo", 0, 1, "bravo's tab");
     const game = launch(host.lobby);
     a.lobby.leaveMatch();
     a.lobby.close();
     t.sit("a2", "Alpha", 0, 1, "alpha's tab");
     expect(game.returning()).toBe(false);
 
-    b.wire.onLeave("host");
-    b.wire.onJoin("host");
+    b.wire.close();
+    const again = t.sit("b2", "Bravo", 0, 1, "bravo's tab");
     game.bringBack(null, 9);
-    expect(b.on.over).toHaveBeenCalledOnce();
-    expect(b.lobby.lost).toBe(false);
+    expect(again.on.start).not.toHaveBeenCalled();
     // The match ended while they were away.
     launch(host.lobby);
-    b.wire.onLeave("host");
-    host.wire.onLeave("b");
+    again.wire.onLeave("host");
+    host.wire.onLeave("b2");
     host.lobby.leaveMatch();
-    b.wire.onJoin("host");
-    expect(b.on.over).toHaveBeenCalledTimes(2);
-  });
-
-  it("gives up on a host who stays gone", () => {
-    vi.useFakeTimers();
-    try {
-      const t = table();
-      const host = t.sit("host", "Host");
-      const a = t.sit("a", "Alpha");
-      const b = t.sit("b", "Bravo");
-      launch(host.lobby);
-      host.wire.close();
-      expect(a.on.closed).not.toHaveBeenCalled();
-      // Leaving instead of waiting.
-      b.lobby.leaveMatch();
-      expect(b.on.closed).toHaveBeenCalledWith("gone");
-      vi.advanceTimersByTime(60_000);
-      expect(a.on.closed).toHaveBeenCalledExactlyOnceWith("gone");
-      expect(b.on.closed).toHaveBeenCalledOnce();
-    } finally {
-      vi.useRealTimers();
-    }
+    host.wire.onJoin("b2");
+    again.wire.onJoin("host");
+    expect(again.on.over).toHaveBeenCalledOnce();
+    expect(again.lobby.lost).toBe(false);
   });
 
   it("lets nobody come back as someone else", () => {
@@ -447,18 +675,21 @@ describe("Frontz lobby", () => {
     const host = t.sit("host", "Host");
     const a = t.sit("a", "Alpha", 0, 1, "alpha's tab");
     const b = t.sit("b", "Bravo");
-    const heard: string[] = [];
-    const listen = b.wire.onData;
-    b.wire.onData = (data, from) => {
-      heard.push(JSON.stringify(data));
-      listen(data, from);
-    };
     const game = launch(host.lobby);
     const { clientID } = started(a.on);
+    // What Alpha sent the host, in case the host is the one posing.
+    const { who, proof } = {
+      who: "alpha's tab",
+      proof: "alpha's tab: a>host",
+    };
     a.wire.close();
-    // Everything about Alpha that the others can see, as Bravo's key.
-    for (const who of ["a", "Alpha", clientID, "0"])
-      b.wire.send({ t: "hello", name: "Alpha", color: 0, who }, "host");
+    // Every key is known to all, but only Alpha can sign with it.
+    expect(b.lobby.seats[0].who).toBe("key of host");
+    for (const p of [proof, "key of b: b>host", "", who])
+      b.wire.send(
+        { t: "hello", name: "Alpha", color: 0, who, proof: p },
+        "host",
+      );
     expect(game.returning()).toBe(false);
     game.moves();
     b.wire.send(
@@ -467,9 +698,21 @@ describe("Frontz lobby", () => {
     );
     expect(game.moves()[0].clientID).toBe(started(b.on).clientID);
     t.sit("a2", "Alpha", 0, 1, "alpha's tab");
+    expect(game.returning()).toBe(true);
+  });
+
+  it("doesn't pile up work for who keeps coming and going", () => {
+    const t = table();
+    const host = t.sit("host", "Host");
+    const a = t.sit("a", "Alpha");
+    const game = launch(host.lobby);
+    const { clientID } = started(a.on);
+    for (let i = 0; i < 50; i++) a.wire.onJoin("host");
     game.bringBack("the game", 1);
-    expect(heard.join()).toContain(clientID);
-    expect(heard.join()).not.toContain("alpha's tab");
+    expect(a.on.start.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(game.moves()).toEqual([
+      { type: "mark_disconnected", isDisconnected: false, clientID },
+    ]);
   });
 
   it("holds the seat of who lost the connection", () => {
