@@ -1069,7 +1069,9 @@ const toText = (bytes: ArrayBuffer) =>
 export async function tabKeys(room: string): Promise<Keys> {
   const curve = { name: "ECDSA", namedCurve: "P-256" };
   const how = { name: "ECDSA", hash: "SHA-256" };
-  const at = `frontz-key-${room}`;
+  // The name tells the friends in the developer panel apart (dev.ts): frames in
+  // one tab share its storage.
+  const at = `frontz-key-${room}${window.name}`;
   let saved = sessionStorage.getItem(at);
   if (saved === null) {
     const pair = await crypto.subtle.generateKey(curve, true, [

@@ -3258,6 +3258,27 @@ if (import.meta.env.DEV) {
     lab = l;
     void jump(new URLSearchParams(location.search).get("state") ?? "");
   });
+  void import("./dev").then((d) =>
+    d.devPanel({
+      get match() {
+        return match;
+      },
+      get lobby() {
+        return lobby;
+      },
+      events,
+      jump,
+      show(l, text = "") {
+        if (match !== null) leave();
+        quitLobby();
+        lobby = l;
+        problem = text;
+        paint();
+      },
+      enter: enterLobby,
+      paint,
+    }),
+  );
   Object.assign(window, {
     frontz: {
       get match() {
