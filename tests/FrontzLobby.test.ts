@@ -10,7 +10,9 @@ import {
   type LobbyEvents,
   Lobby,
   MAX_PLAYERS,
+  savedRules,
   type Shared,
+  STANDARD,
   upToDate,
   type Wire,
 } from "../src/frontz/lobby";
@@ -57,7 +59,14 @@ function table() {
         proof === `${who}: ${text}`,
     };
     const lobby = new Lobby(w, "host", on, keys, "room", version);
-    lobby.set({ name, color, city: "parnu", level: 2, mode: "ffa" });
+    lobby.set({
+      name,
+      color,
+      city: "parnu",
+      level: 2,
+      mode: "ffa",
+      rules: STANDARD,
+    });
     const others = [...wires];
     wires.set(me, w);
     for (const [peer, o] of others) {
@@ -93,7 +102,13 @@ describe("when the host goes", () => {
     const host = t.sit("host", "Host", 0, 1, "host's tab");
     const a = t.sit("a", "Alpha", 1);
     const b = t.sit("b", "Bravo", 2, 1, "bravo's tab");
-    const menu = { name: "Host", color: 0, city: "parnu", level: 2 };
+    const menu = {
+      name: "Host",
+      color: 0,
+      city: "parnu",
+      level: 2,
+      rules: STANDARD,
+    };
     host.lobby.set({ ...menu, mode });
     const game = launch(host.lobby);
     for (let turnNumber = 0; turnNumber < 3; turnNumber++)
@@ -325,6 +340,7 @@ describe("Frontz lobby", () => {
       city: "tallinn",
       level: 0,
       mode: "ffa",
+      rules: STANDARD,
     });
     expect(guest.lobby.city).toBe("tallinn");
   });
@@ -462,7 +478,13 @@ describe("Frontz lobby", () => {
     const host = t.sit("host", "Host");
     const a = t.sit("a", "Alpha");
     const b = t.sit("b", "Bravo");
-    const menu = { name: "Host", color: 0, city: "parnu", level: 2 };
+    const menu = {
+      name: "Host",
+      color: 0,
+      city: "parnu",
+      level: 2,
+      rules: STANDARD,
+    };
     const sides = (l: Lobby) => l.seats.map((s) => s.side);
     host.lobby.set({ ...menu, mode: "two" });
     expect(b.lobby.mode).toBe("two");
@@ -489,6 +511,75 @@ describe("Frontz lobby", () => {
 
     host.lobby.set({ ...menu, mode: "ffa" });
     expect(launch(host.lobby).info.players[0]).not.toHaveProperty("teamIndex");
+  });
+
+  it("shows who is ready, and asks again after every match", () => {
+    const t = table();
+    const host = t.sit("host", "Host");
+    const a = t.sit("a", "Alpha");
+    const b = t.sit("b", "Bravo");
+    const ready = (l: Lobby) => l.seats.map((s) => s.ready);
+    expect(ready(a.lobby)).toEqual([true, false, false]);
+    a.lobby.setReady(true);
+    b.lobby.setReady(true);
+    b.lobby.setReady(false);
+    expect(ready(b.lobby)).toEqual([true, true, false]);
+    // Whoever takes over knows it too.
+    b.lobby.setReady(true);
+    host.lobby.close();
+    expect(ready(b.lobby)).toEqual([true, true]);
+    launch(a.lobby);
+    expect(ready(b.lobby)).toEqual([true, false]);
+  });
+
+  it("keeps out who the host removed, also under the next host", () => {
+    const t = table();
+    const host = t.sit("host", "Host");
+    const a = t.sit("a", "Alpha");
+    const b = t.sit("b", "Bravo", 0, 1, "bravo's tab");
+    // Only the host can.
+    a.lobby.kick("b");
+    host.lobby.kick("host");
+    expect(host.lobby.seats).toHaveLength(3);
+    const game = launch(host.lobby);
+    const { clientID } = started(b.on);
+    host.lobby.kick("b");
+    expect(b.on.closed).toHaveBeenCalledExactlyOnceWith("kicked");
+    expect(a.lobby.seats.map((s) => s.name)).toEqual(["Host", "Alpha"]);
+    expect(game.moves()).toEqual([
+      { type: "mark_disconnected", isDisconnected: true, clientID },
+    ]);
+    b.lobby.close();
+    const again = t.sit("b2", "Bravo", 0, 1, "bravo's tab");
+    expect(again.on.closed).toHaveBeenCalledWith("kicked");
+    expect(game.returning()).toBe(false);
+    again.lobby.close();
+    host.lobby.leaveMatch();
+    host.lobby.close();
+    expect(a.lobby.host).toBe(true);
+    a.lobby.kick("nobody");
+    t.sit("c", "Charlie").lobby.close();
+    expect(a.lobby["kicked"].has("bravo's tab")).toBe(true);
+  });
+
+  it("tells everyone the house rules, and the next host keeps them", () => {
+    const t = table();
+    const host = t.sit("host", "Host");
+    const a = t.sit("a", "Alpha");
+    const rules = { minutes: 20, cash: 250_000, banned: ["raid" as const] };
+    host.lobby.set({
+      name: "Host",
+      color: 0,
+      city: "parnu",
+      level: 2,
+      mode: "ffa",
+      rules,
+    });
+    expect(a.lobby.rules).toEqual(rules);
+    host.lobby.close();
+    expect(a.lobby.host).toBe(true);
+    expect(a.lobby.rules).toEqual(rules);
+    expect(savedRules({ ...rules, banned: ["tax"] })).toEqual(STANDARD);
   });
 
   it("passes on emojis", () => {

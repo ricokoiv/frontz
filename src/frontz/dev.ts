@@ -41,6 +41,7 @@ function pretend(events: LobbyEvents, players: number, lost = false) {
     color: i % 6,
     side: i % 2,
     wins: i % 3,
+    ready: i % 2 === 0,
     who: `${i}`,
   }));
   lobby.lost = lost;

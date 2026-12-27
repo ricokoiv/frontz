@@ -12,7 +12,10 @@ import {
 } from "@openfront/engine-api/Schemas";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, nothing, render, svg } from "lit";
+import { guard } from "lit/directives/guard.js";
+import { ref } from "lit/directives/ref.js";
 import { repeat } from "lit/directives/repeat.js";
+import { encode } from "uqr";
 import { frontz as strings } from "../../resources/lang/en.json";
 import { setStandaloneTranslations, translateText } from "../client/Translate";
 import type { PlayerView, UnitView } from "../client/view";
@@ -40,8 +43,11 @@ import {
   MAX_PLAYERS,
   type Mode,
   MODES,
+  MOVES,
   online,
   openLobby,
+  type Rules,
+  savedRules,
   type Seat,
   type Shared,
   upToDate,
@@ -100,6 +106,9 @@ const LEVELS: [Difficulty, string][] = [
   [Difficulty.Hard, "Hard"],
   [Difficulty.Impossible, "Brutal"],
 ];
+/** The house rules to pick from. */
+const MINUTES = [0, 10, 20, 30];
+const CASH = [0, 250_000, 1_000_000, 5_000_000];
 /** Buildings first, then the moves aimed at a rival. Keys 1 to 9 and 0, in order. */
 const TOOLS = [
   { key: UnitType.City, text: "safehouse" },
@@ -171,16 +180,19 @@ const saved = JSON.parse(localStorage.getItem("frontz") ?? "{}") as Partial<{
   level: number;
   city: string;
   mode: Mode;
+  rules: unknown;
   urlas: boolean;
 }>;
 const inUrlas = saved.urlas ?? saved.city === "skrunda";
 const pick = {
-  name: saved.name ?? homeGang(inUrlas),
+  name: gangName(saved.name ?? "", homeGang(inUrlas)),
   color: COLORS[saved.color ?? 0] === undefined ? 0 : (saved.color ?? 0),
   level: LEVELS[saved.level ?? 1] === undefined ? 1 : (saved.level ?? 1),
   city: CITIES.find((c) => c.key === saved.city) ?? CITIES[0],
   /** How to play with friends. The host's counts. */
   mode: saved.mode !== undefined && saved.mode in MODES ? saved.mode : "ffa",
+  /** The house rules, alone and with friends. There the host's count. */
+  rules: savedRules(saved.rules),
   /** The Urlas Room style (urlas.ts). It never touches the rules. */
   urlas: inUrlas,
 };
@@ -511,7 +523,8 @@ function previewTurf() {
 function start(e: Event) {
   e.preventDefault();
   if (lobby === null) void begin();
-  else launch();
+  else if (lobby.host) launch();
+  else lobby.setReady(!iAmReady());
 }
 
 /** Host: starts a match with everyone in the lobby, or the next one. */
@@ -525,6 +538,7 @@ function launch() {
         { city: pick.city, difficulty: LEVELS[pick.level][0] },
         players,
         pick.mode,
+        pick.rules,
       ),
     ),
   );
@@ -533,6 +547,8 @@ function launch() {
 // ── Friends ──────────────────────────────────────────────────────────────
 
 let lobby: Lobby | null = null;
+const iAmReady = () =>
+  lobby?.seats.some((s) => s.peer === lobby!.me && s.ready) === true;
 /** Who hosted when last looked: it can be someone else now. */
 let hostedBy = "";
 let copied = false;
@@ -596,6 +612,7 @@ function newHost(l: Lobby) {
       // What the last host picked goes on.
       pick.level = LEVELS[l.level] === undefined ? 1 : l.level;
       pick.mode = l.mode;
+      pick.rules = l.rules;
       pick.city = CITIES.find((c) => c.key === l.city) ?? pick.city;
     }
     // The lobby may number the names differently than the match.
@@ -655,10 +672,13 @@ function quitLobby() {
   paint();
 }
 
+const inviteLink = () =>
+  `${location.origin}${location.pathname}#join=${lobby!.invite}`;
+
 async function copyInvite() {
   // The lobby may have been open for a while.
   void checkVersion();
-  const link = `${location.origin}${location.pathname}#join=${lobby!.invite}`;
+  const link = inviteLink();
   try {
     await navigator.clipboard.writeText(link);
     copied = true;
@@ -718,6 +738,8 @@ async function begin(stage?: Stage, shared?: Shared) {
         city: pick.city,
         gangName: myName(),
         difficulty: LEVELS[pick.level][0],
+        // A staged moment comes with its own.
+        rules: stage === undefined ? pick.rules : undefined,
         shared,
       },
       onTick,
@@ -1349,6 +1371,13 @@ function canUse(t: Tool, me: PlayerView) {
   const cost = costs.get(t.key);
   return cost !== undefined && me.gold() >= cost && lacks(t, me) === null;
 }
+/** Whether the house rules leave a tool in the match. */
+function allowed(t: Tool, m: Match) {
+  const { config } = m.info;
+  if (t.key === "sleepers")
+    return config.disabledStreetMoves?.includes(t.key) !== true;
+  return !m.view.config().isUnitDisabled(unitOf(t)!);
+}
 /** The building a tool can't do without, while you have none that works. */
 function lacks(t: Tool, me: PlayerView) {
   const has = (type: UnitType) =>
@@ -1438,7 +1467,7 @@ function eyedGang(m: Match): PlayerView | null {
 
 function toggleBuild(type: Tool) {
   const me = match?.me;
-  if (me === null || me === undefined) return;
+  if (me === null || me === undefined || !allowed(type, match!)) return;
   const usable = canUse(type, me);
   asked = usable || asked === type ? null : type;
   // On a phone one description shows at a time, so the other tool is put down.
@@ -1899,7 +1928,7 @@ const choices = <T>(
 /** Who you play as: out of the way until asked for. */
 const gangSheet = () =>
   html`<section class="sheet" id="gang" popover aria-labelledby="gang-title">
-    <h2 id="gang-title">${translateText("frontz.menu_gang")}</h2>
+    <h2 id="gang-title">${translateText("frontz.menu_settings")}</h2>
     <label class="name">
       <span>${translateText("frontz.menu_name")}</span>
       <input
@@ -1910,6 +1939,11 @@ const gangSheet = () =>
         spellcheck="false"
         @input=${(e: InputEvent) => {
           pick.name = (e.target as HTMLInputElement).value;
+          paint();
+        }}
+        @change=${() => {
+          // Left empty, it shows who you are then.
+          pick.name = myName();
           paint();
         }}
       />
@@ -1933,6 +1967,15 @@ const gangSheet = () =>
       },
     )}
     ${choices(
+      "style",
+      translateText("frontz.style"),
+      [false, true],
+      pick.urlas,
+      (urlas) =>
+        translateText(urlas ? "frontz.style_urlas" : "frontz.style_street"),
+      setStyle,
+    )}
+    ${choices(
       "levels",
       translateText("frontz.menu_level"),
       LEVELS,
@@ -1944,25 +1987,15 @@ const gangSheet = () =>
       },
       lobby?.host === false,
     )}
-    ${choices(
-      "style",
-      translateText("frontz.style"),
-      [false, true],
-      pick.urlas,
-      (urlas) =>
-        translateText(urlas ? "frontz.style_urlas" : "frontz.style_street"),
-      setStyle,
-    )}
-    <button
-      type="button"
-      class="primary"
-      popovertarget="gang"
-      popovertargetaction="hide"
-    >
-      ${translateText("frontz.menu_done")}
-    </button>
+    ${
+      lobby === null
+        ? html`<h3>${translateText("frontz.rules")}</h3>
+            ${rulesFields()}`
+        : nothing
+    }
     <p>${translateText("frontz.menu_about")}</p>
     <p>${translateText("frontz.lobby_about")}</p>
+    ${doneButton("gang")}
   </section>`;
 
 /** Host: whether it's safe to send the link, as friends need the same version. */
@@ -2022,6 +2055,144 @@ const modeSelect = () => {
   </div>`;
 };
 
+const cashRule = (n: number) => cash(n).replace(".00", "");
+
+/** What the house rules change, in a line. */
+const rulesText = ({ minutes, cash, banned }: Rules) =>
+  [
+    minutes > 0 && translateText("frontz.rules_minutes", { n: minutes }),
+    cash > 0 &&
+      translateText("frontz.rules_cash_from", { cash: cashRule(cash) }),
+    banned.length > 0 &&
+      translateText("frontz.rules_banned", {
+        moves: TOOLS.filter((t) => (banned as string[]).includes(t.key))
+          .map(nameOf)
+          .join(", "),
+      }),
+  ]
+    .filter(Boolean)
+    .join(" · ") || translateText("frontz.rules_standard");
+
+/** The house rules: the host changes them, the others read them. */
+const rulesLine = () => {
+  const words = html`<b>${translateText("frontz.rules")}</b>
+    <span>${rulesText(lobby!.rules)}</span>`;
+  return lobby!.host
+    ? html`<button type="button" class="rules" popovertarget="rules">
+        ${words}
+      </button>`
+    : html`<p class="rules">${words}</p>`;
+};
+
+const setRules = (change: Partial<Rules>) => {
+  pick.rules = { ...pick.rules, ...change };
+  paint();
+};
+
+const doneButton = (sheet: string) =>
+  html`<button
+    type="button"
+    class="primary"
+    popovertarget=${sheet}
+    popovertargetaction="hide"
+  >
+    ${translateText("frontz.menu_done")}
+  </button>`;
+
+const rulesFields = () => html`
+  ${choices(
+    "minutes",
+    translateText("frontz.rules_length"),
+    MINUTES,
+    pick.rules.minutes,
+    (n) =>
+      n === 0
+        ? translateText("frontz.rules_no_limit")
+        : translateText("frontz.rules_minutes", { n }),
+    (minutes) => setRules({ minutes }),
+  )}
+  <p>${translateText("frontz.rules_length_does", { goal: WIN_TENTHS / 10 })}</p>
+  ${choices(
+    "cash",
+    translateText("frontz.rules_cash"),
+    CASH,
+    pick.rules.cash,
+    cashRule,
+    (cash) => setRules({ cash }),
+  )}
+  <fieldset class="moves">
+    <legend>${translateText("frontz.rules_moves")}</legend>
+    ${MOVES.map(
+      (move) =>
+        html`<label>
+          <input
+            type="checkbox"
+            .checked=${!pick.rules.banned.includes(move)}
+            @change=${(e: Event) => {
+              const others = pick.rules.banned.filter((b) => b !== move);
+              const on = (e.target as HTMLInputElement).checked;
+              setRules({ banned: on ? others : [...others, move] });
+            }}
+          />${nameOf(TOOLS.find((t) => t.key === move)!)}
+        </label>`,
+    )}
+  </fieldset>
+  <p>${translateText("frontz.rules_moves_does")}</p>
+`;
+
+/** The host's, from the lobby. Alone they are among the settings. */
+const rulesSheet = () =>
+  html`<section class="sheet" id="rules" popover aria-labelledby="rules-title">
+    <h2 id="rules-title">${translateText("frontz.rules")}</h2>
+    ${rulesFields()} ${doneButton("rules")}
+  </section>`;
+
+/** The invite, for a phone's camera. Always black on white, or some can't read it. */
+const qrSheet = () => {
+  const link = inviteLink();
+  return html`<section class="sheet" id="qr" popover aria-labelledby="qr-title">
+    <h2 id="qr-title">${translateText("frontz.qr_title")}</h2>
+    ${guard([link], () => {
+      const { size, data } = encode(link, { border: 4 });
+      const d = data
+        .flatMap((row, y) =>
+          row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : "")),
+        )
+        .join("");
+      return html`<svg
+        class="qr"
+        viewBox="0 0 ${size} ${size}"
+        role="img"
+        aria-label=${translateText("frontz.qr_alt")}
+      >
+        ${svg`<path d=${d} />`}
+      </svg>`;
+    })}
+    <p>${translateText("frontz.qr_does")}</p>
+    ${doneButton("qr")}
+  </section>`;
+};
+
+/** Host: takes a player out of the lobby. */
+const kickButton = (s: Seat) => {
+  if (!lobby!.host || s.peer === lobby!.me) return nothing;
+  const label = translateText("frontz.lobby_kick", { name: s.name });
+  return html`<button
+    type="button"
+    class="kick"
+    title=${label}
+    aria-label=${label}
+    @click=${() => {
+      if (confirm(translateText("frontz.lobby_kick_sure", { name: s.name })))
+        lobby?.kick(s.peer);
+    }}
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      ${svg`<path d="M7 7l10 10M17 7 7 17" />`}
+    </svg>
+  </button>`;
+};
+
 /** The side a player is on. A click moves them to the next one. */
 const sideButton = (s: Seat) =>
   MODES[lobby!.mode] === 0
@@ -2052,21 +2223,32 @@ const problemText = () =>
     ? nothing
     : html`<p class="problem" role="alert">${problem}</p>`;
 
-/** The same without a lobby, in the lobby's place. */
+/** The same without a lobby: a dialog over the menu. */
 const notice = () =>
-  problem === ""
+  problem === "" || lobby !== null
     ? nothing
-    : html`<section class="lobby notice">
-        ${problemText()}
-        <button type="button" class="quit" @click=${quitLobby}>
-          ${translateText("frontz.dismiss")}
-        </button>
-      </section>`;
+    : html`<dialog
+        class="notice"
+        aria-labelledby="notice-text"
+        ${ref((el) => {
+          // Lit has it before the page does.
+          if (el instanceof HTMLDialogElement)
+            queueMicrotask(() => {
+              if (el.isConnected && !el.open) el.showModal();
+            });
+        })}
+        @close=${quitLobby}
+      >
+        <p id="notice-text">${problem}</p>
+        <form method="dialog">
+          <button class="primary">${translateText("frontz.dismiss")}</button>
+        </form>
+      </dialog>`;
 
 /** The open lobby: who's in it, and the link that lets more in. */
 const lobbyList = () =>
   lobby === null
-    ? notice()
+    ? nothing
     : html`<section class="lobby">
         <h3 class=${lobby.seats.length > 0 && !lobby.lost ? "live" : ""}>
           ${
@@ -2088,6 +2270,18 @@ const lobbyList = () =>
                 <i style="--c:${css(seatColor(s))}"></i>
                 <b>${s.name}</b>
                 ${
+                  s.ready && s.peer !== lobby!.hostPeer
+                    ? html`<svg
+                        class="ready"
+                        viewBox="0 0 24 24"
+                        role="img"
+                        aria-label=${translateText("frontz.lobby_ready")}
+                      >
+                        ${svg`<title>${translateText("frontz.lobby_ready")}</title><path d="M5 12.500l4.500 4.500L19 7.500" />`}
+                      </svg>`
+                    : nothing
+                }
+                ${
                   s.wins > 0
                     ? html`<em
                         >${translateText("frontz.lobby_wins", { n: s.wins })}</em
@@ -2104,17 +2298,22 @@ const lobbyList = () =>
                         : nothing
                   }</span
                 >
+                ${kickButton(s)}
               </li>`,
           )}
         </ul>
         ${lobby.seats.length === 0 || lobby.lost ? reaching() : nothing}
-        ${problemText()} ${lobby.seats.length > 0 ? modeSelect() : nothing}
+        ${problemText()}
+        ${lobby.seats.length > 0 ? html`${modeSelect()}${rulesLine()}` : nothing}
         ${lobby.host ? versionNote() : nothing}
         ${
           lobby.host
             ? html`<button type="button" class="primary" @click=${copyInvite}>
-                ${translateText(copied ? "frontz.lobby_copied" : "frontz.lobby_copy")}
-              </button>`
+                  ${translateText(copied ? "frontz.lobby_copied" : "frontz.lobby_copy")}
+                </button>
+                <button type="button" class="show-qr" popovertarget="qr">
+                  ${translateText("frontz.qr_show")}
+                </button>`
             : nothing
         }
         <button type="button" class="quit" @click=${quitLobby}>
@@ -2126,22 +2325,35 @@ const lobbyList = () =>
 function mainButton() {
   let text = translateText("frontz.menu_take", { city: pick.city.name });
   let ready = !starting;
+  let waits = false;
   if (starting) text = translateText("frontz.menu_opening");
   else if (lobby?.host === true && lobby.seats.length < 2) {
     text = translateText("frontz.lobby_alone");
     ready = false;
   } else if (lobby === null ? linkInHash() !== undefined : !lobby.host) {
     const host = lobby?.seats[0]?.name;
-    ready = false;
+    ready = host !== undefined && !lobby!.lost && !lobby!.playing;
+    waits = ready && iAmReady();
     text =
       host === undefined || lobby?.lost === true
         ? translateText("frontz.lobby_connecting")
-        : translateText(
-            lobby!.playing ? "frontz.lobby_playing" : "frontz.lobby_waiting",
-            { host },
-          );
-  }
-  return html`<button class="primary" ?disabled=${!ready}>${text}</button>`;
+        : lobby!.playing
+          ? translateText("frontz.lobby_playing", { host })
+          : translateText(
+              waits ? "frontz.lobby_waiting" : "frontz.lobby_im_ready",
+              {
+                host,
+              },
+            );
+  } else if (lobby?.seats.some((s) => !s.ready) === true)
+    text = translateText("frontz.lobby_start_anyway");
+  return html`<button
+    class="primary ${waits ? "waits" : ""}"
+    title=${waits ? translateText("frontz.lobby_not_ready") : nothing}
+    ?disabled=${!ready}
+  >
+    ${text}
+  </button>`;
 }
 
 /** The city that many steps along, round the ends. */
@@ -2203,6 +2415,9 @@ const styleSelect = () =>
 /** The board has a tile for every letter of the longest name. */
 const LONGEST = Math.max(...CITIES.map((c) => c.name.length));
 
+/** This build, by when it was made, in UTC: the same for everyone who has it. */
+const BUILD = `v${new Date(__VERSION__).toISOString().slice(0, 16).replace(/[-T]/g, ".").replace(":", "")}`;
+
 const menu = () =>
   html`<main class="menu">
       <header>
@@ -2253,7 +2468,7 @@ const menu = () =>
             <i style="--c:${css(COLORS[pick.color])}"></i>
             <b>${myName()}</b>
             <span
-              >${translateText("frontz.menu_rivals", { level: LEVELS[pick.level][1] })}</span
+              >${translateText("frontz.menu_rivals", { level: LEVELS[pick.level][1] })}${lobby === null && rulesText(pick.rules) !== translateText("frontz.rules_standard") ? ` · ${rulesText(pick.rules)}` : ""}</span
             >
           </button>
           ${mainButton()}
@@ -2284,6 +2499,7 @@ const menu = () =>
             <a href="/licences.txt" target="_blank"
               >${translateText("frontz.menu_licences")}</a
             >
+            <span>${BUILD}</span>
             ${
               // It would drop everyone out of a lobby.
               lobby === null
@@ -2300,7 +2516,7 @@ const menu = () =>
         </div>
       </form>
     </main>
-    ${gangSheet()}${soundPanel()}${guideDialog()}`;
+    ${gangSheet()}${lobby?.host === true ? html`${rulesSheet()}${qrSheet()}` : nothing}${soundPanel()}${guideDialog()}${notice()}`;
 
 /** The arrow keys go through the cities, wherever the focus is. */
 addEventListener("keydown", (e) => {
@@ -2308,7 +2524,7 @@ addEventListener("keydown", (e) => {
   const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
   if (
     step === 0 ||
-    (e.target as Element).closest("input, select, .sheet, .guide")
+    (e.target as Element).closest("input, select, .sheet, dialog")
   )
     return;
   pickCity(cityBy(step));
@@ -2365,24 +2581,47 @@ function hoverTip(m: Match) {
   </div>`;
 }
 
+/** What a gang holds, or all gangs of a side: turf, cash, the crew it has room for and how full that is. */
+const holdings = (m: Match, gangs: PlayerView[]) => {
+  const sum = (of: (p: PlayerView) => number) =>
+    gangs.reduce((total, p) => total + of(p), 0);
+  const max = sum((p) => m.view.config().maxTroops(p));
+  const full = Math.min(1, sum((p) => p.troops()) / Math.max(1, max));
+  return html`<span class="num held">${percent(sum((p) => m.share(p)))}</span>
+    <span class="num more">${cash(sum((p) => Number(p.gold())))}</span>
+    <span class="num more">${crew(max)}</span>
+    <span class="num more full" title=${translateText("frontz.standings_full")}
+      >${Math.round(full * 100)}%</span
+    >`;
+};
+
+/** Whether the standings are folded down to your own row. */
+let folded = localStorage.getItem("frontz-folded") === "1";
+
 function standings(m: Match) {
   const me = m.me;
   const all = m.standings();
-  const top = all.slice(0, 7);
-  if (me !== null && me.numTilesOwned() > 0 && !top.includes(me)) top[6] = me;
   const sides = m.teams ? m.sides() : [];
-  // Every side with its total, and under it the gangs that matter most to you.
-  const most = sides.length > 2 ? 2 : 4;
+  // Every side with its total, and under it its gangs, those that matter most
+  // to you first.
   const rank = (p: PlayerView) =>
     p.isMe() ? 0 : p.type() === PlayerType.Human ? 1 : 2;
   const rows = m.teams
     ? sides.flatMap((s) => [
         s,
-        ...[...s.gangs].sort((a, b) => rank(a) - rank(b)).slice(0, most),
+        ...[...s.gangs].sort((a, b) => rank(a) - rank(b)),
       ])
-    : top;
+    : all;
+  // The sides and you stay in sight: how many of those rows are above and below.
+  const pins = (above: number, side: number) =>
+    `--above:${above};--below:${Math.max(0, sides.length - 1 - side)}`;
+  const mine = sides.findIndex((s) => me !== null && s.gangs.includes(me));
+  const foldText = translateText(
+    folded ? "frontz.standings_unfold" : "frontz.standings_fold",
+  );
   return html`<ol
-    class="standings"
+    class="standings ${folded ? "folded" : ""}"
+    style="--sides:${sides.length}"
     aria-label="Standings"
     @pointercancel=${() => point(0)}
     @pointerleave=${() => point(0)}
@@ -2390,6 +2629,27 @@ function standings(m: Match) {
       pressedAt = e.pointerType === "touch" ? e.timeStamp : Infinity;
     }}
   >
+    <li class="head">
+      <span class="rank">#</span>
+      <span class="who">${translateText("frontz.standings_gang")}</span>
+      <span class="held">${translateText("frontz.standings_owned")}</span>
+      <span class="more">${say("cash_owned")}</span>
+      <span class="more">${translateText("frontz.standings_max_crew")}</span>
+      <button
+        aria-expanded=${!folded}
+        aria-label=${foldText}
+        title=${foldText}
+        @click=${() => {
+          folded = !folded;
+          localStorage.setItem("frontz-folded", folded ? "1" : "0");
+          paint();
+        }}
+      >
+        <svg viewBox="0 0 10 10" aria-hidden="true">
+          <path d=${folded ? "M1 5h8M5 1v8" : "M1 5h8"} />
+        </svg>
+      </button>
+    </li>
     ${repeat(
       rows,
       (p) => ("team" in p && "gangs" in p ? p.team : p.smallID()),
@@ -2397,12 +2657,13 @@ function standings(m: Match) {
         if ("gangs" in p)
           return html`<li
             class="side"
-            style="--c:${css(SIDE_COLORS[p.team] ?? COLORS[0])}"
+            style="--c:${css(SIDE_COLORS[p.team] ?? COLORS[0])};${pins(sides.indexOf(p), sides.indexOf(p))}"
           >
+            <span class="num rank">${sides.indexOf(p) + 1}</span>
             <span class="who">${sideName(p.team)}</span>
-            <span class="num">${percent(p.share)}</span>
+            ${holdings(m, p.gangs)}
           </li>`;
-        return html`<li>
+        return html`<li style=${p.isMe() ? pins(mine + 1, mine) : ""}>
           <button
             class=${p.isMe() ? "me" : ""}
             style="--c:${css(colorFor(p))}"
@@ -2427,11 +2688,13 @@ function standings(m: Match) {
                 };
             }}
           >
-            <span class="who"
-              >${p.isMe() ? translateText("frontz.you") : p.displayName()}</span
+            <span class="num rank"
+              >${m.teams ? nothing : all.indexOf(p) + 1}</span
             >
+            <span class="who">${p.displayName()}</span>
+            ${p.isMe() ? html`<span class="you">${translateText("frontz.you")}</span>` : nothing}
             ${me?.isAlliedWith(p) === true ? html`<svg class="truce" viewBox="0 0 24 24" role="img" aria-label="Truce">${svg`<path d=${ICONS.truce!} />`}</svg>` : nothing}
-            <span class="num">${percent(m.share(p))}</span>
+            ${holdings(m, [p])}
           </button>
         </li>`;
       },
@@ -2465,6 +2728,7 @@ function slot(t: Tool, me: PlayerView) {
   return html`<button
     type="button"
     class=${building === t || asked === t ? "told" : ""}
+    style="--saved:${short ? (Number(me.gold()) / Number(cost)) * 100 : 100}%"
     aria-label=${[about, cost === undefined ? "" : cash(cost), needs].filter(Boolean).join(". ")}
     aria-pressed=${building === t}
     aria-disabled=${!canUse(t, me)}
@@ -2479,7 +2743,6 @@ function slot(t: Tool, me: PlayerView) {
     <small class="num"
       >${cost === undefined ? "" : cash(cost).replace(".00", "")}</small
     >
-    ${short ? html`<i class="saved" style="width:${(Number(me.gold()) / Number(cost)) * 100}%"></i>` : nothing}
     <span class="about" aria-hidden="true">
       <strong>${nameOf(t)}</strong><kbd>${keyOf(t)}</kbd>
       <span>${doesOf(t)}.</span>
@@ -2530,10 +2793,14 @@ function dock(m: Match, me: PlayerView) {
     </div>
     <div class="builds">
       <div role="group" aria-label=${translateText("frontz.tools_build")}>
-        ${TOOLS.slice(0, AIMED).map((t) => slot(t, me))}
+        ${TOOLS.slice(0, AIMED)
+          .filter((t) => allowed(t, m))
+          .map((t) => slot(t, me))}
       </div>
       <div role="group" aria-label=${translateText("frontz.tools_aimed")}>
-        ${TOOLS.slice(AIMED).map((t) => slot(t, me))}
+        ${TOOLS.slice(AIMED)
+          .filter((t) => allowed(t, m))
+          .map((t) => slot(t, me))}
       </div>
     </div>
     <label class="stat send" title=${translateText("frontz.send_keys")}>
@@ -2937,18 +3204,6 @@ function hint(m: Match) {
         ${translateText(touch.matches ? "frontz.hint_steer_touch" : "frontz.hint_steer")}
       </p>
     </section>`;
-  if (
-    m.me?.isAlive() === true &&
-    m.share(m.me) < 0.006 &&
-    v.elapsedGameSeconds() < 40
-  ) {
-    return html`<section class="hint">
-      <h2>${touch.matches ? "Tap" : "Click"} outside your turf to take it</h2>
-      <p>
-        ${translateText(touch.matches ? "frontz.hint_opening_touch" : "frontz.hint_opening")}
-      </p>
-    </section>`;
-  }
   return nothing;
 }
 
@@ -3018,7 +3273,11 @@ function hud(m: Match) {
   const notes = m.notes.filter((n) => v.ticks() - n.tick < 120);
   return html` ${v.inSpawnPhase() ? nothing : html`${control(m)}${standings(m)}`}
     <div class="clock">
-      <time class="num">${clock(secs)}</time>
+      <time
+        class="num"
+        title=${m.timeLeft === null ? nothing : translateText("frontz.time_left")}
+        >${clock(Math.ceil(m.timeLeft ?? secs))}</time
+      >
       <span class="aim">${v.config().percentageTilesOwnedToWin(0)}% wins</span>
       ${
         leads
@@ -3169,6 +3428,7 @@ function paint() {
       city: pick.city.key,
       level: pick.level,
       mode: pick.mode,
+      rules: pick.rules,
     });
   const open = ui.querySelector<HTMLElement>(".card");
   render(match === null ? menu() : hud(match), ui);

@@ -196,15 +196,16 @@ export class WinCheckExecution implements Execution {
         (teamToTiles.get(team) ?? 0) + player.numTilesOwned(),
       );
     }
-    const sorted = Array.from(teamToTiles.entries()).sort(
-      (a, b) => b[1] - a[1],
-    );
+    // Tribes can't win. Left out here, so that when time runs out while they
+    // hold the most, the biggest real team still does.
+    const sorted = Array.from(teamToTiles.entries())
+      .filter(([team]) => team !== ColoredTeams.Bot)
+      .sort((a, b) => b[1] - a[1]);
     if (sorted.length === 0) {
       return;
     }
     const max = sorted[0];
     if (this.hasWon(max[1])) {
-      if (max[0] === ColoredTeams.Bot) return;
       this.mg.setWinner(max[0], this.mg.stats().stats());
       console.log(`${max[0]} has won the game`);
       this.active = false;

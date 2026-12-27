@@ -152,6 +152,13 @@ test("a move that can't happen is free and doesn't count", async () => {
   expect(me.streetMovesUsed()).toEqual([0]);
 });
 
+test("a move the house rules leave out does nothing", async () => {
+  const { game, me, foe, play } = await open(false);
+  game.config().gameConfig().disabledStreetMoves = ["sleepers"];
+  expect(play("sleepers", [...foe.borderTiles()][0])).toBeLessThanOrEqual(0);
+  expect(me.streetMovesUsed()).toEqual([0]);
+});
+
 test("sleepers take the building they surface at, unless it has a lookout", async () => {
   const open_ = await open(false);
   const city = open_.foe.units(UnitType.City)[0];

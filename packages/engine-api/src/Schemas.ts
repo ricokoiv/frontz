@@ -281,6 +281,9 @@ export const ScenarioVersionSchema = z.object({
 
 export const MAX_BOTS = 1000;
 
+export const StreetMoves = ["sleepers"] as const;
+export type StreetMove = (typeof StreetMoves)[number];
+
 export const GameConfigSchema = z.compile(
   z.object({
     // Custom goes last, so the stock maps keep their zbin enum indices.
@@ -383,6 +386,8 @@ export const GameConfigSchema = z.compile(
     // Frontz: allows street_move intents, and lets pockets of land hold out
     // while the attack that started in them lasts.
     streetMoves: z.boolean().optional(),
+    // Frontz: street moves nobody may use, while the rest of streetMoves holds.
+    disabledStreetMoves: z.enum(StreetMoves).array().optional(),
   }),
 );
 
@@ -731,8 +736,6 @@ export const CrowdControlIntentSchema = z.object({
     .optional(),
 });
 
-export const StreetMoves = ["sleepers"] as const;
-export type StreetMove = (typeof StreetMoves)[number];
 /** The DisplayEvent a street move's target gets: { move, by, tile }. */
 export const STREET_MOVE_MESSAGE = "street_move";
 

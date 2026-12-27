@@ -810,28 +810,33 @@ export class Labels {
     c.restore();
   }
 
-  /** Under a building that doesn't work yet: how far along, and seconds to go. */
+  /**
+   * Hangs under a building that doesn't work yet: the seconds to go, on a tag
+   * that fills up with the gang's colour.
+   */
   private countdown(x: number, y: number, color: Rgb, { left, total }: Wait) {
     const c = this.ctx;
     const [sx, sy] = this.r.toScreen(x, y);
     const size = this.plateSize();
-    const top = sy + size / 2 + 3;
+    const w = Math.max(size, 24);
+    const h = 14;
+    const line = Math.max(1.5, size * 0.08);
+    const x0 = sx - w / 2;
+    const top = sy + size / 2 + line + 1;
     c.fillStyle = css(PAPER);
-    c.fillRect(sx - size / 2 - 1, top, size + 2, 5);
-    c.fillStyle = css(color);
-    c.fillRect(
-      sx - size / 2,
-      top + 1,
-      total === 0 ? size : size * (1 - left / total),
-      3,
-    );
-    c.font = `700 12px "Satoshi", "Mona Sans Variable", sans-serif`;
-    c.lineWidth = 4;
-    c.strokeStyle = css(PAPER);
+    c.fillRect(x0, top, w, h);
+    c.fillStyle = css(color, 0.4);
+    c.fillRect(x0, top, total === 0 ? w : w * (1 - left / total), h);
+    c.lineWidth = line;
+    c.strokeStyle = css(color);
+    c.strokeRect(x0, top, w, h);
+    c.font = `700 10.5px "Satoshi", "Mona Sans Variable", sans-serif`;
+    // The tag is backing enough: no outline around the digits.
+    c.strokeStyle = "transparent";
     this.number(
       `${Math.max(1, Math.ceil(left / 10))}s`,
       sx,
-      top + 17,
+      top + h / 2 + 3.7,
       css(INK),
     );
   }

@@ -33,10 +33,13 @@ export function maybeStreetMove(
   nukes: NationNukeBehavior,
   attacks: NationAttackBehavior,
 ): void {
-  const { streetMoves, difficulty } = mg.config().gameConfig();
+  const { streetMoves, disabledStreetMoves, difficulty } = mg
+    .config()
+    .gameConfig();
   const odds = ODDS[difficulty];
   if (streetMoves !== true || odds === null || mg.isSpawnImmunityActive())
     return;
+  if (disabledStreetMoves?.includes("sleepers")) return;
   if (!random.chance(odds)) return;
   if (
     player.gold() <

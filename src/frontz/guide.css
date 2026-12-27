@@ -14,9 +14,6 @@
   --line: 1px solid color-mix(in srgb, var(--white) 11%, transparent);
   --gap: clamp(18px, 2.6vw, 32px);
 }
-.guide::backdrop {
-  background: color-mix(in srgb, var(--black) 72%, transparent);
-}
 .guide svg {
   width: 22px;
   height: 22px;

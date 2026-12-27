@@ -34,7 +34,15 @@ import { translateText } from "../client/Translate";
 import { GameView, type PlayerView } from "../client/view";
 import { WorkerClient } from "../client/WorkerClient";
 import type { CityDef } from "./cities";
-import { type Check, fromText, type Mode, MODES, type Shared } from "./lobby";
+import {
+  type Check,
+  fromText,
+  type Mode,
+  MODES,
+  type Rules,
+  type Shared,
+  STANDARD,
+} from "./lobby";
 import type { Cue } from "./sound";
 
 export { Difficulty };
@@ -43,6 +51,8 @@ export interface MatchOptions {
   city: CityDef;
   gangName: string;
   difficulty: Difficulty;
+  /** The house rules, alone. With friends they come with `shared`. */
+  rules?: Rules;
   /** Played with friends. */
   shared?: Shared;
 }
@@ -81,13 +91,24 @@ const COPY_MS = 3000;
 export const WIN_TENTHS = 650;
 
 /** Police raids, sweeps and speedboats are the atom bomb, hydrogen bomb and warship in new clothes. */
-const DISABLED = [UnitType.MIRV];
+function disabled({ banned }: Rules) {
+  const units = [UnitType.MIRV];
+  if (banned.includes("speedboat")) units.push(UnitType.Warship);
+  const raid = banned.includes("raid");
+  const sweep = banned.includes("sweep");
+  if (raid) units.push(UnitType.AtomBomb);
+  if (sweep) units.push(UnitType.HydrogenBomb);
+  // With no police to call, an inside man and a lawyer have nothing to do.
+  if (raid && sweep) units.push(UnitType.MissileSilo, UnitType.SAMLauncher);
+  return units;
+}
 
 export function newGame(
   o: Pick<MatchOptions, "city" | "difficulty">,
   players: Player[],
   /** Played with friends. */
   mode?: Mode,
+  rules = STANDARD,
 ): GameStartInfo {
   const sides = MODES[mode ?? "ffa"];
   const city = mode === "city";
@@ -112,12 +133,16 @@ export function newGame(
       instantBuild: false,
       randomSpawn: false,
       winThresholdTenths: WIN_TENTHS,
-      disabledUnits: DISABLED,
+      disabledUnits: disabled(rules),
       streetMoves: true,
+      disabledStreetMoves: rules.banned.includes("sleepers")
+        ? ["sleepers"]
+        : undefined,
+      maxTimerValue: rules.minutes > 0 ? rules.minutes : undefined,
       // Dev only: ?cash=2000000 to try the expensive moves right away.
       startingGold: import.meta.env.DEV
-        ? Number(new URLSearchParams(location.search).get("cash") ?? 0)
-        : 0,
+        ? Number(new URLSearchParams(location.search).get("cash") ?? rules.cash)
+        : rules.cash,
     },
     players,
   };
@@ -229,14 +254,19 @@ export class Match {
   ): Promise<Match> {
     const fresh =
       o.shared?.info ??
-      newGame(o, [
-        {
-          clientID: generateID(),
-          username: o.gangName,
-          clanTag: null,
-          isLobbyCreator: true,
-        },
-      ]);
+      newGame(
+        o,
+        [
+          {
+            clientID: generateID(),
+            username: o.gangName,
+            clanTag: null,
+            isLobbyCreator: true,
+          },
+        ],
+        undefined,
+        o.rules,
+      );
     const staged = await stage?.(fresh);
     const info = staged?.info ?? fresh;
     const resume = o.shared?.resume;
@@ -411,6 +441,13 @@ export class Match {
     else this.intents.push(intent);
   }
 
+  /** Seconds until the biggest wins, or null without a time limit. */
+  get timeLeft() {
+    const minutes = this.info.config.maxTimerValue ?? 0;
+    if (minutes === 0) return null;
+    return Math.max(0, minutes * 60 - this.view.elapsedGameSeconds());
+  }
+
   /** How much of the countdown to the war has gone by, 0 to 1. */
   get countdown() {
     return Math.min(
@@ -583,6 +620,7 @@ export class Match {
       this.note(`${p.displayName()} ${emoji.message}`);
       this.notes[0].emojiOf = emoji.senderID;
     }
+    if (this.timeLeft === 60) this.note(translateText("frontz.time_last"));
     // Same lifetime as the engine's request.
     for (const [id, at] of this.offers) {
       if (this.view.ticks() - at > this.view.config().allianceRequestDuration())

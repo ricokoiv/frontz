@@ -48,6 +48,8 @@ export class StreetMoveExecution implements Execution {
       console.warn(`street_move intent in a game without streetMoves`);
       return;
     }
+    if (mg.config().gameConfig().disabledStreetMoves?.includes(this.move))
+      return;
     if (!this.player.isAlive() || !mg.isValidRef(this.tile)) return;
     const target = mg.owner(this.tile);
     if (

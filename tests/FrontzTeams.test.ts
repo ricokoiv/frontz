@@ -2,7 +2,9 @@ import {
   Difficulty,
   GameMapSize,
   GameMapType,
+  GameType,
   PlayerType,
+  UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import {
   GameUpdateType,
@@ -19,7 +21,7 @@ import {
 } from "@openfront/engine/GameRunner";
 import fs from "fs";
 import { CITIES } from "../src/frontz/cities";
-import type { Mode } from "../src/frontz/lobby";
+import type { Mode, Rules } from "../src/frontz/lobby";
 import { newGame } from "../src/frontz/match";
 
 // newGame reads ?cash= off the address in development.
@@ -39,9 +41,10 @@ const files = () => ({
 
 /** A match in Zürich with the players on these sides. */
 async function open(
-  mode: Mode,
+  mode: Mode | undefined,
   sides: (number | undefined)[],
   own: Partial<GameConfig> = {},
+  rules?: Rules,
 ) {
   const info = newGame(
     { city, difficulty: Difficulty.Medium },
@@ -52,6 +55,7 @@ async function open(
       teamIndex,
     })),
     mode,
+    rules,
   );
   Object.assign(info.config, own);
   // Guests get it over the wire.
@@ -167,4 +171,78 @@ test("who comes back gets the very same game", async () => {
   expect(copy.game.playerByClientID(clientID)?.isDisconnected()).toBe(false);
   expect(copy.game.ticks()).toBe(runner.game.ticks());
   expect(Buffer.compare(copy.snapshot(), runner.snapshot())).toBe(0);
+});
+
+/** Runs a match where one player picks a corner and nobody does anything. */
+function idle(runner: Awaited<ReturnType<typeof open>>["runner"], n: number) {
+  const { game } = runner;
+  let tile = 0;
+  while (!game.isLand(tile)) tile += 9973;
+  for (let turnNumber = 0; turnNumber < n; turnNumber++) {
+    const spawn = { type: "spawn" as const, tile, clientID: "PLAYER00" };
+    runner.addTurn({ turnNumber, intents: turnNumber === 5 ? [spawn] : [] });
+    runner.executeNextTick();
+  }
+}
+
+test("the house rules set the cash, the clock and the moves", async () => {
+  const { game, info } = await open(
+    "ffa",
+    [undefined, undefined],
+    {},
+    {
+      minutes: 20,
+      cash: 250_000,
+      banned: ["raid", "sleepers"],
+    },
+  );
+  const off = (u: UnitType) => game.config().isUnitDisabled(u);
+  for (const p of game.allPlayers())
+    if (p.type() !== PlayerType.Bot) expect(p.gold()).toBe(250_000n);
+  expect(info.config.maxTimerValue).toBe(20);
+  expect(off(UnitType.AtomBomb)).toBe(true);
+  expect([UnitType.HydrogenBomb, UnitType.MissileSilo].map(off)).toEqual([
+    false,
+    false,
+  ]);
+  const quiet = await open(
+    "ffa",
+    [undefined],
+    {},
+    {
+      minutes: 0,
+      cash: 0,
+      banned: ["raid", "sweep"],
+    },
+  );
+  expect(quiet.game.config().isUnitDisabled(UnitType.MissileSilo)).toBe(true);
+  expect(quiet.info.config.maxTimerValue).toBeUndefined();
+});
+
+test("when time runs out a side wins, even if small crews hold more", async () => {
+  const { runner, game, wins } = await open("two", [0, 1], {
+    nations: "disabled",
+    maxTimerValue: 1,
+  });
+  idle(runner, 1000);
+  const [me] = game.allPlayers().filter((p) => p.type() === PlayerType.Human);
+  const crews = game.players().filter((p) => p.type() === PlayerType.Bot);
+  const held = crews.reduce((sum, p) => sum + p.numTilesOwned(), 0);
+  expect(held).toBeGreaterThan(me.numTilesOwned());
+  expect(wins[0]?.winner?.slice(0, 2)).toEqual(["team", "Red"]);
+});
+
+test("alone the house rules count too, and time runs out for a gang", async () => {
+  const { runner, game, info, wins } = await open(
+    undefined,
+    [undefined],
+    {},
+    { minutes: 1, cash: 250_000, banned: ["raid"] },
+  );
+  expect(info.config.gameType).toBe(GameType.Singleplayer);
+  const [me] = game.allPlayers().filter((p) => p.type() === PlayerType.Human);
+  expect(me.gold()).toBe(250_000n);
+  expect(game.config().isUnitDisabled(UnitType.AtomBomb)).toBe(true);
+  idle(runner, 1000);
+  expect(["player", "nation"]).toContain(wins[0]?.winner?.[0]);
 });

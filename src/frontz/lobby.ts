@@ -31,6 +31,20 @@ export const MAX_PLAYERS = 8;
 /** Who fights whom, and how many sides there are to pick from. */
 export const MODES = { ffa: 0, two: 2, three: 3, four: 4, city: 0 } as const;
 export type Mode = keyof typeof MODES;
+/** The moves against a rival that a host can rule out. */
+export const MOVES = ["speedboat", "raid", "sleepers", "sweep"] as const;
+const RulesSchema = z.object({
+  /** When the biggest wins, whatever it holds. 0 is never. */
+  minutes: z.number().int().min(0).max(120),
+  /** What every gang starts with. */
+  cash: z.number().int().min(0).max(10_000_000),
+  banned: z.enum(MOVES).array().max(MOVES.length),
+});
+export type Rules = z.infer<typeof RulesSchema>;
+export const STANDARD: Rules = { minutes: 0, cash: 0, banned: [] };
+/** Rules saved by an earlier visit, or the standard ones if they make no sense. */
+export const savedRules = (saved: unknown): Rules =>
+  RulesSchema.safeParse(saved).data ?? STANDARD;
 /** How long the first turn waits for players whose city is still loading. */
 const LOAD_MS = 15_000;
 /** How long a guest looks for a host after losing the connection to one. */
@@ -100,6 +114,8 @@ const SeatSchema = z.object({
   side: z.number().int().min(0).max(3),
   /** Matches won since the lobby opened. */
   wins: z.number().int().min(0),
+  /** They said they're ready for the next match. The host always is. */
+  ready: z.boolean(),
   /** The player's public key: the same after a reload, and for every host. */
   who: z.string().min(1).max(120),
   /** Set while they are in the match. */
@@ -134,6 +150,7 @@ const FromGuest = z.discriminatedUnion("t", [
       .optional(),
   }),
   z.object({ t: z.literal("side"), side: z.number().int().min(0).max(3) }),
+  z.object({ t: z.literal("ready"), on: z.boolean() }),
   z.object({ t: z.literal("loaded") }),
   z.object({ t: z.literal("move"), intent: IntentSchema }),
   z.object({ t: z.literal("out") }),
@@ -145,14 +162,19 @@ const FromHost = z.discriminatedUnion("t", [
     city: z.string(),
     level: z.number().int(),
     mode: z.enum(Object.keys(MODES) as [Mode, ...Mode[]]),
+    rules: RulesSchema,
     playing: z.boolean(),
-    // For whoever hosts next: the score, and who can come back to the match.
+    // For whoever hosts next: the score, who can come back to the match, and
+    // who can't come back at all.
     wins: z.record(z.string(), z.number().int().min(0)),
     away: z.record(z.string(), z.string()),
+    kicked: z.string().array(),
   }),
   z.object({ t: z.literal("full") }),
   /** The same player is here from another tab now. */
   z.object({ t: z.literal("moved") }),
+  /** The host removed them from the lobby. */
+  z.object({ t: z.literal("kicked") }),
   z.object({
     t: z.literal("start"),
     info: GameStartInfoSchema,
@@ -249,8 +271,8 @@ export interface LobbyEvents {
   start(shared: Shared): void;
   /** Guest: the host ended the match. */
   over(): void;
-  /** Guest: there's no host anymore, had no room, or this version is not the host's. */
-  closed(why: "gone" | "full" | "moved" | "older" | "newer"): void;
+  /** Guest: there's no host anymore, or the host doesn't let this player in. */
+  closed(why: "gone" | "full" | "moved" | "kicked" | "older" | "newer"): void;
   /** Host: someone with a newer version tried to join. */
   outdated(): void;
 }
@@ -261,6 +283,7 @@ export class Lobby {
   city = "";
   level = 1;
   mode: Mode = "ffa";
+  rules = STANDARD;
   playing = false;
   /** Guest: the connection to the host broke, and there's no other host yet. */
   lost = false;
@@ -282,6 +305,14 @@ export class Lobby {
   >();
   /** Host: the side each player is on, by `who`. */
   private sideOf = new Map<string, number>();
+  /** Host: the guests who are ready, by connection. */
+  private ready = new Set<string>();
+  /**
+   * Who the host removed, by `who`.
+   * ponytail: a key belongs to a tab, so the link still works in a new one.
+   * Keeping them out for good needs a new room, and new links for the others.
+   */
+  private kicked = new Set<string>();
   /** Matches won, by `who`. */
   private wins = new Map<string, number>();
   /** Host: who plays in this match, by client id. Empty once it is won. */
@@ -389,6 +420,7 @@ export class Lobby {
     city: string;
     level: number;
     mode: Mode;
+    rules: Rules;
   }) {
     this.mine = { name: p.name, color: p.color };
     if (this.host) {
@@ -396,6 +428,7 @@ export class Lobby {
       this.city = p.city;
       this.level = p.level;
       this.mode = p.mode;
+      this.rules = p.rules;
       this.arrange();
       return;
     }
@@ -414,6 +447,25 @@ export class Lobby {
       this.arrange();
       this.on.change();
     } else if (peer === this.me) this.say({ t: "side", side }, this.hostPeer);
+  }
+
+  /** Guest: says whether this player is ready for the next match. */
+  setReady(on: boolean) {
+    if (!this.host) this.say({ t: "ready", on }, this.hostPeer);
+  }
+
+  /** Host: removes a player, from the match too, and keeps them out. */
+  kick(peer: string) {
+    const want = this.wants.get(peer);
+    if (!this.host || peer === this.me || want === undefined) return;
+    this.kicked.add(want.who);
+    this.seated.delete(peer);
+    this.drop(peer);
+    this.wants.delete(peer);
+    this.ready.delete(peer);
+    this.say({ t: "kicked" }, peer);
+    this.arrange();
+    this.on.change();
   }
 
   /** Host: starts a match with everyone here. */
@@ -439,6 +491,7 @@ export class Lobby {
     for (const [peer, you] of this.inGame)
       this.say({ t: "start", info, colors, you }, peer);
     this.playing = true;
+    this.ready.clear();
     const game = this.share(info, you, colors);
     this.arrange();
     return game;
@@ -557,6 +610,7 @@ export class Lobby {
     this.said = "";
     this.forgetHosting();
     this.sideOf = new Map(seats.map((s) => [s.who, s.side]));
+    this.ready = new Set(seats.filter((s) => s.ready).map((s) => s.peer));
     this.playing = game !== null;
     if (game === null) this.away.clear();
     else {
@@ -625,6 +679,7 @@ export class Lobby {
 
   private forgetHosting() {
     this.wants.clear();
+    this.ready.clear();
     this.same.clear();
     this.proven.clear();
     this.inGame.clear();
@@ -754,21 +809,24 @@ export class Lobby {
         color,
         side: sizes.length > 0 ? sideOf(want.who) : 0,
         wins: this.wins.get(want.who) ?? 0,
+        ready: peer === this.me || this.ready.has(peer),
         who: want.who,
         clientID:
           peer === this.me ? this.game?.clientID : this.inGame.get(peer),
       };
     });
-    const { seats, city, level, mode, playing } = this;
+    const { seats, city, level, mode, rules, playing } = this;
     const m: Message = {
       t: "lobby",
       seats,
       city,
       level,
       mode,
+      rules,
       playing,
       wins: Object.fromEntries(this.wins),
       away: Object.fromEntries(this.away),
+      kicked: [...this.kicked],
     };
     const said = JSON.stringify(m);
     // Whoever asks gets an answer, even if nothing changed.
@@ -804,6 +862,7 @@ export class Lobby {
       this.away.set(want.who, clientID);
     this.drop(peer);
     this.wants.delete(peer);
+    this.ready.delete(peer);
   }
 
   // ── Talking ──────────────────────────────────────────────────────────────
@@ -870,7 +929,13 @@ export class Lobby {
           },
         );
     } else if (m.t === "side") this.takeSide(from, m.side);
-    else if (m.t === "loaded") this.loading.delete(from);
+    else if (m.t === "ready") {
+      if (!this.wants.has(from)) return;
+      if (m.on) this.ready.add(from);
+      else this.ready.delete(from);
+      this.arrange();
+      this.on.change();
+    } else if (m.t === "loaded") this.loading.delete(from);
     else if (m.t === "out") {
       this.drop(from);
       this.arrange();
@@ -890,6 +955,10 @@ export class Lobby {
   ) {
     const { name, color, who, have } = m;
     if (who === this.keys.who) return;
+    if (this.kicked.has(who)) {
+      this.say({ t: "kicked" }, from);
+      return;
+    }
     // A reload can be back before its old connection is noticed gone.
     for (const [peer, want] of this.wants)
       if (want.who === who && peer !== from) {
@@ -943,14 +1012,15 @@ export class Lobby {
     if (!r.success) return;
     const m = r.data;
     if (m.t === "lobby") {
-      const { seats, city, level, mode, playing } = m;
-      Object.assign(this, { seats, city, level, mode, playing });
+      const { seats, city, level, mode, rules, playing } = m;
+      Object.assign(this, { seats, city, level, mode, rules, playing });
+      this.kicked = new Set(m.kicked);
       this.wins = new Map(Object.entries(m.wins));
       this.away = new Map(Object.entries(m.away));
       for (const { peer } of seats) this.seated.add(peer);
       if (this.game === null) this.found();
       this.on.change();
-    } else if (m.t === "full" || m.t === "moved") {
+    } else if (m.t === "full" || m.t === "moved" || m.t === "kicked") {
       this.found();
       this.on.closed(m.t);
     } else if (m.t === "start") {

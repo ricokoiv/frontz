@@ -301,13 +301,6 @@ flap-board .lower {
   text-wrap: pretty;
   color: var(--soft);
 }
-/* On its own it's all there is to read. */
-.lobby.notice .problem {
-  color: inherit;
-}
-.lobby.notice {
-  border-color: var(--slowing);
-}
 /* A wave of tiles from your box that fills the host's grey one. */
 .lobby .reaching {
   display: flex;
@@ -401,6 +394,63 @@ flap-board .lower {
   font-size: 13px;
   color: var(--soft);
 }
+.lobby .rules {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  background: var(--tile);
+}
+.lobby p.rules {
+  padding: 0;
+  background: none;
+}
+.lobby .rules b {
+  font-weight: 600;
+}
+.lobby .rules span {
+  color: var(--soft);
+}
+.lobby li svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+.lobby .ready {
+  color: var(--live);
+}
+.lobby .kick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 -8px 0 -6px;
+  padding: 0;
+  color: var(--soft);
+}
+.lobby .show-qr {
+  width: 100%;
+  height: 42px;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--tile);
+}
+@media (hover: hover) {
+  .lobby .kick:hover {
+    color: var(--white);
+  }
+  .lobby :is(button.rules, .show-qr):hover {
+    background: var(--tile-lit);
+  }
+}
 .lobby .version {
   margin-top: 8px;
   font-size: 13px;
@@ -430,6 +480,26 @@ flap-board .lower {
     color: var(--white);
     text-decoration: underline;
   }
+}
+/* A message with no lobby to show it in. */
+.notice {
+  width: min(400px, calc(100vw - 2 * var(--side)));
+  margin: auto;
+  padding: 24px;
+  border: 0;
+  border-top: 3px solid var(--slowing);
+  pointer-events: auto;
+  color: var(--white);
+  background: var(--black);
+}
+.notice p {
+  font-size: 17px;
+  line-height: 24px;
+  text-wrap: pretty;
+}
+.notice .primary {
+  width: 100%;
+  margin-top: 24px;
 }
 .invite {
   flex: none;
@@ -477,7 +547,8 @@ flap-board .lower {
 .gang {
   flex: none;
   display: grid;
-  grid-template-columns: 12px auto;
+  grid-template-columns: 12px minmax(0, auto);
+  max-width: 280px;
   align-content: center;
   align-items: center;
   column-gap: 10px;
@@ -503,6 +574,9 @@ flap-board .lower {
 }
 .gang span {
   grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--soft);
   font-size: 13px;
 }
@@ -513,12 +587,12 @@ flap-board .lower {
   gap: 12px 32px;
   margin-top: clamp(22px, 3vw, 46px);
 }
-.sheet input[type="radio"] {
+.sheet fieldset input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
-.sheet label:has([type="radio"]:focus-visible) {
+.sheet fieldset label:has(:focus-visible) {
   outline: 2px solid var(--white);
   outline-offset: 2px;
 }
@@ -697,6 +771,10 @@ flap-board .lower {
 .sheet:popover-open {
   display: flex;
 }
+/* Dark by day too: what's open is all that counts. */
+:is(.sheet, .notice, .guide)::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
 .sheet h2 {
   font-size: 34px;
   font-weight: 800;
@@ -748,6 +826,21 @@ flap-board .lower {
   background: var(--white);
   color: var(--black);
 }
+/* Two by two: their names are long. */
+.sheet .moves label {
+  flex-basis: 40%;
+}
+/* What goes with the choice above it. */
+.sheet fieldset + p {
+  margin-top: -20px;
+}
+.sheet .qr {
+  flex: none;
+  width: 100%;
+  background: #fff;
+  fill: #000;
+  shape-rendering: crispEdges;
+}
 /* Colours show themselves; their names are for screen readers. */
 .sheet .colors label {
   position: relative;
@@ -763,7 +856,21 @@ flap-board .lower {
   position: absolute;
   clip-path: inset(50%);
 }
+.sheet h3 {
+  margin: 10px 0 -12px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+}
+/* In reach, however far there is to scroll. */
 .sheet .primary {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  /* What scrolls by ends above it. */
+  box-shadow:
+    0 0 0 12px var(--black),
+    0 44px 0 12px var(--black);
   margin-top: auto;
   flex: none;
   height: 52px;
@@ -792,6 +899,7 @@ flap-board .lower {
     background: var(--pressed);
   }
 }
+.primary.waits,
 .primary:disabled,
 [data-urlas] .primary:disabled {
   background: var(--tile);
@@ -929,18 +1037,22 @@ flap-board .lower {
   position: absolute;
   left: var(--side);
   top: calc(var(--edge) + 4px);
-  width: 188px;
+  width: 382px;
+  --row: 23px;
+  /* Under the button that folds it: how full each crew is. */
+  --gutter: 47px;
   background: var(--glass);
   pointer-events: auto;
 }
 .standings button {
+  position: relative;
   width: 100%;
-  height: 23px;
+  height: var(--row);
   font-size: 12px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 9px 0 7px;
+  padding: 0 var(--gutter) 0 7px;
   text-align: left;
   border-left: 3px solid var(--c);
 }
@@ -953,12 +1065,66 @@ flap-board .lower {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 24px;
-  padding: 0 9px 0 7px;
+  height: var(--row);
+  padding: 0 var(--gutter) 0 7px;
   font-size: 12px;
   font-weight: 700;
-  background: color-mix(in srgb, var(--c) 30%, transparent);
+  background: color-mix(in srgb, var(--c) 30%, var(--black));
   border-left: 3px solid var(--c);
+}
+.standings .head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--row);
+  padding: 0 var(--gutter) 0 10px;
+  font-size: 11px;
+  color: var(--soft);
+  border-bottom: 1px solid var(--faint);
+}
+.standings .head button {
+  position: absolute;
+  right: 0;
+  width: 27px;
+  height: 100%;
+  justify-content: center;
+  padding: 0;
+  color: var(--white);
+  border: 0;
+}
+.standings .head svg {
+  width: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.standings .rank {
+  flex: none;
+  width: 14px;
+  text-align: center;
+}
+.standings :is(.held, .more) {
+  flex: none;
+  width: 42px;
+  text-align: right;
+  white-space: nowrap;
+}
+.standings .more {
+  width: 56px;
+}
+.standings .full {
+  position: absolute;
+  right: 9px;
+  width: auto;
+  font-weight: 450;
+  color: var(--soft);
+}
+.standings .you {
+  flex: none;
+  margin-right: auto;
+  font-size: 11px;
+  font-weight: 450;
+  color: var(--soft);
 }
 .standings .me {
   font-weight: 700;
@@ -968,6 +1134,10 @@ flap-board .lower {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* "You" stands right behind the name. */
+.standings .me .who {
+  flex: 0 1 auto;
 }
 .standings .truce {
   flex: none;
@@ -1148,15 +1318,15 @@ flap-board .lower {
   box-shadow: 0 0 0 2px var(--black);
 }
 .builds {
+  --gap: 5px;
   justify-self: center;
   display: flex;
-  height: 100%;
+  gap: calc(var(--gap) * 3);
+  height: 62px;
 }
 .builds [role="group"] {
   display: flex;
-}
-.builds [role="group"] + [role="group"] {
-  border-left: 1px solid var(--faint);
+  gap: var(--gap);
 }
 .builds button {
   position: relative;
@@ -1164,7 +1334,7 @@ flap-board .lower {
   justify-items: center;
   align-content: center;
   width: 82px;
-  padding: 6px 2px 0;
+  padding: 0 2px;
   font-size: 12px;
   line-height: 15px;
   white-space: nowrap;
@@ -1172,7 +1342,7 @@ flap-board .lower {
 .builds button > svg {
   width: 22px;
   height: 22px;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -1181,31 +1351,58 @@ flap-board .lower {
   font-weight: 650;
 }
 .builds small {
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--soft);
+}
+/* A line in the middle of each gap, the wider one between the groups too. */
+.builds button + button::before,
+.builds [role="group"] + [role="group"] > :first-child::before {
+  content: "";
+  position: absolute;
+  inset: 8px auto 8px calc((var(--gap) + 1px) / -2);
+  width: 1px;
+  background: var(--faint);
+}
+.builds [role="group"] + [role="group"] > :first-child::before {
+  inset-block: 0;
+  left: calc((var(--gap) * 3 + 1px) / -2);
+}
+/* How far your cash gets you towards the price: full and dark once it's yours to use. */
+.builds button::after {
+  content: "";
+  width: 28px;
+  height: 2px;
+  margin-top: 3px;
+  background: linear-gradient(
+    90deg,
+    var(--soft) var(--saved),
+    var(--faint) var(--saved)
+  );
+}
+.builds button[aria-disabled="false"]::after {
+  background: currentColor;
+}
+.builds button[aria-disabled="false"] > kbd {
+  color: inherit;
+}
+.builds button[aria-disabled="false"] > svg {
+  stroke-width: 2.1;
 }
 .builds button > :is(kbd, .owned) {
   position: absolute;
-  top: 5px;
+  top: 3px;
   font: inherit;
   font-size: 11px;
   line-height: 14px;
 }
-/* Close to their icon, so neither reads as the next tool's. */
 .builds button > kbd {
-  right: calc(50% + 15px);
+  left: 5px;
   color: var(--soft);
 }
 .owned {
-  left: calc(50% + 13px);
+  right: 5px;
   font-weight: 650;
-}
-/* How far your cash gets you towards the price. */
-.saved {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  background: var(--soft);
 }
 .builds button:focus-visible {
   outline-offset: -2px;
@@ -1220,18 +1417,15 @@ flap-board .lower {
   background: var(--white);
   color: var(--black);
 }
-.builds button[aria-pressed="true"] > kbd {
+.builds button[aria-pressed="true"] > :is(kbd, small) {
   color: inherit;
 }
 .builds button[aria-disabled="true"] {
   cursor: default;
 }
-/* Faded piece by piece, so the price, the cash line and the description stay readable. */
+/* Faded piece by piece, so the price and the description stay readable. */
 .builds button[aria-disabled="true"] > :is(svg, b) {
-  opacity: 0.45;
-}
-.builds button[aria-disabled="true"] > small {
-  color: var(--soft);
+  opacity: 0.38;
 }
 .about {
   position: absolute;
@@ -1708,9 +1902,22 @@ flap-board .lower {
   .sheet:popover-open {
     translate: 0 0;
   }
+  .sheet::backdrop {
+    opacity: 0;
+    transition:
+      opacity 0.28s,
+      overlay 0.28s allow-discrete,
+      display 0.28s allow-discrete;
+  }
+  .sheet:popover-open::backdrop {
+    opacity: 1;
+  }
   @starting-style {
     .sheet:popover-open {
       translate: 100% 0;
+    }
+    .sheet:popover-open::backdrop {
+      opacity: 0;
     }
   }
   .end h2 {
@@ -1738,7 +1945,7 @@ flap-board .lower {
     display: none;
   }
   .builds button {
-    width: 60px;
+    width: 55px;
   }
 }
 @media (max-width: 1100px) {
@@ -1759,7 +1966,7 @@ flap-board .lower {
     column-gap: 14px;
   }
   .builds button {
-    width: clamp(36px, 5vw, 48px);
+    width: clamp(34px, 4.6vw, 46px);
   }
   .builds small {
     font-size: 10px;
@@ -1787,6 +1994,7 @@ flap-board .lower {
     grid-row: 2;
     grid-column: 1 / -1;
     justify-self: stretch;
+    height: 52px;
   }
   .builds [role="group"] {
     flex: 6;
@@ -1807,6 +2015,47 @@ flap-board .lower {
     width: auto;
     margin: 0;
     padding-inline: var(--side);
+  }
+}
+/* Five gangs at a time, the rest scroll by. On a phone it's a single row. */
+@media (min-width: 760.02px) {
+  .standings {
+    max-height: calc((7 + var(--sides)) * var(--row));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scroll-padding-block: calc((1 + var(--sides)) * var(--row));
+  }
+  .standings :is(.head, .side, li:has(.me)) {
+    position: sticky;
+    z-index: 1;
+    top: calc((1 + var(--above)) * var(--row));
+    bottom: calc(var(--below) * var(--row));
+  }
+  /* The others pass under these. */
+  .standings :is(.head, li:has(.me)) {
+    background: var(--black);
+  }
+  .standings .head {
+    --above: -1;
+  }
+  /* Folded, only your own row is left. */
+  .standings.folded {
+    width: 250px;
+    --gutter: 30px;
+  }
+  .standings.folded :is(.more, li:not(.head, :has(.me))) {
+    display: none;
+  }
+}
+/* The clock needs the room: only the turf stays. */
+@media (max-width: 900px) {
+  .standings {
+    width: 250px;
+    --gutter: 30px;
+  }
+  .standings .more {
+    display: none;
   }
 }
 @media (max-width: 760px) {
@@ -1876,8 +2125,17 @@ flap-board .lower {
   .standings li {
     flex: none;
   }
+  .standings .head {
+    display: none;
+  }
+  .standings :is(.rank, .held) {
+    width: auto;
+  }
   .standings .side {
     height: 32px;
+  }
+  .standings :is(.side, button) {
+    padding-right: 9px;
   }
   /* You stay in sight while the others scroll by. */
   .standings li:has(.me) {
@@ -1909,8 +2167,11 @@ flap-board .lower {
   .builds button {
     padding-inline: 0;
   }
+  .builds {
+    --gap: 3px;
+  }
   .builds button > .owned {
-    inset: 0 1px auto auto;
+    inset: 0 2px auto auto;
     font-size: 10px;
   }
   .stat .big {
@@ -1956,8 +2217,8 @@ flap-board .lower {
     min-width: 38px;
     min-height: 34px;
   }
-  .standings button {
-    min-height: 28px;
+  .standings {
+    --row: 28px;
   }
   .fights button {
     height: 36px;
