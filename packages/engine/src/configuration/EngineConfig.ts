@@ -407,7 +407,7 @@ export class EngineConfig extends Config {
         return this.costWrapper(
           (numUnits: number) =>
             this.streetPrices()
-              ? (numUnits + 1) * 200_000
+              ? (numUnits + 1) * 300_000
               : Math.min(3_000_000, (numUnits + 1) * 1_500_000),
           UnitType.SAMLauncher,
         );
