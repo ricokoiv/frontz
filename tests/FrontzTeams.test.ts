@@ -27,19 +27,19 @@ import { newGame } from "../src/frontz/match";
 // newGame reads ?cash= off the address in development.
 vi.stubGlobal("location", { search: "" });
 
-const city = CITIES.find((c) => c.mapId === "FrontzZurich")!;
-const dir = "resources/maps/frontzzurich";
+const city = CITIES.find((c) => c.mapId === "FrontzSeoul")!;
+const dir = "resources/maps/frontzseoul";
 const read = (f: string) => new Uint8Array(fs.readFileSync(`${dir}/${f}`));
 
 const files = () => ({
-  map: GameMapType.FrontzZurich,
+  map: GameMapType.FrontzSeoul,
   mapSize: GameMapSize.Normal,
   manifest: JSON.parse(fs.readFileSync(`${dir}/manifest.json`, "utf8")),
   mapBin: read("map.bin"),
   map4xBin: read("map4x.bin"),
 });
 
-/** A match in Zürich with the players on these sides. */
+/** A match in Seoul with the players on these sides. */
 async function open(
   mode: Mode | undefined,
   sides: (number | undefined)[],

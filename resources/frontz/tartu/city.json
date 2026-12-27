@@ -1,0 +1,112 @@
+{
+  "name": "Tartu",
+  "country": "Estonia",
+  "blurb": "A student town on a slow river. Pick a side, then fight for the bridges.",
+  "places": [
+    {
+      "name": "Ränilinn",
+      "x": 196,
+      "y": 790
+    },
+    {
+      "name": "Variku",
+      "x": 404,
+      "y": 851
+    },
+    {
+      "name": "Maarjamõisa",
+      "x": 258,
+      "y": 580
+    },
+    {
+      "name": "Tammelinn",
+      "x": 384,
+      "y": 661
+    },
+    {
+      "name": "Ropka",
+      "x": 531,
+      "y": 778
+    },
+    {
+      "name": "Ropka tööstusrajoon",
+      "x": 668,
+      "y": 867
+    },
+    {
+      "name": "Karlova",
+      "x": 645,
+      "y": 587
+    },
+    {
+      "name": "Veeriku",
+      "x": 258,
+      "y": 349
+    },
+    {
+      "name": "Toometaguse",
+      "x": 447,
+      "y": 396
+    },
+    {
+      "name": "Tähtvere",
+      "x": 335,
+      "y": 239
+    },
+    {
+      "name": "Vaksali",
+      "x": 456,
+      "y": 509
+    },
+    {
+      "name": "Riiamäe",
+      "x": 533,
+      "y": 460
+    },
+    {
+      "name": "Vanalinn",
+      "x": 522,
+      "y": 343
+    },
+    {
+      "name": "Uueturu",
+      "x": 617,
+      "y": 419
+    },
+    {
+      "name": "Kesklinn",
+      "x": 577,
+      "y": 416
+    },
+    {
+      "name": "Supilinn",
+      "x": 459,
+      "y": 251
+    },
+    {
+      "name": "Ülejõe",
+      "x": 592,
+      "y": 264
+    },
+    {
+      "name": "Raadi-Kruusamäe",
+      "x": 620,
+      "y": 153
+    },
+    {
+      "name": "Ihaste",
+      "x": 981,
+      "y": 841
+    },
+    {
+      "name": "Jaamamõisa",
+      "x": 862,
+      "y": 298
+    },
+    {
+      "name": "Annelinn",
+      "x": 955,
+      "y": 454
+    }
+  ]
+}

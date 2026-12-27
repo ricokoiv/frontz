@@ -1,0 +1,91 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzIstanbul",
+  "name": "Frontz Istanbul",
+  "translation_key": "map.frontzistanbul",
+  "display_name": "Istanbul",
+  "categories": [
+    "fictional"
+  ],
+  "description": "Two continents, two bridges, and an inlet through the middle. Shut a crossing and you cut the city in half.",
+  "custom_tribes": [
+    "Last Vapur",
+    "Simit Six",
+    "Bosphorus Late",
+    "Istiklal Nights",
+    "Tünel Few",
+    "Galata Anglers",
+    "Spice Row",
+    "Seven Hills",
+    "Çay Break",
+    "Rooftop Cats",
+    "Tram Line One",
+    "Maiden's Tower",
+    "Bebek Bay",
+    "Backgammon Ten",
+    "Cihangir Steps",
+    "Karaköy Dock",
+    "Moda Seaside",
+    "Harem Gate",
+    "Tulip Lot",
+    "Pera Corner"
+  ],
+  "nations": [
+    {
+      "name": "Bazaar Guild",
+      "coordinates": [
+        288,
+        683
+      ]
+    },
+    {
+      "name": "Balat Boatmen",
+      "coordinates": [
+        168,
+        530
+      ]
+    },
+    {
+      "name": "Galata Lanterns",
+      "coordinates": [
+        325,
+        565
+      ]
+    },
+    {
+      "name": "Levent Towers",
+      "coordinates": [
+        552,
+        132
+      ]
+    },
+    {
+      "name": "Ortaköy Terrace",
+      "coordinates": [
+        630,
+        382
+      ]
+    },
+    {
+      "name": "Çengelköy Cove",
+      "coordinates": [
+        810,
+        363
+      ]
+    },
+    {
+      "name": "Üsküdar Ferrymen",
+      "coordinates": [
+        588,
+        565
+      ]
+    },
+    {
+      "name": "Kadıköy Tea House",
+      "coordinates": [
+        660,
+        840
+      ]
+    }
+  ]
+}

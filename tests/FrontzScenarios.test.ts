@@ -20,10 +20,12 @@ import { scriptedGameStart } from "./util/ScriptedGame";
 const CITIES: [GameMapType, string][] = [
   [GameMapType.FrontzHongKong, "frontzhongkong"],
   [GameMapType.FrontzParnu, "frontzparnu"],
-  [GameMapType.FrontzSkrunda, "frontzskrunda"],
-  [GameMapType.FrontzZurich, "frontzzurich"],
+  [GameMapType.FrontzTartu, "frontztartu"],
+  [GameMapType.FrontzIstanbul, "frontzistanbul"],
   [GameMapType.FrontzStockholm, "frontzstockholm"],
   [GameMapType.FrontzSeoul, "frontzseoul"],
+  [GameMapType.FrontzCopenhagen, "frontzcopenhagen"],
+  [GameMapType.FrontzMalta, "frontzmalta"],
 ];
 const ME = "HUMAN001";
 const FOE = "HUMAN002";

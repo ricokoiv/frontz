@@ -4,7 +4,7 @@ import { readStrips } from "../src/frontz/cityPixels";
 
 test("a city's strips add up to its PNG", async () => {
   const png = new Uint8Array(
-    fs.readFileSync("resources/frontz/skrunda/city.png"),
+    fs.readFileSync("resources/frontz/tartu/city.png"),
   );
   const { width, height, pix } = decodePNG(png);
   let rows = 0;

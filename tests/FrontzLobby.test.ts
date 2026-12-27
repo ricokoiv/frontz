@@ -606,7 +606,7 @@ describe("Frontz lobby", () => {
     const b = t.sit("b", "Bravo");
     b.wire.send({ t: "over" }, "a");
     b.wire.send(
-      { t: "lobby", seats: [], city: "berlin", level: 0, playing: true },
+      { t: "lobby", seats: [], city: "tallinn", level: 0, playing: true },
       "a",
     );
     expect(a.lobby.city).toBe("parnu");

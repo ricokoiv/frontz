@@ -1,6 +1,6 @@
 /**
  * Plays a match by itself, to test a city end to end. In the dev server's console:
- *   (await import("/@fs/<repo>/scripts/frontz/autoplay.js")).play("berlin", "Easy", 460, 330)
+ *   (await import("/@fs/<repo>/scripts/frontz/autoplay.js")).play("tallinn", "Easy", 460, 330)
  */
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 

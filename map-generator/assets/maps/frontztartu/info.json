@@ -1,0 +1,91 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzTartu",
+  "name": "Frontz Tartu",
+  "translation_key": "map.frontztartu",
+  "display_name": "Tartu",
+  "categories": [
+    "fictional"
+  ],
+  "description": "A student town on a slow river. Pick a side, then fight for the bridges.",
+  "custom_tribes": [
+    "Kaarsild Late",
+    "Toomemäe Ten",
+    "Raekoja Rida",
+    "Emajõe Lodi",
+    "Rüütli Öö",
+    "Sadama Set",
+    "Aparaaditehas",
+    "Raadi Rada",
+    "Riia Mägi",
+    "Zeppelini Block",
+    "Tähe Tänav",
+    "Kivisilla Few",
+    "Pirogov Picnic",
+    "Herne Nurk",
+    "Kartuli Rida",
+    "Anne Kanal",
+    "Turu Side",
+    "Näituse Nine",
+    "Loengu Lõpp",
+    "Viimane Praam"
+  ],
+  "nations": [
+    {
+      "name": "Kesklinna Kamp",
+      "coordinates": [
+        554,
+        386
+      ]
+    },
+    {
+      "name": "Supilinna Selts",
+      "coordinates": [
+        450,
+        259
+      ]
+    },
+    {
+      "name": "Karlova Kutid",
+      "coordinates": [
+        667,
+        569
+      ]
+    },
+    {
+      "name": "Annelinna Ansambel",
+      "coordinates": [
+        950,
+        410
+      ]
+    },
+    {
+      "name": "Ülejõe Ühing",
+      "coordinates": [
+        642,
+        283
+      ]
+    },
+    {
+      "name": "Tammelinna Tiim",
+      "coordinates": [
+        367,
+        673
+      ]
+    },
+    {
+      "name": "Veeriku Vennad",
+      "coordinates": [
+        216,
+        522
+      ]
+    },
+    {
+      "name": "Ropka Rahvas",
+      "coordinates": [
+        617,
+        768
+      ]
+    }
+  ]
+}

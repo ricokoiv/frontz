@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Last Vapur",
+    "Simit Six",
+    "Bosphorus Late",
+    "Istiklal Nights",
+    "Tünel Few",
+    "Galata Anglers",
+    "Spice Row",
+    "Seven Hills",
+    "Çay Break",
+    "Rooftop Cats",
+    "Tram Line One",
+    "Maiden's Tower",
+    "Bebek Bay",
+    "Backgammon Ten",
+    "Cihangir Steps",
+    "Karaköy Dock",
+    "Moda Seaside",
+    "Harem Gate",
+    "Tulip Lot",
+    "Pera Corner"
+  ],
+  "display_name": "Istanbul",
+  "id": "FrontzIstanbul",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 901035,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 55687,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 224332,
+    "width": 600
+  },
+  "name": "Frontz Istanbul",
+  "nations": [
+    {
+      "coordinates": [288, 683],
+      "name": "Bazaar Guild"
+    },
+    {
+      "coordinates": [168, 530],
+      "name": "Balat Boatmen"
+    },
+    {
+      "coordinates": [325, 565],
+      "name": "Galata Lanterns"
+    },
+    {
+      "coordinates": [552, 132],
+      "name": "Levent Towers"
+    },
+    {
+      "coordinates": [630, 382],
+      "name": "Ortaköy Terrace"
+    },
+    {
+      "coordinates": [810, 363],
+      "name": "Çengelköy Cove"
+    },
+    {
+      "coordinates": [588, 565],
+      "name": "Üsküdar Ferrymen"
+    },
+    {
+      "coordinates": [660, 840],
+      "name": "Kadıköy Tea House"
+    }
+  ],
+  "translation_key": "map.frontzistanbul"
+}

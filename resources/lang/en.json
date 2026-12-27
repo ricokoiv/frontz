@@ -275,26 +275,28 @@
     "you": "You"
   },
   "map": {
-    "frontzberlin": "Berlin",
+    "frontzcopenhagen": "Copenhagen",
     "frontzhongkong": "Hong Kong",
+    "frontzistanbul": "Istanbul",
+    "frontzmalta": "Malta",
     "frontznewyork": "New York",
     "frontzparnu": "Pärnu",
     "frontzseoul": "Seoul",
-    "frontzskrunda": "Skrunda",
     "frontzstockholm": "Stockholm",
     "frontztallinn": "Tallinn",
-    "frontzzurich": "Zürich"
+    "frontztartu": "Tartu"
   },
   "map_description": {
-    "frontzberlin": "Wide avenues and open flanks. Take the Spree crossings before someone else does.",
+    "frontzcopenhagen": "One harbour down the middle, canals and lakes on the sides. Hold a bridge or bring a boat.",
     "frontzhongkong": "One harbour, no bridges. Cross by boat or hold your shore.",
+    "frontzistanbul": "Two continents, two bridges, and an inlet through the middle. Shut a crossing and you cut the city in half.",
+    "frontzmalta": "Two big islands and a small one between them. No bridges: every crossing is by boat.",
     "frontznewyork": "Two boroughs, three bridges. Whoever holds the crossings holds the city.",
     "frontzparnu": "The whole town, beach to bog, split by one river. No bridges: cross by boat or hold your bank.",
     "frontzseoul": "One wide river, mountains all around. Hold your bank, then pick where to cross.",
-    "frontzskrunda": "One small town, one river. Everybody knows everybody, so nobody can hide.",
     "frontzstockholm": "Fourteen islands and a lock between two waters. The bridges decide everything.",
     "frontztallinn": "A walled old town in the middle of everything. Hard to take, harder to leave.",
-    "frontzzurich": "Lake, airport and every town between. No one block matters, but every road does."
+    "frontztartu": "A student town on a slow river. Pick a side, then fight for the bridges."
   },
   "map_layers": {}
 }

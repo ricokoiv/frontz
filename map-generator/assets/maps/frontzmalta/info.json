@@ -1,0 +1,91 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzMalta",
+  "name": "Frontz Malta",
+  "translation_key": "map.frontzmalta",
+  "display_name": "Malta",
+  "categories": [
+    "fictional"
+  ],
+  "description": "Two big islands and a small one between them. No bridges: every crossing is by boat.",
+  "custom_tribes": [
+    "Last Ferry",
+    "Strait Street Few",
+    "Pastizzi Nine",
+    "Three Cities Set",
+    "Sliema Front",
+    "Paceville Late",
+    "Golden Bay Lot",
+    "Blue Lagoon",
+    "Salt Pan Row",
+    "Limestone Ten",
+    "Old Bus Crew",
+    "Harbour Steps",
+    "Festa Fireworks",
+    "Ramla Side",
+    "Xlendi Corner",
+    "Honey Block",
+    "Cactus Lane",
+    "Siesta Six",
+    "Mdina Quiet",
+    "Ċirkewwa Queue"
+  ],
+  "nations": [
+    {
+      "name": "Valletta Lanterns",
+      "coordinates": [
+        934,
+        585
+      ]
+    },
+    {
+      "name": "Birkirkara Rooftops",
+      "coordinates": [
+        805,
+        589
+      ]
+    },
+    {
+      "name": "Mosta Rotunda",
+      "coordinates": [
+        713,
+        552
+      ]
+    },
+    {
+      "name": "Mellieħa Ridge",
+      "coordinates": [
+        555,
+        407
+      ]
+    },
+    {
+      "name": "Marsaxlokk Nets",
+      "coordinates": [
+        1008,
+        759
+      ]
+    },
+    {
+      "name": "Rabat Ramparts",
+      "coordinates": [
+        645,
+        637
+      ]
+    },
+    {
+      "name": "Victoria Citadel",
+      "coordinates": [
+        250,
+        135
+      ]
+    },
+    {
+      "name": "Nadur Night Boat",
+      "coordinates": [
+        385,
+        153
+      ]
+    }
+  ]
+}

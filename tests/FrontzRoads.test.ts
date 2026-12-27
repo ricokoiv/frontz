@@ -5,15 +5,16 @@ import { AStarRail } from "@openfront/engine/pathfinding/algorithms/AStar.Rail";
 import fs from "fs";
 
 const CITIES: [string, GameMapType][] = [
-  ["frontzberlin", GameMapType.FrontzBerlin],
   ["frontzhongkong", GameMapType.FrontzHongKong],
   ["frontznewyork", GameMapType.FrontzNewYork],
   ["frontzparnu", GameMapType.FrontzParnu],
-  ["frontzskrunda", GameMapType.FrontzSkrunda],
+  ["frontztartu", GameMapType.FrontzTartu],
   ["frontztallinn", GameMapType.FrontzTallinn],
-  ["frontzzurich", GameMapType.FrontzZurich],
+  ["frontzistanbul", GameMapType.FrontzIstanbul],
   ["frontzstockholm", GameMapType.FrontzStockholm],
   ["frontzseoul", GameMapType.FrontzSeoul],
+  ["frontzcopenhagen", GameMapType.FrontzCopenhagen],
+  ["frontzmalta", GameMapType.FrontzMalta],
 ];
 
 test.each(CITIES)("vans keep to the roads of %s", async (dir, map) => {

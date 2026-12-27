@@ -1,0 +1,102 @@
+{
+  "name": "Malta",
+  "country": "Malta",
+  "blurb": "Two big islands and a small one between them. No bridges: every crossing is by boat.",
+  "places": [
+    {
+      "name": "Valletta",
+      "x": 934,
+      "y": 585
+    },
+    {
+      "name": "Sliema",
+      "x": 910,
+      "y": 543
+    },
+    {
+      "name": "Birkirkara",
+      "x": 805,
+      "y": 589
+    },
+    {
+      "name": "Mosta",
+      "x": 713,
+      "y": 552
+    },
+    {
+      "name": "Rabat",
+      "x": 645,
+      "y": 637
+    },
+    {
+      "name": "Mellieħa",
+      "x": 555,
+      "y": 407
+    },
+    {
+      "name": "Buġibba",
+      "x": 680,
+      "y": 428
+    },
+    {
+      "name": "Marsaskala",
+      "x": 1068,
+      "y": 697
+    },
+    {
+      "name": "Marsaxlokk",
+      "x": 1008,
+      "y": 759
+    },
+    {
+      "name": "Żurrieq",
+      "x": 835,
+      "y": 793
+    },
+    {
+      "name": "Paola",
+      "x": 918,
+      "y": 663
+    },
+    {
+      "name": "Siġġiewi",
+      "x": 745,
+      "y": 719
+    },
+    {
+      "name": "Luqa",
+      "x": 873,
+      "y": 707
+    },
+    {
+      "name": "Dingli",
+      "x": 605,
+      "y": 700
+    },
+    {
+      "name": "Comino",
+      "x": 490,
+      "y": 234
+    },
+    {
+      "name": "Victoria",
+      "x": 250,
+      "y": 135
+    },
+    {
+      "name": "Nadur",
+      "x": 385,
+      "y": 153
+    },
+    {
+      "name": "Marsalforn",
+      "x": 297,
+      "y": 54
+    },
+    {
+      "name": "Għarb",
+      "x": 172,
+      "y": 82
+    }
+  ]
+}

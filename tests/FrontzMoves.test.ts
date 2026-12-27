@@ -27,10 +27,10 @@ import { configOf, gangID, layOut, SCENARIOS } from "../src/frontz/scenarios";
 import { scriptedGameStart } from "./util/ScriptedGame";
 
 const ME = "HUMAN001";
-const ZURICH = GameMapType.FrontzZurich;
+const TARTU = GameMapType.FrontzTartu;
 const HARBOUR = GameMapType.FrontzHongKong;
-const files = (map = ZURICH) => {
-  const dir = `resources/maps/${map === ZURICH ? "frontzzurich" : "frontzhongkong"}`;
+const files = (map = TARTU) => {
+  const dir = `resources/maps/${map === TARTU ? "frontztartu" : "frontzhongkong"}`;
   const read = (f: string) => new Uint8Array(fs.readFileSync(`${dir}/${f}`));
   return {
     map,
@@ -45,7 +45,7 @@ const files = (map = ZURICH) => {
 async function open(
   lookouts: boolean,
   difficulty = Difficulty.Medium,
-  city = ZURICH,
+  city = TARTU,
 ) {
   const late = SCENARIOS.late;
   const s = {
@@ -241,7 +241,7 @@ test.each([
   [Difficulty.Impossible, true],
 ])("rivals on %s play street moves: %s", async (difficulty, plays) => {
   const { game, me, turn } = await open(false, difficulty);
-  for (let i = 0; i < 600; i++) turn();
+  for (let i = 0; i < 1200; i++) turn();
   const used = game
     .allPlayers()
     .filter((p) => p !== me)

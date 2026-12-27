@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Last Ferry",
+    "Strait Street Few",
+    "Pastizzi Nine",
+    "Three Cities Set",
+    "Sliema Front",
+    "Paceville Late",
+    "Golden Bay Lot",
+    "Blue Lagoon",
+    "Salt Pan Row",
+    "Limestone Ten",
+    "Old Bus Crew",
+    "Harbour Steps",
+    "Festa Fireworks",
+    "Ramla Side",
+    "Xlendi Corner",
+    "Honey Block",
+    "Cactus Lane",
+    "Siesta Six",
+    "Mdina Quiet",
+    "Ċirkewwa Queue"
+  ],
+  "display_name": "Malta",
+  "id": "FrontzMalta",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 245940,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 14692,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 60491,
+    "width": 600
+  },
+  "name": "Frontz Malta",
+  "nations": [
+    {
+      "coordinates": [934, 585],
+      "name": "Valletta Lanterns"
+    },
+    {
+      "coordinates": [805, 589],
+      "name": "Birkirkara Rooftops"
+    },
+    {
+      "coordinates": [713, 552],
+      "name": "Mosta Rotunda"
+    },
+    {
+      "coordinates": [555, 407],
+      "name": "Mellieħa Ridge"
+    },
+    {
+      "coordinates": [1008, 759],
+      "name": "Marsaxlokk Nets"
+    },
+    {
+      "coordinates": [645, 637],
+      "name": "Rabat Ramparts"
+    },
+    {
+      "coordinates": [250, 135],
+      "name": "Victoria Citadel"
+    },
+    {
+      "coordinates": [385, 153],
+      "name": "Nadur Night Boat"
+    }
+  ],
+  "translation_key": "map.frontzmalta"
+}

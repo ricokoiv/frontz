@@ -1,0 +1,112 @@
+{
+  "name": "Istanbul",
+  "country": "Turkey",
+  "blurb": "Two continents, two bridges, and an inlet through the middle. Shut a crossing and you cut the city in half.",
+  "places": [
+    {
+      "name": "Fatih",
+      "x": 150,
+      "y": 637
+    },
+    {
+      "name": "Sultanahmet",
+      "x": 336,
+      "y": 716
+    },
+    {
+      "name": "Eminönü",
+      "x": 306,
+      "y": 637
+    },
+    {
+      "name": "Balat",
+      "x": 168,
+      "y": 522
+    },
+    {
+      "name": "Eyüp",
+      "x": 84,
+      "y": 390
+    },
+    {
+      "name": "Kasımpaşa",
+      "x": 282,
+      "y": 498
+    },
+    {
+      "name": "Galata",
+      "x": 330,
+      "y": 573
+    },
+    {
+      "name": "Taksim",
+      "x": 390,
+      "y": 474
+    },
+    {
+      "name": "Şişli",
+      "x": 402,
+      "y": 291
+    },
+    {
+      "name": "Kağıthane",
+      "x": 318,
+      "y": 132
+    },
+    {
+      "name": "Beşiktaş",
+      "x": 504,
+      "y": 426
+    },
+    {
+      "name": "Ortaköy",
+      "x": 630,
+      "y": 386
+    },
+    {
+      "name": "Levent",
+      "x": 552,
+      "y": 132
+    },
+    {
+      "name": "Bebek",
+      "x": 732,
+      "y": 156
+    },
+    {
+      "name": "Üsküdar",
+      "x": 576,
+      "y": 565
+    },
+    {
+      "name": "Çengelköy",
+      "x": 810,
+      "y": 363
+    },
+    {
+      "name": "Kandilli",
+      "x": 840,
+      "y": 192
+    },
+    {
+      "name": "Çamlıca",
+      "x": 894,
+      "y": 545
+    },
+    {
+      "name": "Ümraniye",
+      "x": 1068,
+      "y": 561
+    },
+    {
+      "name": "Haydarpaşa",
+      "x": 594,
+      "y": 768
+    },
+    {
+      "name": "Kadıköy",
+      "x": 642,
+      "y": 840
+    }
+  ]
+}

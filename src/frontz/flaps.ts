@@ -1,4 +1,4 @@
-// <flap-board text="Berlin" cells="9">: a departure board. Each tile flips
+// <flap-board text="Tallinn" cells="9">: a departure board. Each tile flips
 // through the letters before its own, and they land from left to right.
 import { play } from "./sound";
 

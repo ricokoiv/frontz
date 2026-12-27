@@ -20,12 +20,12 @@ export const CITIES: CityDef[] = [
       "The whole town, beach to bog, split by one river. No bridges: cross by boat or hold your bank.",
   },
   {
-    key: "skrunda",
-    mapId: "FrontzSkrunda",
-    name: "Skrunda",
-    view: { x: 540, y: 500 },
+    key: "tartu",
+    mapId: "FrontzTartu",
+    name: "Tartu",
+    view: { x: 600, y: 450 },
     blurb:
-      "One small town, one river. Everybody knows everybody, so nobody can hide.",
+      "A student town on a slow river. Pick a side, then fight for the bridges.",
   },
   {
     key: "tallinn",
@@ -44,14 +44,6 @@ export const CITIES: CityDef[] = [
       "Two boroughs, three bridges. Whoever holds the crossings holds the city.",
   },
   {
-    key: "berlin",
-    mapId: "FrontzBerlin",
-    name: "Berlin",
-    view: { x: 560, y: 400 },
-    blurb:
-      "Wide avenues and open flanks. Take the Spree crossings before someone else does.",
-  },
-  {
     key: "hongkong",
     mapId: "FrontzHongKong",
     name: "Hong Kong",
@@ -59,12 +51,12 @@ export const CITIES: CityDef[] = [
     blurb: "One harbour, no bridges. Cross by boat or hold your shore.",
   },
   {
-    key: "zurich",
-    mapId: "FrontzZurich",
-    name: "Zürich",
-    view: { x: 560, y: 480 },
+    key: "istanbul",
+    mapId: "FrontzIstanbul",
+    name: "Istanbul",
+    view: { x: 420, y: 570 },
     blurb:
-      "Lake, airport and every town between. No one block matters, but every road does.",
+      "Two continents, two bridges, and an inlet through the middle. Shut a crossing and you cut the city in half.",
   },
   {
     key: "stockholm",
@@ -81,5 +73,21 @@ export const CITIES: CityDef[] = [
     view: { x: 560, y: 500 },
     blurb:
       "One wide river, mountains all around. Hold your bank, then pick where to cross.",
+  },
+  {
+    key: "copenhagen",
+    mapId: "FrontzCopenhagen",
+    name: "Copenhagen",
+    view: { x: 600, y: 450 },
+    blurb:
+      "One harbour down the middle, canals and lakes on the sides. Hold a bridge or bring a boat.",
+  },
+  {
+    key: "malta",
+    mapId: "FrontzMalta",
+    name: "Malta",
+    view: { x: 900, y: 580 },
+    blurb:
+      "Two big islands and a small one between them. No bridges: every crossing is by boat.",
   },
 ];

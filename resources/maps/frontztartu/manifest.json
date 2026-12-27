@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Kaarsild Late",
+    "Toomemäe Ten",
+    "Raekoja Rida",
+    "Emajõe Lodi",
+    "Rüütli Öö",
+    "Sadama Set",
+    "Aparaaditehas",
+    "Raadi Rada",
+    "Riia Mägi",
+    "Zeppelini Block",
+    "Tähe Tänav",
+    "Kivisilla Few",
+    "Pirogov Picnic",
+    "Herne Nurk",
+    "Kartuli Rida",
+    "Anne Kanal",
+    "Turu Side",
+    "Näituse Nine",
+    "Loengu Lõpp",
+    "Viimane Praam"
+  ],
+  "display_name": "Tartu",
+  "id": "FrontzTartu",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 1061832,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 65938,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 264884,
+    "width": 600
+  },
+  "name": "Frontz Tartu",
+  "nations": [
+    {
+      "coordinates": [554, 386],
+      "name": "Kesklinna Kamp"
+    },
+    {
+      "coordinates": [450, 259],
+      "name": "Supilinna Selts"
+    },
+    {
+      "coordinates": [667, 569],
+      "name": "Karlova Kutid"
+    },
+    {
+      "coordinates": [950, 410],
+      "name": "Annelinna Ansambel"
+    },
+    {
+      "coordinates": [642, 283],
+      "name": "Ülejõe Ühing"
+    },
+    {
+      "coordinates": [367, 673],
+      "name": "Tammelinna Tiim"
+    },
+    {
+      "coordinates": [216, 522],
+      "name": "Veeriku Vennad"
+    },
+    {
+      "coordinates": [617, 768],
+      "name": "Ropka Rahvas"
+    }
+  ],
+  "translation_key": "map.frontztartu"
+}
