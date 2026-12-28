@@ -56,17 +56,22 @@ const licences: Plugin = {
     });
     const read = (f: string) =>
       fs.readFileSync(path.join(root, f), "utf8").trim();
-    // Its drawings are copied into icons.ts, so it isn't among the packages.
+    // Their drawings are copied into the code, so they aren't among the packages.
     notices.push(
       `Keyline Icons\n\n${read("src/frontz/LICENSE.keyline-icons")}`,
+      `Lucide\n\n${read("src/frontz/LICENSE.lucide")}`,
     );
     this.emitFile({
       type: "asset",
       fileName: "licences.txt",
       source:
-        [read("README.md"), read("LICENSE"), ...notices].join(
-          `\n\n${"=".repeat(72)}\n\n`,
-        ) + "\n",
+        [
+          read("README.md"),
+          read("LICENSE"),
+          // Holds the MIT notice of OpenFront's older code.
+          read("LICENSING.md"),
+          ...notices,
+        ].join(`\n\n${"=".repeat(72)}\n\n`) + "\n",
     });
     // Without this, Cloudflare Pages answers for a missing file with the game's
     // page, which a tab from before a release would take for its map.

@@ -11,7 +11,7 @@ import { byLight } from "./day";
 import type { CityRenderer, Rgb } from "./render";
 import { join, type Point, snap, straighten } from "./routes";
 
-// "handshake" from Lucide (lucide.dev), ISC licence.
+// "handshake" from Lucide (lucide.dev), ISC, see LICENSE.lucide.
 const HANDSHAKE =
   "m11 17 2 2a1 1 0 1 0 3-3M14 14l2.5 2.5a1 1 0 1 0 3-3l-3.880-3.880a3 3 0 0 0-4.240 0l-.880.880a1 1 0 1 1-3-3l2.810-2.810a5.790 5.790 0 0 1 7.060-.870l.470.280a2 2 0 0 0 1.420.250L21 4M21 3l1 11h-2M3 3 2 14l6.500 6.500a1 1 0 1 0 3-3M3 4h8";
 

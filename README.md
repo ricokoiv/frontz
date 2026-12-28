@@ -25,12 +25,19 @@ browsers connect directly.
   Some texts were changed or added for Frontz, under the same licence.
 - City maps: contain data © OpenStreetMap contributors, available under the Open
   Database License (https://www.openstreetmap.org/copyright). The files under
-  maps/ and frontz/ are made from that data and are available under the Open
-  Database License too (https://opendatacommons.org/licenses/odbl/1-0/).
+  resources/maps/, resources/frontz/ and map-generator/assets/maps/ (maps/ and
+  frontz/ under the site's assets/) are made from that data and are available
+  under the Open Database License too
+  (https://opendatacommons.org/licenses/odbl/1-0/).
 - Interface icons: Keyline Icons (https://keylineicons.com), MIT License, © 2026
-  Keyline Icons.
+  Keyline Icons. The handshake is from Lucide (https://lucide.dev), ISC License,
+  © 2026 Lucide Icons and Contributors.
 - The typeface Mona Sans and the libraries used keep their own licences. The
   site's licences.txt has all of them in full.
+- Not included here, and not covered by these licences: the typefaces Clash
+  Display and Satoshi, which the page loads from Fontshare
+  (https://www.fontshare.com), and the radio stations, which stream from their
+  own broadcasters.
 
 The Urlas Room name and logo (src/frontz/urlas-room.svg) belong to Urlas Room and
 are not covered by these licences. Leave them out of your own version.
