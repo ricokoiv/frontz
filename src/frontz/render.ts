@@ -1,7 +1,7 @@
 import { DETAIL } from "./cityLayer";
 import type { Strip } from "./cityPixels";
 import { byLight, isDay } from "./day";
-import { BAKE, CITY, FULLSCREEN, TURF } from "./shaders";
+import { BAKE, CARS, CITY, FULLSCREEN, GAP, RAID, TURF } from "./shaders";
 import { Sharpness } from "./sharpness";
 
 export type Rgb = readonly [number, number, number];
@@ -32,10 +32,19 @@ export class CityRenderer {
   private gl: WebGL2RenderingContext;
   private bake!: WebGLProgram;
   private turf!: WebGLProgram;
+  private raid!: WebGLProgram;
+  private cars!: WebGLProgram;
   private city!: WebGLProgram;
   private uniforms = new Map<string, WebGLUniformLocation | null>();
   private tex!: Record<
-    "baked" | "owner" | "palette" | "turf" | "heat" | "terrain",
+    | "baked"
+    | "owner"
+    | "palette"
+    | "turf"
+    | "raid"
+    | "cars"
+    | "heat"
+    | "terrain",
     WebGLTexture
   >;
   private fbo!: WebGLFramebuffer;
@@ -82,6 +91,8 @@ export class CityRenderer {
     this.drawn = null;
     this.bake = this.program(BAKE);
     this.turf = this.program(TURF);
+    this.raid = this.program(RAID);
+    this.cars = this.program(CARS);
     this.city = this.program(CITY);
     this.fbo = gl.createFramebuffer();
     gl.bindVertexArray(gl.createVertexArray());
@@ -91,6 +102,8 @@ export class CityRenderer {
       owner: gl.createTexture(),
       palette: gl.createTexture(),
       turf: gl.createTexture(),
+      raid: gl.createTexture(),
+      cars: gl.createTexture(),
       heat: gl.createTexture(),
       terrain: gl.createTexture(),
     };
@@ -118,7 +131,7 @@ export class CityRenderer {
   }
 
   private u(p: WebGLProgram, name: string): WebGLUniformLocation | null {
-    const key = `${p === this.city ? "c" : p === this.turf ? "t" : "b"}${name}`;
+    const key = `${p === this.city ? "c" : p === this.turf ? "t" : p === this.raid ? "r" : p === this.cars ? "p" : "b"}${name}`;
     let loc = this.uniforms.get(key);
     if (loc === undefined)
       this.uniforms.set(key, (loc = this.gl.getUniformLocation(p, name)));
@@ -250,6 +263,31 @@ export class CityRenderer {
       gl.UNSIGNED_BYTE,
       null,
     );
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.raid);
+    this.filter(gl.LINEAR, gl.LINEAR);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R8,
+      this.w,
+      this.h,
+      0,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      null,
+    );
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.cars);
+    this.filter(gl.NEAREST, gl.NEAREST);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA16UI,
+      ...this.carGrid(),
+      0,
+      gl.RGBA_INTEGER,
+      gl.UNSIGNED_SHORT,
+      null,
+    );
     this.heat = new Uint8Array(this.w * this.h);
     this.hot.clear();
     gl.bindTexture(gl.TEXTURE_2D, this.tex.heat);
@@ -265,6 +303,12 @@ export class CityRenderer {
       gl.UNSIGNED_BYTE,
       this.heat,
     );
+  }
+
+  /** Two tries for each cell. Light reaches a cell past the map, and roofs one more. */
+  private carGrid(): [number, number] {
+    const cells = (tiles: number) => Math.ceil((tiles * DETAIL) / GAP) + 3;
+    return [cells(this.w) * 2, cells(this.h)];
   }
 
   /** Per tile: 0 water, then 1 to 3 from quick to slow to take. */
@@ -361,6 +405,31 @@ export class CityRenderer {
     gl.useProgram(this.turf);
     this.bind(this.turf, 0, "uOwner", this.tex.owner);
     this.bind(this.turf, 1, "uPalette", this.tex.palette);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      this.tex.raid,
+      0,
+    );
+    gl.viewport(0, 0, this.w, this.h);
+    gl.useProgram(this.raid);
+    this.bind(this.raid, 0, "uOwner", this.tex.owner);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      this.tex.cars,
+      0,
+    );
+    gl.viewport(0, 0, ...this.carGrid());
+    gl.useProgram(this.cars);
+    this.bind(this.cars, 0, "uOwner", this.tex.owner);
+    this.bind(this.cars, 1, "uBaked", this.tex.baked);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.activeTexture(gl.TEXTURE0);
@@ -462,6 +531,8 @@ export class CityRenderer {
     this.bind(p, 3, "uTurf", this.tex.turf);
     this.bind(p, 4, "uHeat", this.tex.heat);
     this.bind(p, 5, "uTerrain", this.tex.terrain);
+    this.bind(p, 6, "uRaid", this.tex.raid);
+    this.bind(p, 7, "uCars", this.tex.cars);
     gl.uniform1f(this.u(p, "uSurvey"), this.survey);
     gl.uniform2f(this.u(p, "uCam"), this.cam.x, this.cam.y);
     gl.uniform1f(this.u(p, "uScale"), this.cam.scale * dpr);

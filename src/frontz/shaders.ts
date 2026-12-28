@@ -86,6 +86,65 @@ void main() {
   o = sum / 4.0;
 }`;
 
+/**
+ * How much of the ground around each tile was raided, 0 to 1. A raid leaves
+ * its rim in crumbs: over a few tiles they make one smooth edge.
+ */
+export const RAID = `${HEAD}
+uniform usampler2D uOwner;
+out vec4 o;
+bool raided(ivec2 t) {
+  return (texelFetch(uOwner, clamp(t, ivec2(0), textureSize(uOwner, 0) - 1), 0).r & 8192u) != 0u;
+}
+void main() {
+  ivec2 i = ivec2(gl_FragCoord.xy);
+  // Well outside or well inside, which is nearly everywhere, nine tiles tell.
+  int near = 0;
+  for (int k = 0; k < 9; k++) near += int(raided(i + ivec2(k % 3 - 1, k / 3 - 1) * 2));
+  if (near == 0 || near == 9) { o = vec4(near / 9); return; }
+  float hit = 0.0;
+  float all = 0.0;
+  for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+    float w = max(1.0 - float(x * x + y * y) / 9.0, 0.0);
+    w *= w;
+    all += w;
+    if (raided(i + ivec2(x, y))) hit += w;
+  }
+  o = vec4(hit / all);
+}`;
+
+const HASH = `
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}`;
+
+/** City pixels between patrol cars. */
+export const GAP = 68;
+
+/**
+ * The patrol cars of a raid, two tries at finding a street for each cell of a
+ * grid that starts one cell off the map. Holds where in its cell a car is, its
+ * speed and its start, or nothing. They stay put, so once a tick will do.
+ */
+export const CARS = `${HEAD}
+uniform sampler2D uBaked;
+uniform usampler2D uOwner;
+out uvec4 o;
+${HASH}
+void main() {
+  ivec2 i = ivec2(gl_FragCoord.xy);
+  vec2 c = vec2(i.x / 2 - 1, i.y - 1);
+  vec2 seed = c + float(i.x % 2) * 31.0;
+  vec2 in_ = 0.1 + 0.8 * vec2(hash(seed + 3.0), hash(seed + 9.0));
+  vec2 car = (c + in_) * ${GAP.toFixed(1)};
+  int kind = int(texelFetch(uBaked, clamp(ivec2(car), ivec2(0), textureSize(uBaked, 0) - 1), 0).r * 255.0 + 0.5);
+  ivec2 t = clamp(ivec2(car / ${DETAIL.toFixed(1)}), ivec2(0), textureSize(uOwner, 0) - 1);
+  bool here = (kind == ${KIND.street} || kind == ${KIND.avenue}) && (texelFetch(uOwner, t, 0).r & 8192u) != 0u;
+  o = here ? uvec4(vec4(in_, hash(seed), hash(seed + 5.0)) * 65535.0 + 0.5) : uvec4(0u);
+}`;
+
 export const CITY = `${HEAD}
 uniform sampler2D uBaked;
 uniform usampler2D uOwner;
@@ -93,6 +152,8 @@ uniform sampler2D uPalette;
 uniform sampler2D uTurf;
 uniform sampler2D uHeat;
 uniform sampler2D uTerrain;
+uniform sampler2D uRaid;
+uniform usampler2D uCars;
 uniform float uSurvey;
 uniform vec2 uCam;      // centre, tiles
 uniform float uScale;   // device pixels per tile
@@ -107,11 +168,7 @@ out vec4 o;
 
 const float D = ${DETAIL.toFixed(1)};
 
-float hash(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * 0.1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
+${HASH}
 
 int ownerOf(ivec2 t) {
   return int(texelFetch(uOwner, clamp(t, ivec2(0), textureSize(uOwner, 0) - 1), 0).r & 4095u);
@@ -143,56 +200,28 @@ float noise(vec2 p) {
              mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
 }
 
-bool raided(ivec2 t) {
-  return (texelFetch(uOwner, clamp(t, ivec2(0), textureSize(uOwner, 0) - 1), 0).r & 8192u) != 0u;
-}
-
-// How much of the ground around a point was raided, 0 to 1. A raid leaves its
-// rim in crumbs: over a few tiles they make one smooth edge.
-float raidedAround(vec2 t) {
-  ivec2 i = ivec2(floor(t));
-  // Well outside or well inside, which is nearly everywhere, nine tiles tell.
-  int near = 0;
-  for (int k = 0; k < 9; k++) near += int(raided(i + ivec2(k % 3 - 1, k / 3 - 1) * 2));
-  if (near == 0 || near == 9) return float(near / 9);
-  float hit = 0.0;
-  float all = 0.0;
-  for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
-    vec2 d = vec2(i + ivec2(x, y)) + 0.5 - t;
-    float w = max(1.0 - dot(d, d) / 9.0, 0.0);
-    w *= w;
-    all += w;
-    if (raided(i + ivec2(x, y))) hit += w;
-  }
-  return hit / all;
-}
-
 // The patrol cars around a point: each has a red and a blue lamp back to back,
 // going round. They park in the streets only.
 vec3 patrols(vec2 p) {
-  const float GAP = 68.0;
+  const float GAP = ${GAP.toFixed(1)};
   vec3 sum = vec3(0.0);
-  vec2 cell = floor(p / GAP);
+  ivec2 cell = ivec2(floor(p / GAP));
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 c = cell + vec2(x, y);
-    // Two tries at finding a street.
+    ivec2 c = cell + ivec2(x, y);
     for (int n = 0; n < 2; n++) {
-      vec2 seed = c + float(n) * 31.0;
-      vec2 car = (c + 0.1 + 0.8 * vec2(hash(seed + 3.0), hash(seed + 9.0))) * GAP;
-      vec2 d = p - car;
+      uvec4 found = texelFetch(uCars, ivec2((c.x + 1) * 2 + n, c.y + 1), 0);
+      if (found.x == 0u) continue;
+      vec4 car = vec4(found) / 65535.0;
+      vec2 d = p - (vec2(c) + car.xy) * GAP;
       float far = length(d);
       if (far > GAP) continue;
-      vec4 b = texelFetch(uBaked, clamp(ivec2(car), ivec2(0), textureSize(uBaked, 0) - 1), 0);
-      int kind = int(b.r * 255.0 + 0.5);
-      if (kind != ${KIND.street} && kind != ${KIND.avenue}) continue;
-      if (!raided(ivec2(car / D))) continue;
-      float turn = uTime * (3.2 + hash(seed)) + hash(seed + 5.0) * 6.28;
+      float turn = uTime * (3.2 + car.z) + car.w * 6.28;
       float facing = dot(d / max(far, 0.01), vec2(cos(turn), sin(turn)));
       float reach = 1.0 - far / GAP;
       reach *= reach / (1.0 + far * 0.05);
-      vec2 beam = pow(clamp(vec2(facing, -facing), 0.0, 1.0), vec2(4.0)) * 2.6 + 0.16;
+      vec2 beam = pow(clamp(vec2(facing, -facing), 0.0, 1.0), vec2(12.0)) * 3.4 + 0.07;
       sum += (vec3(1.0, 0.06, 0.05) * beam.x + vec3(0.07, 0.24, 1.0) * beam.y) * reach;
-      sum += vec3(0.9, 0.95, 1.0) * exp(-far * far * 0.35) * 1.4;
+      sum += vec3(0.9, 0.95, 1.0) * exp(-far * far * 0.12) * 2.2;
       break;
     }
   }
@@ -345,21 +374,18 @@ vec3 shade(vec2 cp) {
 
   // Where the police went in: the blocks go dark, and patrol cars light the streets.
   ivec2 at = clamp(ivec2(tile), ivec2(0), textureSize(uOwner, 0) - 1);
-  float hit = kind == ${KIND.water} ? 0.0 : raidedAround(tile);
+  float hit = kind == ${KIND.water} ? 0.0 : texture(uRaid, tuv).r;
   float shut = smoothstep(0.14, 0.24, hit);
   if (hit > 0.0) {
     float up = kind == ${WALL} ? floor(b.a * 255.0 + 0.5) : 0.0;
-    // The light comes from the street: it climbs the walls and misses the roofs.
+    // The light comes from the street: it climbs the walls and spills over the roofs.
     float lit = kind == ${WALL} ? 0.9 * exp(-up * 0.07)
-              : kind == ${ROOF} ? 0.10
               : kind == ${KIND.street} || kind == ${KIND.avenue} ? 1.0 : 0.6;
-    vec3 beams = patrols(ground) * lit;
+    vec3 beams = shut > 0.0 ? patrols(ground) * lit : vec3(0.0);
     float grey = dot(col, vec3(0.30, 0.59, 0.11));
-    vec3 dark = mix(col, vec3(grey), 0.7) * (uDay ? vec3(0.62, 0.66, 0.74) : vec3(0.34, 0.39, 0.52));
-    // Paper is too pale to add light to: by day the beams stain it instead.
-    float most = max(max(beams.r, beams.g), max(beams.b, 0.001));
-    vec3 there = uDay ? mix(dark, beams / most, 0.85 * (1.0 - exp(-most * 1.3)))
-                      : dark + beams * (0.35 + 3.0 * grey);
+    vec3 dark = mix(col, vec3(grey), 0.7) * (uDay ? vec3(0.30, 0.35, 0.48) : vec3(0.34, 0.39, 0.52));
+    // Paper is too pale for light to show, so by day the raid brings its own dusk.
+    vec3 there = uDay ? 1.0 - (1.0 - dark) * exp(-beams * 1.1) : dark + beams * (0.35 + 3.0 * grey);
     col = mix(col, there, shut);
     // The cordon goes round the crumbs, not through them.
     float tape = 1.0 - smoothstep(1.0, 2.2, abs(hit - 0.19) * 5.0 * uScale);
@@ -403,9 +429,12 @@ void main() {
   float perPx = D / uScale;            // city pixels per device pixel
   vec2 at = (uCam + (frag - uRes * 0.5) / uScale) * D;
   vec2 j = vec2(max(perPx, 0.0)) * 0.5;
-  vec3 c = shade(at + j * vec2(-0.25, -0.75)) + shade(at + j * vec2(0.75, -0.25))
-         + shade(at + j * vec2(-0.75, 0.25)) + shade(at + j * vec2(0.25, 0.75));
-  c *= 0.25;
+  // The closer in, the fewer edges a pixel can hold, and the fewer looks it needs.
+  vec3 c;
+  if (perPx < 0.2) c = shade(at);
+  else if (perPx < 0.5) c = 0.5 * (shade(at - j * 0.5) + shade(at + j * 0.5));
+  else c = 0.25 * (shade(at + j * vec2(-0.25, -0.75)) + shade(at + j * vec2(0.75, -0.25))
+                 + shade(at + j * vec2(-0.75, 0.25)) + shade(at + j * vec2(0.25, 0.75)));
   if (!uDay) c = 1.0 - exp(-c * 2.1);  // soft shoulder, so lit streets never clip
   o = vec4(c, 1.0);
 }`;
