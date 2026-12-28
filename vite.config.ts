@@ -3,7 +3,7 @@ import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import type { Plugin } from "vite";
+import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -99,6 +99,41 @@ const licences: Plugin = {
   },
 };
 
+/**
+ * Umami counts visits and matches, without cookies. Whose Umami is up to
+ * whoever builds it: without UMAMI_ID, nothing is counted.
+ */
+const analytics: Plugin = {
+  name: "frontz-analytics",
+  apply: "build",
+  transformIndexHtml() {
+    const id = loadEnv("production", root, "UMAMI_").UMAMI_ID;
+    if (!id) {
+      console.warn("No UMAMI_ID: this build has no analytics.");
+      return [];
+    }
+    return [
+      {
+        tag: "script",
+        attrs: {
+          defer: true,
+          src: "https://cloud.umami.is/script.js",
+          "data-website-id": id,
+          "data-domains": "frontz.mish.ee",
+          // An invite is in the address after the #.
+          "data-exclude-hash": "true",
+          // When this version was built, in UTC.
+          "data-tag": new Date(Number(version))
+            .toISOString()
+            .slice(0, 16)
+            .replace("T", " "),
+        },
+        injectTo: "head",
+      },
+    ];
+  },
+};
+
 export default defineConfig(({ command }) => ({
   root: path.join(root, "src/frontz"),
   publicDir: command === "serve" ? path.join(root, "resources") : false,
@@ -123,6 +158,7 @@ export default defineConfig(({ command }) => ({
   test: { globals: true, include: ["tests/**/*.test.ts"] },
   plugins: [
     licences,
+    analytics,
     {
       name: "frontz-maps",
       apply: "build",
