@@ -225,6 +225,8 @@ export interface Wire {
   /** Proven by the connection itself, so no guest can pose as the host. */
   me: string;
   send(data: unknown, to: string): void;
+  /** The milliseconds to them and back. */
+  ping(peer: string): Promise<number>;
   onData: (data: unknown, from: string) => void;
   onJoin: (peer: string) => void;
   onLeave: (peer: string) => void;
@@ -293,6 +295,7 @@ export class Lobby {
   private peers = new Set<string>();
   private seated = new Set<string>();
   private mine: { name: string; color: number } | null = null;
+  private pings = new Map<string, number>();
 
   /** Host: who has the same version. Nobody else gets a seat. */
   private same = new Set<string>();
@@ -387,6 +390,7 @@ export class Lobby {
     wire.onLeave = (peer) => {
       this.peers.delete(peer);
       this.lostBy.delete(peer);
+      this.pings.delete(peer);
       if (this.host) {
         this.gone(peer);
         this.same.delete(peer);
@@ -411,6 +415,29 @@ export class Lobby {
   /** What goes in the link's hash. It names the host, so it changes with them. */
   get invite() {
     return `${this.room}.${this.hostPeer}`;
+  }
+
+  /** Every move goes through the host, so only the way to them counts. */
+  private measured(peer: string) {
+    return (
+      !this.lost && peer !== this.me && (this.host || peer === this.hostPeer)
+    );
+  }
+  /** The last ping to a player, if it matters and has been measured. */
+  pingOf(peer: string) {
+    return this.measured(peer) ? this.pings.get(peer) : undefined;
+  }
+  /** Measures the pings again. They come in on their own time. */
+  measure() {
+    for (const { peer } of this.seats)
+      if (this.measured(peer))
+        this.wire.ping(peer).then(
+          (ms) => {
+            if (this.peers.has(peer)) this.pings.set(peer, ms);
+          },
+          // Someone who just left is noticed by onLeave.
+          () => {},
+        );
   }
 
   /** What this player picked in the menu. Tells the others only what changed. */
@@ -1089,6 +1116,7 @@ async function connect(room: string): Promise<Wire> {
     send: (data, to) =>
       // Someone who just left is noticed by onLeave.
       void line.send(JSON.stringify(data), { target: to }).catch(() => {}),
+    ping: (peer) => r.ping(peer),
     onData: () => {},
     onJoin: () => {},
     onLeave: () => {},

@@ -536,6 +536,15 @@ flap-board .lower {
 .lobby .ready {
   color: var(--live);
 }
+.lobby li .ping {
+  flex: none;
+  display: flex;
+  margin-left: 0;
+  color: var(--live);
+}
+.lobby li .ping:not([data-bars="3"]) {
+  color: var(--slowing);
+}
 .lobby .kick {
   flex: none;
   display: grid;

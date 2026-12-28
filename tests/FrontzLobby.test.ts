@@ -27,6 +27,7 @@ function table() {
       me,
       send: (data, to) =>
         wires.get(to)?.onData(JSON.parse(JSON.stringify(data)), me),
+      ping: async () => 42,
       onData: () => {},
       onJoin: () => {},
       onLeave: () => {},
@@ -91,6 +92,23 @@ const launch = (lobby: Lobby) =>
 
 const started = (on: { start: { mock: { calls: [Shared][] } } }) =>
   on.start.mock.calls[0][0];
+
+test("only the way to the host has a ping", async () => {
+  const t = table();
+  const host = t.sit("host", "Host");
+  const a = t.sit("a", "Alpha", 1);
+  const b = t.sit("b", "Bravo", 2);
+  const pings = (l: Lobby) => ["host", "a", "b"].map((p) => l.pingOf(p));
+  for (const x of [host, a]) x.lobby.measure();
+  await Promise.resolve();
+  expect(pings(host.lobby)).toEqual([undefined, 42, 42]);
+  expect(pings(a.lobby)).toEqual([42, undefined, undefined]);
+  b.wire.close();
+  expect(pings(host.lobby)).toEqual([undefined, 42, undefined]);
+  a.wire.onLeave("host");
+  expect(pings(a.lobby)).toEqual([undefined, undefined, undefined]);
+  a.lobby.close();
+});
 
 describe("when the host goes", () => {
   beforeEach(() => void vi.useFakeTimers());

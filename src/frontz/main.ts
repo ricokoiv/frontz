@@ -614,6 +614,13 @@ const events: LobbyEvents = {
   },
 };
 
+// Shows what came in since the last time, then asks again. Not during a match.
+setInterval(() => {
+  if (lobby === null || match !== null || starting) return;
+  paint();
+  lobby.measure();
+}, 2000);
+
 /** Notices a takeover, and keeps the address good for a reload. */
 function newHost(l: Lobby) {
   // A host alone in the menu has nobody to come back to.
@@ -2628,6 +2635,28 @@ const kickButton = (s: Seat) => {
   </button>`;
 };
 
+/** How good the connection to a player is, as bars. The number is in the tip. */
+const pingBars = (s: Seat) => {
+  const ms = lobby!.pingOf(s.peer);
+  if (ms === undefined) return nothing;
+  const bars = ms < 100 ? 3 : ms < 250 ? 2 : 1;
+  const label = translateText("frontz.lobby_ping", { ms });
+  return html`<span
+    class="ping"
+    role="img"
+    data-bars=${bars}
+    data-tip=${label}
+    aria-label=${label}
+  >
+    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      ${[1, 2, 3].map(
+        (n) =>
+          svg`<rect x=${n * 5 - 4} y=${14 - n * 4} width="4" height=${n * 4} opacity=${n > bars ? 0.25 : 1} />`,
+      )}
+    </svg>
+  </span>`;
+};
+
 /** The side a player is on. A click moves them to the next one. */
 const sideButton = (s: Seat) =>
   MODES[lobby!.mode] === 0
@@ -2739,7 +2768,7 @@ const lobbyList = () =>
                         : nothing
                   }</span
                 >
-                ${kickButton(s)}
+                ${pingBars(s)} ${kickButton(s)}
               </li>`,
           )}
         </ul>

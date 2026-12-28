@@ -104,6 +104,7 @@
     "lobby_paused": "The host paused the match",
     "lobby_paused_does": "It goes on when they are back.",
     "lobby_playing": "{host} is in a match",
+    "lobby_ping": "Ping: {ms} ms",
     "lobby_players": "Players",
     "lobby_ready": "Ready",
     "lobby_start_anyway": "Start anyway",

@@ -28,6 +28,7 @@ function pretend(events: LobbyEvents, players: number, lost = false) {
   const wire = {
     me: "peer1",
     send: nobody,
+    ping: async () => 42,
     onData: nobody,
     onJoin: nobody,
     onLeave: nobody,
@@ -45,6 +46,8 @@ function pretend(events: LobbyEvents, players: number, lost = false) {
     who: `${i}`,
   }));
   lobby.lost = lost;
+  // Its host counts as connected, so that it has a ping.
+  lobby["wire"].onJoin("peer0");
   return lobby;
 }
 
