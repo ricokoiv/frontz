@@ -9,6 +9,7 @@ export enum GameMapType {
   FrontzMalta = "Frontz Malta", // map-generator/assets/maps/frontzmalta/info.json
   FrontzNewYork = "Frontz New York", // map-generator/assets/maps/frontznewyork/info.json
   FrontzParnu = "Frontz Parnu", // map-generator/assets/maps/frontzparnu/info.json
+  FrontzPyongyang = "Frontz Pyongyang", // map-generator/assets/maps/frontzpyongyang/info.json
   FrontzSeoul = "Frontz Seoul", // map-generator/assets/maps/frontzseoul/info.json
   FrontzStockholm = "Frontz Stockholm", // map-generator/assets/maps/frontzstockholm/info.json
   FrontzTallinn = "Frontz Tallinn", // map-generator/assets/maps/frontztallinn/info.json
@@ -302,6 +303,36 @@ export const maps: readonly MapInfo[] = [
       { name: "Jahtklubi Nine" },
     ],
     descriptionKey: "map_description.frontzparnu",
+  },
+  {
+    id: "FrontzPyongyang",
+    type: GameMapType.FrontzPyongyang,
+    translationKey: "map.frontzpyongyang",
+    categories: ["fictional"],
+    defaultNationCount: 8,
+    customTribes: [
+      { name: "Last Trolleybus" },
+      { name: "Cold Noodle Six" },
+      { name: "Bowling Lane Ten" },
+      { name: "Deep Platform" },
+      { name: "Long Escalator" },
+      { name: "Rungra Rowers" },
+      { name: "Yanggak Late" },
+      { name: "River Anglers" },
+      { name: "Moran Hill Picnic" },
+      { name: "Roller Rink Few" },
+      { name: "Willow Row" },
+      { name: "Kimchi Jar Nine" },
+      { name: "Tram Line Two" },
+      { name: "Revolving Table" },
+      { name: "Morning Mist" },
+      { name: "Volleyball Court" },
+      { name: "Magnolia Lot" },
+      { name: "Pastel Block" },
+      { name: "Ice Rink Set" },
+      { name: "Accordion Corner" },
+    ],
+    descriptionKey: "map_description.frontzpyongyang",
   },
   {
     id: "FrontzSeoul",

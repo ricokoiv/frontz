@@ -1,0 +1,152 @@
+{
+  "name": "Pyongyang",
+  "country": "North Korea",
+  "blurb": "One wide river, a smaller one behind it, and islands under the bridges. Hold a bank, then pick where to cross.",
+  "places": [
+    {
+      "name": "Taedongmun",
+      "x": 661,
+      "y": 441
+    },
+    {
+      "name": "Mansudae",
+      "x": 622,
+      "y": 364
+    },
+    {
+      "name": "Changgwang",
+      "x": 508,
+      "y": 456
+    },
+    {
+      "name": "Oesong",
+      "x": 584,
+      "y": 578
+    },
+    {
+      "name": "Potonggang",
+      "x": 447,
+      "y": 388
+    },
+    {
+      "name": "Kyonghung",
+      "x": 417,
+      "y": 270
+    },
+    {
+      "name": "Moranbong",
+      "x": 630,
+      "y": 242
+    },
+    {
+      "name": "Inhung",
+      "x": 546,
+      "y": 228
+    },
+    {
+      "name": "Pipa",
+      "x": 556,
+      "y": 114
+    },
+    {
+      "name": "Sosong",
+      "x": 430,
+      "y": 119
+    },
+    {
+      "name": "Hadan",
+      "x": 325,
+      "y": 48
+    },
+    {
+      "name": "Ponghwa",
+      "x": 315,
+      "y": 225
+    },
+    {
+      "name": "Kwangbok",
+      "x": 182,
+      "y": 285
+    },
+    {
+      "name": "Changhun",
+      "x": 88,
+      "y": 247
+    },
+    {
+      "name": "Pugulgori",
+      "x": 342,
+      "y": 359
+    },
+    {
+      "name": "Ansan",
+      "x": 329,
+      "y": 513
+    },
+    {
+      "name": "Chungsong",
+      "x": 319,
+      "y": 655
+    },
+    {
+      "name": "Pyongchon",
+      "x": 402,
+      "y": 692
+    },
+    {
+      "name": "Mirae",
+      "x": 485,
+      "y": 744
+    },
+    {
+      "name": "Rakrang",
+      "x": 642,
+      "y": 851
+    },
+    {
+      "name": "Songyo",
+      "x": 707,
+      "y": 609
+    },
+    {
+      "name": "Tongdaewon",
+      "x": 755,
+      "y": 458
+    },
+    {
+      "name": "Rungra Island",
+      "x": 721,
+      "y": 270
+    },
+    {
+      "name": "Yanggak Island",
+      "x": 583,
+      "y": 771
+    },
+    {
+      "name": "Munsu",
+      "x": 902,
+      "y": 463
+    },
+    {
+      "name": "Munhung",
+      "x": 946,
+      "y": 342
+    },
+    {
+      "name": "Ryulgok",
+      "x": 962,
+      "y": 656
+    },
+    {
+      "name": "Sadong",
+      "x": 1107,
+      "y": 693
+    },
+    {
+      "name": "Tapje",
+      "x": 1064,
+      "y": 397
+    }
+  ]
+}

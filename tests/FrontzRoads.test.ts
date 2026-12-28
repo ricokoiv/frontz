@@ -13,6 +13,7 @@ const CITIES: [string, GameMapType][] = [
   ["frontzistanbul", GameMapType.FrontzIstanbul],
   ["frontzstockholm", GameMapType.FrontzStockholm],
   ["frontzseoul", GameMapType.FrontzSeoul],
+  ["frontzpyongyang", GameMapType.FrontzPyongyang],
   ["frontzcopenhagen", GameMapType.FrontzCopenhagen],
   ["frontzmalta", GameMapType.FrontzMalta],
 ];

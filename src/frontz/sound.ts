@@ -301,7 +301,7 @@ function passing() {
   const side = Math.random() < 0.5 ? -0.9 : 0.9;
   const roll = Math.random();
   if (roll < 0.25) siren(0.022 * loud);
-  else if (roll < 0.4 && !["seoul", "tartu"].includes(city))
+  else if (roll < 0.4 && !["seoul", "pyongyang", "tartu"].includes(city))
     // A ship's horn, in the cities on the sea.
     for (const hz of [87, 131])
       tone(

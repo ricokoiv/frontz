@@ -109,6 +109,18 @@ export const CITIES: CityDef[] = [
       "One wide river, mountains all around. Hold your bank, then pick where to cross.",
   },
   {
+    key: "pyongyang",
+    mapId: "FrontzPyongyang",
+    name: "Pyongyang",
+    view: { x: 640, y: 430 },
+    radio: {
+      name: "Voice of Chongro",
+      url: "https://stream.zeno.fm/oldwnjuma3duv",
+    },
+    blurb:
+      "One wide river, a smaller one behind it, and islands under the bridges. Hold a bank, then pick where to cross.",
+  },
+  {
     key: "copenhagen",
     mapId: "FrontzCopenhagen",
     name: "Copenhagen",

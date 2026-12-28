@@ -1,0 +1,91 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzPyongyang",
+  "name": "Frontz Pyongyang",
+  "translation_key": "map.frontzpyongyang",
+  "display_name": "Pyongyang",
+  "categories": [
+    "fictional"
+  ],
+  "description": "One wide river, a smaller one behind it, and islands under the bridges. Hold a bank, then pick where to cross.",
+  "custom_tribes": [
+    "Last Trolleybus",
+    "Cold Noodle Six",
+    "Bowling Lane Ten",
+    "Deep Platform",
+    "Long Escalator",
+    "Rungra Rowers",
+    "Yanggak Late",
+    "River Anglers",
+    "Moran Hill Picnic",
+    "Roller Rink Few",
+    "Willow Row",
+    "Kimchi Jar Nine",
+    "Tram Line Two",
+    "Revolving Table",
+    "Morning Mist",
+    "Volleyball Court",
+    "Magnolia Lot",
+    "Pastel Block",
+    "Ice Rink Set",
+    "Accordion Corner"
+  ],
+  "nations": [
+    {
+      "name": "Taedongmun Lanterns",
+      "coordinates": [
+        661,
+        441
+      ]
+    },
+    {
+      "name": "Potong Willows",
+      "coordinates": [
+        447,
+        388
+      ]
+    },
+    {
+      "name": "Sosong Platform",
+      "coordinates": [
+        430,
+        119
+      ]
+    },
+    {
+      "name": "Kwangbok Trolleys",
+      "coordinates": [
+        182,
+        285
+      ]
+    },
+    {
+      "name": "Mirae Rooftops",
+      "coordinates": [
+        485,
+        744
+      ]
+    },
+    {
+      "name": "Songyo Tramway",
+      "coordinates": [
+        707,
+        609
+      ]
+    },
+    {
+      "name": "Munsu Swimmers",
+      "coordinates": [
+        942,
+        423
+      ]
+    },
+    {
+      "name": "Sadong Potters",
+      "coordinates": [
+        1107,
+        693
+      ]
+    }
+  ]
+}

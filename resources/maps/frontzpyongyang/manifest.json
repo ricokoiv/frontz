@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Last Trolleybus",
+    "Cold Noodle Six",
+    "Bowling Lane Ten",
+    "Deep Platform",
+    "Long Escalator",
+    "Rungra Rowers",
+    "Yanggak Late",
+    "River Anglers",
+    "Moran Hill Picnic",
+    "Roller Rink Few",
+    "Willow Row",
+    "Kimchi Jar Nine",
+    "Tram Line Two",
+    "Revolving Table",
+    "Morning Mist",
+    "Volleyball Court",
+    "Magnolia Lot",
+    "Pastel Block",
+    "Ice Rink Set",
+    "Accordion Corner"
+  ],
+  "display_name": "Pyongyang",
+  "id": "FrontzPyongyang",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 958610,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 58350,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 237476,
+    "width": 600
+  },
+  "name": "Frontz Pyongyang",
+  "nations": [
+    {
+      "coordinates": [661, 441],
+      "name": "Taedongmun Lanterns"
+    },
+    {
+      "coordinates": [447, 388],
+      "name": "Potong Willows"
+    },
+    {
+      "coordinates": [430, 119],
+      "name": "Sosong Platform"
+    },
+    {
+      "coordinates": [182, 285],
+      "name": "Kwangbok Trolleys"
+    },
+    {
+      "coordinates": [485, 744],
+      "name": "Mirae Rooftops"
+    },
+    {
+      "coordinates": [707, 609],
+      "name": "Songyo Tramway"
+    },
+    {
+      "coordinates": [942, 423],
+      "name": "Munsu Swimmers"
+    },
+    {
+      "coordinates": [1107, 693],
+      "name": "Sadong Potters"
+    }
+  ],
+  "translation_key": "map.frontzpyongyang"
+}
