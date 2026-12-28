@@ -56,6 +56,10 @@ const licences: Plugin = {
     });
     const read = (f: string) =>
       fs.readFileSync(path.join(root, f), "utf8").trim();
+    // Its drawings are copied into icons.ts, so it isn't among the packages.
+    notices.push(
+      `Keyline Icons\n\n${read("src/frontz/LICENSE.keyline-icons")}`,
+    );
     this.emitFile({
       type: "asset",
       fileName: "licences.txt",

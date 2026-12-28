@@ -27,6 +27,8 @@ browsers connect directly.
   Database License (https://www.openstreetmap.org/copyright). The files under
   maps/ and frontz/ are made from that data and are available under the Open
   Database License too (https://opendatacommons.org/licenses/odbl/1-0/).
+- Interface icons: Keyline Icons (https://keylineicons.com), MIT License, © 2026
+  Keyline Icons.
 - The typeface Mona Sans and the libraries used keep their own licences. The
   site's licences.txt has all of them in full.
 

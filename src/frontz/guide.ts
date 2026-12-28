@@ -3,6 +3,7 @@ import { UnitType } from "@openfront/engine-api/game/GameTypes";
 import { html, svg } from "lit";
 import { translateText } from "../client/Translate";
 import { isDay } from "./day";
+import { glyph } from "./icons";
 import "./guide.css";
 
 /** What the first of each costs. tests/FrontzGuide.test.ts holds them to the engine. */
@@ -67,8 +68,14 @@ const KEYS = [
   ["1 – 0", "pick"],
   ["− =", "share"],
   ["Space", "terrain"],
+  ["T", "terrain_stay"],
   ["C", "home"],
   ["P", "pause"],
+  ["V F", "speed"],
+  ["U", "style"],
+  ["N", "day"],
+  ["M", "mute"],
+  ["H", "guide"],
 ];
 
 const find = () => document.querySelector<HTMLDialogElement>("#guide")!;
@@ -90,11 +97,6 @@ export const guide = (o: {
     class="guide"
     aria-labelledby="guide-title"
     @close=${o.closed}
-    @click=${(e: Event) => {
-      // Its content fills it, so only the backdrop is the dialog itself.
-      // Safari has no closedby="any" to do this.
-      if (e.target === e.currentTarget) find().close();
-    }}
   >
     <article>
       <button
@@ -103,9 +105,7 @@ export const guide = (o: {
         aria-label=${translateText("frontz.close")}
         @click=${() => find().close()}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          ${svg`<path d="M6 6l12 12M18 6 6 18" />`}
-        </svg>
+        ${glyph("x")}
       </button>
       <header>
         <h2 id="guide-title">${t("title")}</h2>

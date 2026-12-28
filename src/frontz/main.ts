@@ -23,7 +23,9 @@ import { CITIES, type CityDef } from "./cities";
 import { cityStrips } from "./cityStrips";
 import { isDay, tintBar, toggleDay } from "./day";
 import "./flaps";
+import "./tooltip";
 import { guide, openGuide, PRICES } from "./guide";
+import { type Glyph, glyph } from "./icons";
 import {
   crew,
   css,
@@ -1672,13 +1674,39 @@ function togglePause() {
   paint();
 }
 
+const SPEEDS = [0.5, 1, 2, 4];
+/** The host runs the clock for everyone. */
+const leads = (m: Match) => m.shared?.host !== false;
+
+function setSpeed(to: number | undefined) {
+  if (match === null || to === undefined || !leads(match)) return;
+  match.speed = to;
+  paint();
+}
+
+const slower = () =>
+  setSpeed([...SPEEDS].reverse().find((s) => s < match!.speed));
+const faster = () => setSpeed(SPEEDS.find((s) => s > match!.speed));
+
+function toggleTerrain() {
+  surveyOn = !surveyOn;
+  paint();
+}
+
 const held = new Set<string>();
 addEventListener("keydown", (e) => {
   if (match === null || e.metaKey || e.ctrlKey || e.altKey) return;
   // An open list or the sound panel has its own use for the keys.
-  if ((e.target as Element).closest("select, .mix, .guide") !== null) return;
+  if ((e.target as Element).closest("select, .mix, dialog") !== null) return;
   held.add(e.code);
-  if (e.code === "KeyP") togglePause();
+  if (!e.repeat) {
+    if (e.code === "KeyP") togglePause();
+    if (e.code === "KeyT") toggleTerrain();
+    if (e.code === "KeyU") setStyle(!pick.urlas);
+    if (e.code === "KeyR") document.getElementById("taunts")?.togglePopover();
+    if (e.code === "KeyV") slower();
+    if (e.code === "KeyF") faster();
+  }
   if (e.code === "KeyC") goHome();
   if (e.code === "Minus") setRatio(ratio - 0.05);
   if (e.code === "Equal") setRatio(ratio + 0.05);
@@ -1693,12 +1721,18 @@ addEventListener("keydown", (e) => {
     paint();
   }
 });
-/** M mutes everywhere, but not where one is typing or choosing. */
+/** These work everywhere, but not where one is typing or choosing. */
+const ANYWHERE: Record<string, () => void> = {
+  KeyM: toggleSound,
+  KeyN: switchDay,
+  KeyH: readGuide,
+};
 addEventListener("keydown", (e) => {
-  if (e.code !== "KeyM" || e.repeat || e.metaKey || e.ctrlKey || e.altKey)
+  const act = ANYWHERE[e.code];
+  if (act === undefined || e.repeat || e.metaKey || e.ctrlKey || e.altKey)
     return;
-  const typing = "select, .guide, input:not([type=range], [type=checkbox])";
-  if ((e.target as Element).closest(typing) === null) toggleSound();
+  const typing = "select, dialog, input:not([type=range], [type=checkbox])";
+  if ((e.target as Element).closest(typing) === null) act();
 });
 const letGo = () => {
   if (!surveying) return;
@@ -1721,15 +1755,25 @@ function toggleSound() {
   paint();
 }
 
-const iconButton = (label: string, icon: string, click: () => void) =>
+const iconButton = (
+  label: string,
+  icon: Glyph,
+  click: () => void,
+  key?: string,
+  /** For a switch: whether it is on. */
+  pressed?: boolean,
+  more = "",
+) =>
   html`<button
     type="button"
-    class="icon"
-    title=${label}
+    class="icon ${more}"
+    aria-pressed=${pressed ?? nothing}
+    data-tip=${label}
+    data-keys=${key ?? nothing}
     aria-label=${label}
     @click=${click}
   >
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d=${icon} /></svg>
+    ${glyph(icon)}
   </button>`;
 
 /** Opens the sound panel. Its icon tells whether sound is on. */
@@ -1738,15 +1782,12 @@ const soundButton = () => {
   return html`<button
     type="button"
     class="icon"
-    title=${label}
+    data-tip=${translateText("frontz.sound_key")}
+    data-keys="M"
     aria-label=${label}
     popovertarget="mix"
   >
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d=${`M4 9.5h3.500L12 5.500v13l-4.500-4H4z${sound.isMuted() ? "M16 9.500l5 5M21 9.500l-5 5" : "M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"}`}
-      />
-    </svg>
+    ${glyph(sound.isMuted() ? "muted" : "sound")}
   </button>`;
 };
 
@@ -1844,10 +1885,9 @@ function switchDay() {
 const dayButton = () =>
   iconButton(
     translateText(isDay() ? "frontz.night_mode" : "frontz.day_mode"),
-    isDay()
-      ? "M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"
-      : "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400",
+    isDay() ? "moon" : "sun",
     switchDay,
+    "N",
   );
 
 /** A lobby has its own link, which brings friends to its city. */
@@ -1858,21 +1898,66 @@ const shareButton = () =>
         copied
           ? translateText("frontz.lobby_copied")
           : translateText("frontz.menu_share", { city: pick.city.name }),
-        copied
-          ? "M5 12.500l4.500 4.500L19 7.500"
-          : "M12 15V3.500M7.500 8L12 3.500 16.500 8M5 12.500V20h14v-7.500",
+        copied ? "check" : "share",
         () => void shareCity(),
       );
 
-/** The match stood still for the guide, and goes on when it closes. */
-let reading = false;
-function readGuide() {
+/** The match stood still for a dialog, and goes on when it closes. */
+let waiting = false;
+function holdOn() {
   // With friends the clock is everyone's.
   if (match !== null && match.shared === undefined && !match.paused)
-    reading = match.paused = true;
+    waiting = match.paused = true;
   held.clear();
+}
+function goOn() {
+  if (waiting && match !== null) match.paused = false;
+  waiting = false;
+  if (match !== null) input.focus();
+  paint();
+}
+
+function readGuide() {
+  holdOn();
   openGuide();
 }
+
+/** Leaves the match, once the player is sure. A decided one has nothing to lose. */
+function askLeave() {
+  if (match === null) return;
+  if (match.result !== null) return leave();
+  const ask = document.querySelector<HTMLDialogElement>("#leaving")!;
+  holdOn();
+  // Escape would leave the last answer in it.
+  ask.returnValue = "";
+  ask.showModal();
+}
+
+const leaveDialog = (m: Match) =>
+  html`<dialog
+    id="leaving"
+    class="notice"
+    aria-labelledby="leaving-title"
+    aria-describedby="leaving-text"
+    @close=${(e: Event) => {
+      const sure = (e.target as HTMLDialogElement).returnValue === "leave";
+      goOn();
+      if (sure) leave();
+    }}
+  >
+    <h2 id="leaving-title">${translateText("frontz.leave_sure")}</h2>
+    <p id="leaving-text">
+      ${translateText(m.shared === undefined ? "frontz.leave_alone" : "frontz.leave_friends")}
+    </p>
+    <form method="dialog">
+      <button class="secondary" value="leave">
+        ${translateText("frontz.leave_yes")}
+      </button>
+      <button class="primary" autofocus>
+        ${translateText("frontz.leave_no")}
+      </button>
+    </form>
+  </dialog>`;
 
 /** How to play, with what every tool does in the picked style's words. */
 const guideDialog = () => {
@@ -1890,14 +1975,23 @@ const guideDialog = () => {
     moves: TOOLS.slice(AIMED).map(item),
     goal: WIN_TENTHS / 10,
     touch: touch.matches,
-    closed: () => {
-      if (reading && match !== null) match.paused = false;
-      reading = false;
-      if (match !== null) input.focus();
-      paint();
-    },
+    closed: goOn,
   });
 };
+
+// A click beside a dialog closes it, as it does a popover. Safari has no
+// closedby="any" to do this. A dialog's own padding counts as the dialog too.
+ui.addEventListener("click", (e) => {
+  if (!(e.target instanceof HTMLDialogElement)) return;
+  const box = e.target.getBoundingClientRect();
+  if (
+    e.clientX < box.left ||
+    e.clientX > box.right ||
+    e.clientY < box.top ||
+    e.clientY > box.bottom
+  )
+    e.target.close();
+});
 
 // Every control in the interface answers with the same small click.
 ui.addEventListener("click", (e) => {
@@ -2166,10 +2260,7 @@ const rulesLine = () => {
             popovertarget="rules"
             aria-describedby="rules-label"
           >
-            ${words}
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              ${svg`<path d="m9 18 6-6-6-6" />`}
-            </svg>
+            ${words} ${glyph("right")}
           </button>`
         : html`<p class="rules">${words}</p>`
     }`;
@@ -2271,16 +2362,14 @@ const kickButton = (s: Seat) => {
   return html`<button
     type="button"
     class="kick"
-    title=${label}
+    data-tip=${label}
     aria-label=${label}
     @click=${() => {
       if (confirm(translateText("frontz.lobby_kick_sure", { name: s.name })))
         lobby?.kick(s.peer);
     }}
   >
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      ${svg`<path d="M7 7l10 10M17 7 7 17" />`}
-    </svg>
+    ${glyph("x")}
   </button>`;
 };
 
@@ -2291,7 +2380,7 @@ const sideButton = (s: Seat) =>
     : html`<button
         type="button"
         class="side"
-        title=${translateText("frontz.side_change", { name: s.name })}
+        data-tip=${translateText("frontz.side_change", { name: s.name })}
         ?disabled=${!lobby!.host && s.peer !== lobby!.me}
         @click=${() => lobby!.takeSide(s.peer, (s.side + 1) % MODES[lobby!.mode])}
       >
@@ -2369,14 +2458,13 @@ const lobbyList = () =>
                 <b>${s.name}</b>
                 ${
                   s.ready && s.peer !== lobby!.hostPeer
-                    ? html`<svg
+                    ? html`<span
                         class="ready"
-                        viewBox="0 0 24 24"
                         role="img"
+                        data-tip=${translateText("frontz.lobby_ready")}
                         aria-label=${translateText("frontz.lobby_ready")}
-                      >
-                        ${svg`<title>${translateText("frontz.lobby_ready")}</title><path d="M5 12.500l4.500 4.500L19 7.500" />`}
-                      </svg>`
+                        >${glyph("check")}</span
+                      >`
                     : nothing
                 }
                 ${
@@ -2448,7 +2536,7 @@ function mainButton() {
     text = translateText("frontz.lobby_start_anyway");
   return html`<button
     class="primary ${waits ? "waits" : ""}"
-    title=${waits ? translateText("frontz.lobby_not_ready") : nothing}
+    data-tip=${waits ? translateText("frontz.lobby_not_ready") : nothing}
     ?disabled=${!ready}
   >
     ${text}
@@ -2469,9 +2557,7 @@ const cityArrow = (step: 1 | -1) =>
     ?disabled=${starting || lobby?.host === false}
     @click=${() => pickCity(cityBy(step))}
   >
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      ${svg`<path d=${step === 1 ? "m9 18 6-6-6-6" : "m15 18-6-6 6-6"} />`}
-    </svg>
+    ${glyph(step === 1 ? "right" : "left")}
   </button>`;
 
 /** Every city at once. */
@@ -2491,25 +2577,28 @@ const citySelect = () =>
     )}
   </select>`;
 
-/** The style, in the match bar. */
-const styleSelect = () =>
-  html`<select
-    class="opt"
-    name="style"
-    title=${translateText("frontz.style_switch")}
-    aria-label=${translateText("frontz.style")}
-    @change=${(e: Event) => {
-      setStyle((e.target as HTMLSelectElement).selectedIndex === 1);
-      input.focus();
-    }}
-  >
-    <option .selected=${!pick.urlas}>
-      ${translateText("frontz.style_street")}
-    </option>
-    <option .selected=${pick.urlas}>
-      ${translateText("frontz.style_urlas")}
-    </option>
-  </select>`;
+/** The style, in the match bar. As on the city's board, the list lies unseen over what is drawn. */
+const styleMenu = () =>
+  html`<div class="icon opt pick">
+    ${glyph("style")}
+    <select
+      name="style"
+      data-tip=${translateText("frontz.style_switch")}
+      data-keys="U"
+      aria-label=${translateText("frontz.style")}
+      @change=${(e: Event) => {
+        setStyle((e.target as HTMLSelectElement).selectedIndex === 1);
+        input.focus();
+      }}
+    >
+      <option .selected=${!pick.urlas}>
+        ${translateText("frontz.style_street")}
+      </option>
+      <option .selected=${pick.urlas}>
+        ${translateText("frontz.style_urlas")}
+      </option>
+    </select>
+  </div>`;
 
 /** The board has a tile for every letter of the longest name. */
 const LONGEST = Math.max(...CITIES.map((c) => c.name.length));
@@ -2526,10 +2615,7 @@ const cityBoard = () =>
           text=${pick.city.name}
         ></flap-board>
       </h2>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        ${svg`<path d="m6 9 6 6 6-6" />`}
-      </svg>
-      ${citySelect()}
+      ${glyph("down")} ${citySelect()}
     </div>
     ${cityArrow(1)}
   </div>`;
@@ -2543,7 +2629,13 @@ const menu = () =>
         <h1>Frontz</h1>
         ${pick.urlas ? html`<img class="crest" src=${logo} alt="Urlas Room" />` : nothing}
         <div class="tools">
-          <button type="button" class="howto" @click=${readGuide}>
+          <button
+            type="button"
+            class="howto"
+            data-tip=${translateText("frontz.guide_title")}
+            data-keys="H"
+            @click=${readGuide}
+          >
             ${translateText("frontz.guide_title")}
           </button>
           ${shareButton()}${dayButton()}${soundButton()}
@@ -2577,7 +2669,7 @@ const menu = () =>
               type="button"
               class="gang"
               popovertarget="gang"
-              title=${translateText("frontz.menu_change")}
+              data-tip=${translateText("frontz.menu_change")}
             >
               <i style="--c:${css(COLORS[pick.color])}"></i>
               <b>${myName()}</b>
@@ -2702,7 +2794,9 @@ const holdings = (m: Match, gangs: PlayerView[]) => {
   return html`<span class="num held">${percent(sum((p) => m.share(p)))}</span>
     <span class="num more">${cash(sum((p) => Number(p.gold())))}</span>
     <span class="num more">${crew(max)}</span>
-    <span class="num more full" title=${translateText("frontz.standings_full")}
+    <span
+      class="num more full"
+      data-tip=${translateText("frontz.standings_full")}
       >${Math.round(full * 100)}%</span
     >`;
 };
@@ -2750,16 +2844,14 @@ function standings(m: Match) {
       <button
         aria-expanded=${!folded}
         aria-label=${foldText}
-        title=${foldText}
+        data-tip=${foldText}
         @click=${() => {
           folded = !folded;
           localStorage.setItem("frontz-folded", folded ? "1" : "0");
           paint();
         }}
       >
-        <svg viewBox="0 0 10 10" aria-hidden="true">
-          <path d=${folded ? "M1 5h8M5 1v8" : "M1 5h8"} />
-        </svg>
+        ${glyph(folded ? "plus" : "minus")}
       </button>
     </li>
     ${repeat(
@@ -2883,7 +2975,7 @@ function dock(m: Match, me: PlayerView) {
         ><span>${translateText("frontz.crew")}</span
         ><span
           class="num ${rising ? "rising" : "slowing"}"
-          title=${translateText(rising ? "frontz.crew_rising" : "frontz.crew_slowing")}
+          data-tip=${translateText(rising ? "frontz.crew_rising" : "frontz.crew_slowing")}
           >+${crew(gain)}/s</span
         ></span
       >
@@ -2915,7 +3007,11 @@ function dock(m: Match, me: PlayerView) {
           .map((t) => slot(t, me))}
       </div>
     </div>
-    <label class="stat send" title=${translateText("frontz.send_keys")}>
+    <label
+      class="stat send"
+      data-tip=${translateText("frontz.send_keys")}
+      data-keys="− ="
+    >
       <span class="cap"
         ><span>${translateText("frontz.per_attack")}</span
         ><b class="num">${share}%</b></span
@@ -3222,9 +3318,7 @@ function rivalCard(m: Match, me: PlayerView) {
       aria-label=${translateText("frontz.close")}
       @click=${close}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        ${svg`<path d="M7 7l10 10M17 7 7 17" />`}
-      </svg>
+      ${glyph("x")}
     </button>
   </section>`;
 }
@@ -3335,16 +3429,12 @@ const tauntButton = (m: Match) =>
     ? html`<button
         type="button"
         class="icon taunt"
-        title=${translateText("frontz.emoji")}
+        data-tip=${translateText("frontz.emoji")}
+        data-keys="R"
         aria-label=${translateText("frontz.emoji")}
         popovertarget="taunts"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="8.500" />
-          <path
-            d="M8.500 14.200a4.200 4.200 0 0 0 7 0M9.200 9.200v1M14.800 9.200v1"
-          />
-        </svg>
+        ${glyph("taunt")}
       </button>`
     : nothing;
 
@@ -3379,70 +3469,64 @@ function hud(m: Match) {
   const me = m.me;
   const v = m.view;
   const alive = me !== null && me.isAlive() && !v.inSpawnPhase();
-  // The host runs the clock for everyone.
-  const leads = m.shared?.host !== false;
   const secs = Math.floor(v.inSpawnPhase() ? 0 : v.elapsedGameSeconds());
   const notes = m.notes.filter((n) => v.ticks() - n.tick < 120);
   return html` ${v.inSpawnPhase() ? nothing : html`${control(m)}${standings(m)}`}
     <div class="clock">
-      <time
-        class="num"
-        title=${m.timeLeft === null ? nothing : translateText("frontz.time_left")}
-        >${clock(Math.ceil(m.timeLeft ?? secs))}</time
-      >
-      <span class="aim">${v.config().percentageTilesOwnedToWin(0)}% wins</span>
       ${
-        leads
-          ? html`<button
-              title=${translateText("frontz.pause_key")}
-              @click=${togglePause}
-            >
-              ${translateText(m.paused ? "frontz.resume" : "frontz.pause")}
-            </button>`
+        leads(m)
+          ? iconButton(
+              translateText(m.paused ? "frontz.resume" : "frontz.pause"),
+              m.paused ? "play" : "pause",
+              togglePause,
+              "P",
+            )
           : nothing
       }
-      <button
-        title=${translateText("frontz.terrain_key")}
-        aria-pressed=${surveyOn}
-        @click=${() => {
-          surveyOn = !surveyOn;
-          paint();
-        }}
+      <time
+        class="num"
+        data-tip=${m.timeLeft === null ? nothing : translateText("frontz.time_left")}
+        >${clock(Math.ceil(m.timeLeft ?? secs))}</time
       >
-        ${translateText("frontz.terrain")}
-      </button>
-      ${styleSelect()}
       ${
-        leads
+        leads(m)
           ? html`<button
-              class="opt num"
-              aria-label="Game speed"
-              @click=${() => {
-                m.speed = m.speed >= 4 ? 1 : m.speed * 2;
-                paint();
-              }}
+              type="button"
+              class="pace num"
+              data-tip=${translateText("frontz.speed_keys")}
+              data-keys="V F"
+              aria-label=${`${translateText("frontz.speed")}: ${m.speed}×`}
+              @click=${() => setSpeed(SPEEDS.find((s) => s > m.speed) ?? SPEEDS[0])}
             >
               ${m.speed}×
             </button>`
           : nothing
       }
-      ${dayButton()}${soundButton()}${tauntButton(m)}
-      <button
-        class="opt"
-        title=${translateText("frontz.guide_title")}
-        aria-label=${translateText("frontz.guide_title")}
-        @click=${readGuide}
-      >
-        ?
-      </button>
-      <button @click=${() => leave()}>Leave</button>
+      <span class="aim">${v.config().percentageTilesOwnedToWin(0)}% wins</span>
+      ${iconButton(
+        translateText("frontz.terrain_key"),
+        "terrain",
+        toggleTerrain,
+        "T Space",
+        surveyOn,
+      )}
+      ${styleMenu()} ${dayButton()}${soundButton()}${tauntButton(m)}
+      ${iconButton(
+        translateText("frontz.guide_title"),
+        "help",
+        readGuide,
+        "H",
+        undefined,
+        "opt",
+      )}
+      ${iconButton(translateText("frontz.leave_does"), "leave", askLeave)}
     </div>
     ${hint(m)}
     <div class="feed" role="log">
       ${notes.map((n) => html`<p class=${n.tone}>${n.text}</p>`)}
     </div>
     ${alive ? html`${fights(m, me)}${dock(m, me)}${rivalCard(m, me)}` : nothing}
-    ${hoverTip(m)}${soundPanel()}${guideDialog()}
+    ${hoverTip(m)}${soundPanel()}${guideDialog()}${leaveDialog(m)}
     ${tauntPanel(m)}${m.result === endSeen ? nothing : endScreen(m)}`;
 }
 

@@ -214,34 +214,3 @@
     height: 170px;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .guide {
-    opacity: 0;
-    translate: 0 10px;
-    transition:
-      opacity 0.18s,
-      translate 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
-      overlay 0.24s allow-discrete,
-      display 0.24s allow-discrete;
-  }
-  .guide[open] {
-    opacity: 1;
-    translate: 0 0;
-  }
-  .guide::backdrop {
-    opacity: 0;
-    transition: opacity 0.18s;
-  }
-  .guide[open]::backdrop {
-    opacity: 1;
-  }
-  @starting-style {
-    .guide[open]::backdrop {
-      opacity: 0;
-    }
-    .guide[open] {
-      opacity: 0;
-      translate: 0 10px;
-    }
-  }
-}
