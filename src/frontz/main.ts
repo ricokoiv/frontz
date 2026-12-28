@@ -1835,7 +1835,9 @@ const soundPanel = () =>
     </button>
     ${(sound.isMuted() ? [] : SOUNDS).map((what) => {
       const share = Math.round(sound.mixOf(what) * 50);
-      const name = translateText(`frontz.sound_${what}`);
+      const name = translateText(
+        `frontz.sound_${what === "birds" && !isDay() ? "owls" : what}`,
+      );
       return html`<div>
         <label>
           <input

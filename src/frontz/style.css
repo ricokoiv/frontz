@@ -1004,6 +1004,8 @@ flap-board .lower {
 /* The sound panel hangs from its button; without anchors, in the corner. */
 .mix {
   position: fixed;
+  /* Here and not under :popover-open, or it goes missing in the fade out. */
+  gap: 14px;
   inset: 76px var(--side) auto auto;
   width: 240px;
   padding: 14px;
@@ -1023,7 +1025,6 @@ flap-board .lower {
 }
 .mix:popover-open {
   display: grid;
-  gap: 14px;
 }
 .mix > div {
   display: grid;
@@ -1115,7 +1116,7 @@ flap-board .lower {
     display: none;
   }
 }
-.taunts:popover-open {
+.taunts {
   grid-template-columns: repeat(5, 1fr);
   gap: 2px;
   padding: 6px;

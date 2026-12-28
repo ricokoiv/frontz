@@ -334,7 +334,8 @@ function passing() {
 }
 
 /** Each song is a run of notes: when, from and to which pitch, and how long. */
-const SONGS: (() => [at: number, hz: number, to: number, secs: number][])[] = [
+type Song = () => [at: number, hz: number, to: number, secs: number][];
+const SONGS: Song[] = [
   // A sparrow: a few plain chirps, never quite in time.
   () =>
     Array.from({ length: 2 + Math.floor(Math.random() * 4) }, (_, i) => [
@@ -367,17 +368,42 @@ const SONGS: (() => [at: number, hz: number, to: number, secs: number][])[] = [
     }),
 ];
 
-/** By day birds sing over the traffic, near and far. */
+const OWLS: Song[] = [
+  // A tawny owl: one long hoot, a wait, then a wavering one.
+  () => [
+    [0, 780, 720, 0.9],
+    [2.2, 760, 750, 0.22],
+    ...Array.from({ length: 6 }, (_, i): [number, number, number, number] => [
+      2.7 + i * 0.13,
+      i % 2 === 0 ? 800 : 770,
+      780,
+      0.24,
+    ]),
+    [3.48, 800, 700, 1.1],
+  ],
+  // Its mate, who answers: ke-wick.
+  () =>
+    [0, 1.3].flatMap((at): ReturnType<Song> => [
+      [at, 1050, 1250, 0.14],
+      [at + 0.15, 1300, 1900, 0.3],
+    ]),
+  // An eagle owl: deep, slow and always the same.
+  () => [0, 3.4].map((at) => [at, 370, 310, 1]),
+];
+
+/** By day birds sing over the traffic, near and far. By night there is an owl now and then. */
 function birds() {
-  setTimeout(birds, (1200 + Math.random() * 4300) / Math.max(0.5, mix.birds));
+  const wait = 4000 + Math.random() * 10000;
+  setTimeout(birds, ((isDay() ? 1 : 2) * wait) / Math.max(0.5, mix.birds));
   sing();
 }
 
-/** One bird, if it's day. More birds are both more often and louder. */
+/** One bird, or an owl at night. More birds are both more often and louder. */
 export function sing() {
-  if (ctx?.state !== "running" || !isDay() || heard("birds") === 0) return;
+  if (ctx?.state !== "running" || heard("birds") === 0) return;
   const loud = Math.sqrt(mix.birds);
-  const song = SONGS[Math.floor(Math.random() * SONGS.length)];
+  const songs = isDay() ? SONGS : OWLS;
+  const song = songs[Math.floor(Math.random() * songs.length)];
   const far = Math.random();
   const key = 0.92 + Math.random() * 0.16;
   const pan = Math.random() * 1.6 - 0.8;
@@ -385,7 +411,7 @@ export function sing() {
     tone(hz * key, secs, (0.07 - 0.045 * far) * loud, {
       at,
       to: to * key,
-      attack: 0.012,
+      attack: isDay() ? 0.012 : 0.07,
       wet: 0.3 + 0.5 * far,
       pan,
     });
