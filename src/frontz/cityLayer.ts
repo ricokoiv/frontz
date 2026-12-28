@@ -13,4 +13,6 @@ export const KIND = {
   park: 4,
   building: 5,
   rail: 6,
+  // 7 and 8 are the shaders' walls and roofs.
+  sand: 9,
 } as const;

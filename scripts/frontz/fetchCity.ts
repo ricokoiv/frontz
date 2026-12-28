@@ -77,6 +77,23 @@ function query(city: City, box: string): string {
   return `[out:json][timeout:180][maxsize:1000000000];(${parts.map((p) => p + box + ";").join("")});out geom qt;`;
 }
 
+/**
+ * What grows, or lies bare, between the streets. On its own, so the saved
+ * downloads of streets and buildings still count.
+ */
+export function loadLand(key: string, city: City): Promise<OsmElement[]> {
+  const { south, west, north, east } = bounds(city);
+  const parts = [
+    `["natural"~"^(wood|scrub|heath|grassland|wetland|beach|sand)$"]`,
+    `["landuse"~"^(forest|meadow|grass|farmland|orchard|vineyard|allotments|plant_nursery|village_green|cemetery|recreation_ground)$"]`,
+    `["leisure"~"^(park|garden|golf_course)$"]`,
+  ];
+  return loadBox(
+    `${key}-land`,
+    `[out:json][timeout:180][maxsize:1000000000][bbox:${south},${west},${north},${east}];(${parts.map((p) => `way${p};relation${p}["type"="multipolygon"];`).join("")});out geom qt;`,
+  );
+}
+
 export async function loadCity(key: string, city: City): Promise<OsmElement[]> {
   const parts = boxes(city);
   // What crosses from one box to the next is in both.

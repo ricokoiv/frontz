@@ -446,6 +446,7 @@ async function showCity(city: CityDef) {
   if (!(await renderer.setCity(strips, clear, live))) return;
   places = got.places;
   shown = city;
+  renderer.sandy = city.sandy === true;
   sound.setCity(city.key);
   if (match === null) {
     restCam(city, !calm);

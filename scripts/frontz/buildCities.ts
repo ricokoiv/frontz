@@ -8,6 +8,7 @@ import { ROAD_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
  */
 import fs from "node:fs";
 import path from "node:path";
+import { CITIES as SHOWN } from "../../src/frontz/cities";
 import { DETAIL, KIND } from "../../src/frontz/cityLayer";
 import {
   CITIES,
@@ -17,7 +18,7 @@ import {
   TILES_H,
   TILES_W,
 } from "./cities";
-import { bounds, loadCity, type OsmElement } from "./fetchCity";
+import { bounds, loadCity, loadLand, type OsmElement } from "./fetchCity";
 import { encodePng, fillPolygon, type Pt, strokeLine } from "./raster";
 
 /** imageTerrain reads the blue of a tile as its magnitude, two steps each. */
@@ -55,7 +56,15 @@ function heightOf(e: OsmElement, lowRise: boolean): number {
   return lowRise ? 5 + (hash(e.id) % 5) : 9 + (hash(e.id) % 10);
 }
 
-function build(city: City, elements: OsmElement[]) {
+/** Open land that is green where it rains. */
+const OPEN = /^(scrub|heath|grassland|meadow|farmland|vineyard)$/;
+
+function build(
+  city: City,
+  elements: OsmElement[],
+  cover: OsmElement[],
+  sandy: boolean,
+) {
   const b = bounds(city);
   const towers = city.lowRise ? 14 : 60;
   const PX_PER_M = DETAIL / scaleOf(city);
@@ -86,15 +95,19 @@ function build(city: City, elements: OsmElement[]) {
       });
   };
 
+  const bare = (e: OsmElement) =>
+    /^(beach|sand)$/.test(tag(e, "natural") ?? "");
+  const open = (e: OsmElement) =>
+    OPEN.test(tag(e, "natural") ?? tag(e, "landuse") ?? "");
   paint(
-    ofKind(
-      (e) =>
-        /^(park|garden|pitch)$/.test(tag(e, "leisure") ?? "") ||
-        tag(e, "landuse") !== undefined ||
-        tag(e, "natural") === "wood",
-    ),
+    cover.filter((e) => !bare(e) && !(sandy && open(e))),
     KIND.park,
   );
+  paint(
+    ofKind((e) => tag(e, "leisure") === "pitch"),
+    KIND.park,
+  );
+  paint(cover.filter(bare), KIND.sand);
 
   // The sea. OSM draws coastlines with water on the right. Each region the
   // coastline encloses is sea if most of its shore says so: one point alone can
@@ -298,7 +311,12 @@ function build(city: City, elements: OsmElement[]) {
 const wanted = process.argv.slice(2);
 for (const [key, city] of Object.entries(CITIES)) {
   if (wanted.length > 0 && !wanted.includes(key)) continue;
-  const out = build(city, await loadCity(key, city));
+  const out = build(
+    city,
+    await loadCity(key, city),
+    await loadLand(key, city),
+    SHOWN.find((c) => c.key === key)?.sandy === true,
+  );
   const mapDir = path.resolve(
     "map-generator/assets/maps",
     city.id.toLowerCase(),

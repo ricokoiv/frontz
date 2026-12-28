@@ -23,6 +23,8 @@ const nextFrame = () =>
 export class CityRenderer {
   readonly cam = { x: 600, y: 450, scale: 2 };
   me = 0;
+  /** Whether the city's open ground is sand rather than grey. */
+  sandy = false;
   /** 0 to 1: how far the terrain view covers the city. */
   survey = 0;
   /** The gang lit up while the rest is dimmed, and how far, 0 to 1. */
@@ -466,6 +468,7 @@ export class CityRenderer {
     gl.uniform2f(this.u(p, "uRes"), w, h);
     gl.uniform1f(this.u(p, "uTime"), time);
     gl.uniform1i(this.u(p, "uDay"), +isDay());
+    gl.uniform1i(this.u(p, "uSandy"), +this.sandy);
     gl.uniform1i(this.u(p, "uMe"), this.me);
     gl.uniform1i(this.u(p, "uPicked"), this.spot.id);
     gl.uniform1f(this.u(p, "uSpot"), this.spot.on);

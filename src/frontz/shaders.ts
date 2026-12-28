@@ -99,6 +99,7 @@ uniform float uScale;   // device pixels per tile
 uniform vec2 uRes;
 uniform float uTime;
 uniform bool uDay;
+uniform bool uSandy;    // open ground is dry fields and limestone
 uniform int uMe;
 uniform int uPicked;    // the gang pointed out in the standings
 uniform float uSpot;    // 0 to 1: how far the rest is dimmed for it
@@ -216,6 +217,7 @@ vec3 daylight(vec2 cp, vec4 b, int kind, vec3 gang, float owned, float mine, flo
          + 0.05 * ripple * (1.0 - 0.7 * smoothstep(0.7, 1.8, D / uScale));
   }
   float tone;
+  vec3 tint = vec3(1.0);
   if (kind == ${WALL}) {
     float up = floor(b.a * 255.0 + 0.5);
     vec2 cell = vec2(floor(cp.x / 3.0), floor(up / 2.0));
@@ -229,13 +231,20 @@ vec3 daylight(vec2 cp, vec4 b, int kind, vec3 gang, float owned, float mine, flo
   } else {
     if (kind == ${KIND.avenue}) tone = 1.0;
     else if (kind == ${KIND.street}) tone = 0.965;
-    else if (kind == ${KIND.park}) tone = 0.77 + 0.10 * noise(cp / 2.6);
+    else if (kind == ${KIND.park}) {
+      tone = 0.80 + 0.10 * noise(cp / 2.6);
+      // Mostly gone under turf, or the gang's colour would turn muddy.
+      tint = mix(vec3(0.95, 1.0, 0.925), vec3(1.0), 0.75 * owned);
+    }
     else if (kind == ${KIND.rail}) tone = 0.80 - 0.10 * step(0.5, fract((cp.x + cp.y) / 4.0));
-    else tone = 0.89;
+    else {
+      tone = 0.89;
+      if (uSandy || kind == ${KIND.sand}) tint = mix(vec3(1.0, 0.975, 0.915), vec3(1.0), 0.75 * owned);
+    }
     tone *= 1.0 - 0.16 * b.a;
   }
   float wash = 0.34 + 0.06 * mine + 0.28 * rimmed;
-  return tone * mix(vec3(1.0), gang, owned * wash);
+  return tone * tint * mix(vec3(1.0), gang, owned * wash);
 }
 
 vec3 shade(vec2 cp) {
@@ -273,7 +282,7 @@ vec3 shade(vec2 cp) {
     // Waves too small for the screen would be speckle.
     float ripple = smoothstep(0.62, 0.95, r1) * (1.0 - 0.7 * smoothstep(0.7, 1.8, D / uScale));
     vec4 wide = textureLod(uTurf, tuv, 4.0);
-    // Night water, darker than any turf: the one tint in a black and white city.
+    // Night water, darker than any turf. It, the parks and sand tint a black and white city.
     float swell = noise(cp / 150.0 + uTime * 0.02) * 0.65 + noise(cp / 52.0 - uTime * 0.03) * 0.35;
     col = mix(vec3(0.012, 0.024, 0.036), vec3(0.018, 0.034, 0.049), swell);
     col += vec3(0.016, 0.028, 0.036) * ripple;
@@ -322,12 +331,12 @@ vec3 shade(vec2 cp) {
       }
     } else if (kind == ${KIND.park}) {
       float tree = noise(cp / 2.6);
-      col = vec3(0.026) * (0.5 + 1.1 * tree);
+      col = vec3(0.018, 0.034, 0.021) * (0.5 + 1.1 * tree);
       col = mix(col, gang * fill * (0.5 + 0.8 * tree) + col * 0.5, owned * 0.9);
     } else if (kind == ${KIND.rail}) {
       col = vec3(0.031) + light * 0.05 * step(0.5, fract((cp.x + cp.y) / 4.0));
     } else {
-      col = vec3(0.034);
+      col = uSandy || kind == ${KIND.sand} ? vec3(0.039, 0.034, 0.026) : vec3(0.034);
       col = mix(col, gang * fill + col * 0.5, owned);
     }
     col *= dim;

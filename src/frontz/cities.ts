@@ -8,6 +8,8 @@ export interface CityDef {
   blurb: string;
   /** Where the menu's camera rests, in tiles. */
   view: { x: number; y: number };
+  /** Its open ground is dry and pale, not a city's grey. */
+  sandy?: true;
   /** A station from there, live. Over https and not HLS, or browsers refuse it. */
   radio: { name: string; url: string };
 }
@@ -137,6 +139,7 @@ export const CITIES: CityDef[] = [
     mapId: "FrontzMalta",
     name: "Malta",
     view: { x: 900, y: 580 },
+    sandy: true,
     radio: {
       name: "89.7 Bay",
       url: "https://stream.v3.network/proxy/897bay/stream.mp3",

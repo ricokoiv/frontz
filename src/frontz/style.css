@@ -571,7 +571,6 @@ flap-board .lower {
   margin: auto;
   padding: 24px;
   border: 0;
-  border-top: 3px solid var(--slowing);
   pointer-events: auto;
   color: var(--white);
   background: var(--black);
