@@ -1764,12 +1764,14 @@ const iconButton = (
   /** For a switch: whether it is on. */
   pressed?: boolean,
   more = "",
+  about?: string,
 ) =>
   html`<button
     type="button"
     class="icon ${more}"
     aria-pressed=${pressed ?? nothing}
     data-tip=${label}
+    data-about=${about ?? nothing}
     data-keys=${key ?? nothing}
     aria-label=${label}
     @click=${click}
@@ -1783,7 +1785,8 @@ const soundButton = () => {
   return html`<button
     type="button"
     class="icon"
-    data-tip=${translateText("frontz.sound_key")}
+    data-tip=${label}
+    data-about=${translateText("frontz.sound_does")}
     data-keys="M"
     aria-label=${label}
     popovertarget="mix"
@@ -2537,7 +2540,8 @@ function mainButton() {
     text = translateText("frontz.lobby_start_anyway");
   return html`<button
     class="primary ${waits ? "waits" : ""}"
-    data-tip=${waits ? translateText("frontz.lobby_not_ready") : nothing}
+    data-tip=${waits ? translateText("frontz.lobby_ready") : nothing}
+    data-about=${translateText("frontz.lobby_not_ready")}
     ?disabled=${!ready}
   >
     ${text}
@@ -2584,7 +2588,8 @@ const styleMenu = () =>
     ${glyph("style")}
     <select
       name="style"
-      data-tip=${translateText("frontz.style_switch")}
+      data-tip=${translateText("frontz.style")}
+      data-about=${translateText("frontz.style_does")}
       data-keys="U"
       aria-label=${translateText("frontz.style")}
       @change=${(e: Event) => {
@@ -2670,7 +2675,8 @@ const menu = () =>
               type="button"
               class="gang"
               popovertarget="gang"
-              data-tip=${translateText("frontz.menu_change")}
+              data-tip=${translateText("frontz.menu_setup")}
+              data-about=${translateText("frontz.menu_setup_does")}
             >
               <i style="--c:${css(COLORS[pick.color])}"></i>
               <b>${myName()}</b>
@@ -2797,7 +2803,8 @@ const holdings = (m: Match, gangs: PlayerView[]) => {
     <span class="num more">${crew(max)}</span>
     <span
       class="num more full"
-      data-tip=${translateText("frontz.standings_full")}
+      data-tip=${translateText("frontz.crew")}
+      data-about=${translateText("frontz.standings_full")}
       >${Math.round(full * 100)}%</span
     >`;
 };
@@ -2977,6 +2984,7 @@ function dock(m: Match, me: PlayerView) {
         ><span
           class="num ${rising ? "rising" : "slowing"}"
           data-tip=${translateText(rising ? "frontz.crew_rising" : "frontz.crew_slowing")}
+          data-about=${translateText(rising ? "frontz.crew_rising_why" : "frontz.crew_slowing_why")}
           >+${crew(gain)}/s</span
         ></span
       >
@@ -3010,7 +3018,8 @@ function dock(m: Match, me: PlayerView) {
     </div>
     <label
       class="stat send"
-      data-tip=${translateText("frontz.send_keys")}
+      data-tip=${translateText("frontz.per_attack")}
+      data-about=${translateText("frontz.send_does")}
       data-keys="− ="
     >
       <span class="cap"
@@ -3494,7 +3503,8 @@ function hud(m: Match) {
           ? html`<button
               type="button"
               class="pace num"
-              data-tip=${translateText("frontz.speed_keys")}
+              data-tip=${translateText("frontz.speed")}
+              data-about=${translateText("frontz.speed_does")}
               data-keys="V F"
               aria-label=${`${translateText("frontz.speed")}: ${m.speed}×`}
               @click=${() => setSpeed(SPEEDS.find((s) => s > m.speed) ?? SPEEDS[0])}
@@ -3505,11 +3515,13 @@ function hud(m: Match) {
       }
       <span class="aim">${v.config().percentageTilesOwnedToWin(0)}% wins</span>
       ${iconButton(
-        translateText("frontz.terrain_key"),
+        translateText("frontz.terrain"),
         "terrain",
         toggleTerrain,
         "T Space",
         surveyOn,
+        "",
+        translateText("frontz.terrain_does"),
       )}
       ${styleMenu()} ${dayButton()}${soundButton()}${tauntButton(m)}
       ${iconButton(

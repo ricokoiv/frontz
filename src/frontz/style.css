@@ -1071,6 +1071,7 @@ flap-board .lower {
 }
 /* A keycap: thicker below, where a key has its front. */
 :is(.mix, .tooltip) kbd {
+  flex: none;
   min-width: 20px;
   padding: 2px 5px;
   font: inherit;
@@ -1090,16 +1091,24 @@ flap-board .lower {
 .tooltip:popover-open {
   position: fixed;
   inset: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: min(280px, 100vw - 12px);
-  padding: 5px 8px;
+  width: max-content;
+  max-width: min(240px, 100vw - 12px);
+  padding: 6px 8px;
   border: 1px solid var(--faint);
   font-size: 12px;
   font-weight: 550;
   color: var(--white);
   background: var(--black);
+}
+.tooltip div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tooltip p {
+  margin: 3px 0 0;
+  font-weight: 450;
+  color: var(--soft);
 }
 @media (hover: none) {
   .mix kbd {
