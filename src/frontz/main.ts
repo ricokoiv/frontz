@@ -71,7 +71,17 @@ import { CityRenderer, type Rgb } from "./render";
 import { drop, load, save } from "./saves";
 import * as sound from "./sound";
 import "./style.css";
-import { MAP, saveCard, STORY, story, trophyCard } from "./trophy";
+import {
+  above,
+  foilStyle,
+  MAP,
+  saveCard,
+  shoreOf,
+  STORY,
+  story,
+  type Trophy,
+  trophyCard,
+} from "./trophy";
 import { BIGGER, type Mistake, Tutor } from "./tutor";
 import { BOTTLE, URLAS_ICONS } from "./urlas";
 import logo from "./urlas-room.svg";
@@ -1828,6 +1838,12 @@ function zoom(sx: number, sy: number, by: number) {
 }
 
 input.addEventListener("pointerdown", (e) => {
+  // The first finger down. A phone may never say that an earlier one lifted,
+  // and with that one still counted every tap would be half a pinch.
+  if (e.isPrimary) {
+    pointers.clear();
+    swipe = null;
+  }
   input.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   travelled = pointers.size > 1 ? 99 : 0;
@@ -3996,6 +4012,8 @@ let trophy: {
   of: Match["result"];
   card: HTMLCanvasElement;
   back: HTMLCanvasElement;
+  tier: number;
+  line: ReturnType<typeof shoreOf>;
 } | null = null;
 
 function trophyOf(m: Match, r: NonNullable<Match["result"]>) {
@@ -4018,14 +4036,14 @@ function trophyOf(m: Match, r: NonNullable<Match["result"]>) {
     .map((p) => p.displayName());
   const icons = pick.urlas ? { ...ICONS, ...URLAS_ICONS } : ICONS;
   const home = winners[0]?.nameLocation()?.x ?? renderer.w / 2;
-  const photo = (light: "day" | "night", width: number, height: number) =>
-    inLight(light, () => {
-      recolor(m);
-      return renderer.photo(width, height, home);
-    });
   // Night suits a card, and it keeps the gang's own colour.
-  const art = photo("night", MAP.width * 2, MAP.height * 2);
-  const back = photo("day", STORY.width, STORY.height);
+  const [art, back] = inLight("night", () => {
+    recolor(m);
+    return [
+      renderer.photo(MAP.width * 2, MAP.height * 2, home),
+      renderer.photo(STORY.width, STORY.height, home),
+    ];
+  });
   recolor(m);
   const now = new Date();
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
@@ -4036,8 +4054,12 @@ function trophyOf(m: Match, r: NonNullable<Match["result"]>) {
     label: translateText(`frontz.trophy_${key}`),
     value,
   });
-  const level = LEVELS.find(([l]) => l === m.info.config.difficulty)?.[1];
-  const card = trophyCard({
+  const tier = Math.max(
+    0,
+    LEVELS.findIndex(([l]) => l === m.info.config.difficulty),
+  );
+  const t: Trophy = {
+    tier,
     who: translateText("frontz.trophy_runs", {
       name: me?.displayName() ?? myName(),
     }),
@@ -4047,7 +4069,7 @@ function trophyOf(m: Match, r: NonNullable<Match["result"]>) {
     stats: [
       stat("time", clock(r.seconds)),
       stat("crew", crew(troops)),
-      ...(level === undefined ? [] : [stat("rivals", level)]),
+      stat("rivals", LEVELS[tier][1]),
       stat(touch.matches ? "taps" : "clicks", clicks.toLocaleString("en-US")),
     ],
     built: TOOLS.slice(0, AIMED).flatMap((t) => {
@@ -4067,13 +4089,20 @@ function trophyOf(m: Match, r: NonNullable<Match["result"]>) {
       : translateText(`frontz.trophy_flavor_${r.seconds % 4}`),
     day,
     site: location.host,
-  });
+  };
+  const card = trophyCard(t);
   card.setAttribute("role", "img");
   card.setAttribute(
     "aria-label",
     translateText("frontz.trophy_label", { city }),
   );
-  trophy = { of: r, card, back };
+  trophy = {
+    of: r,
+    tier,
+    line: shoreOf(t),
+    card,
+    back,
+  };
   return trophy;
 }
 
@@ -4108,13 +4137,28 @@ function endScreen(m: Match) {
   >
     ${
       r.won
-        ? html`<div
-            class="trophy"
-            @pointermove=${lean}
-            @pointerleave=${lean}
-            @pointercancel=${lean}
-          >
-            <div>${trophyOf(m, r).card}</div>
+        ? html`<div class="prize">
+            <div
+              class="trophy"
+              style="${foilStyle(trophyOf(m, r).tier)};--map:${above(trophyOf(m, r).line)}"
+              @pointermove=${lean}
+              @pointerleave=${lean}
+              @pointercancel=${lean}
+            >
+              <div>${trophyOf(m, r).card}</div>
+            </div>
+            <button
+              class="secondary"
+              @click=${() => {
+                feature("save card");
+                void saveCard(
+                  story(trophyOf(m, r)),
+                  `frontz-${pick.city.key}.png`,
+                );
+              }}
+            >
+              ${glyph("save")} ${translateText("frontz.trophy_save")}
+            </button>
           </div>`
         : nothing
     }
@@ -4147,22 +4191,6 @@ function endScreen(m: Match) {
         >
           ${friends ? translateText("frontz.lobby_back") : "New war"}
         </button>
-        ${
-          r.won
-            ? html`<button
-                class="secondary"
-                @click=${() => {
-                  feature("save card");
-                  void saveCard(
-                    story(trophyOf(m, r)),
-                    `frontz-${pick.city.key}.png`,
-                  );
-                }}
-              >
-                ${translateText("frontz.trophy_save")}
-              </button>`
-            : nothing
-        }
         <button
           class="secondary"
           @click=${() => {

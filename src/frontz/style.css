@@ -2150,18 +2150,45 @@ flap-board .lower {
   justify-content: space-between;
   gap: clamp(20px, 4vw, 72px);
   overflow: hidden auto;
+  /* On a wide screen the two stay together, in the middle. */
+  padding-inline: max(clamp(20px, 3vw, 48px), (100% - 1120px) / 2);
+}
+@media (min-width: 1300px) {
+  .end.won {
+    align-items: safe center;
+  }
 }
 .end.won > .words {
   flex: 1;
   min-width: 0;
 }
+/* The card, and right under it the button that saves it: far from the one that
+   leaves. */
+.prize {
+  flex: none;
+  align-self: safe center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+/* Over the card's glow. */
+.prize .secondary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.prize .glyph {
+  width: 16px;
+  height: 16px;
+}
 .trophy {
   --x: 0.5;
   --y: 0.5;
   position: relative;
-  flex: none;
-  align-self: safe center;
-  width: min(440px, 42vw, (100dvh - clamp(40px, 6vw, 96px)) * 5 / 7);
+  /* As high as the page, but for the button. */
+  width: min(440px, 42vw, (100dvh - 60px - clamp(40px, 6vw, 96px)) * 5 / 7);
   perspective: 1100px;
 }
 /* A glow by night, a shadow by day. Not on the card itself, so it stays put
@@ -2170,8 +2197,8 @@ flap-board .lower {
   content: "";
   position: absolute;
   inset: 0;
-  background: #fff;
-  opacity: 0.16;
+  background: var(--halo);
+  opacity: var(--glow);
   filter: blur(40px);
 }
 [data-day] .trophy::before {
@@ -2194,30 +2221,24 @@ flap-board .lower {
   position: static;
   height: 100%;
 }
-/* The foil: a rainbow that slides, and a glint under the pointer. */
+/* The foil: colours that slide, and a glint under the pointer. The saved card
+   gets the same from trophy.ts. */
 .trophy > div::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  mix-blend-mode: color-dodge;
-  opacity: 0.16;
+  /* On the map alone. */
+  clip-path: var(--map);
+  mix-blend-mode: var(--blend);
+  opacity: var(--foil);
   background:
     radial-gradient(
       circle at calc(var(--x) * 100%) calc(var(--y) * 100%),
       rgb(255 255 255 / 0.5),
       transparent 45%
     ),
-    linear-gradient(
-        115deg,
-        transparent 20%,
-        #ff5c8a 34%,
-        #ffd36b 42%,
-        #6bffb0 50%,
-        #6bc7ff 58%,
-        #b98cff 66%,
-        transparent 80%
-      )
+    linear-gradient(115deg, transparent 20%, var(--bands), transparent 80%)
       calc(var(--x) * 100%) calc(var(--y) * 100%) / 260% 260%;
 }
 @media (max-width: 760px) and (orientation: portrait) {
@@ -2230,7 +2251,7 @@ flap-board .lower {
     flex: none;
   }
   .trophy {
-    width: min(100%, 56dvh * 5 / 7);
+    width: min(100%, 52dvh * 5 / 7);
   }
 }
 
