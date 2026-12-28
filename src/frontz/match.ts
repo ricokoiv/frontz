@@ -234,6 +234,8 @@ export class Match {
   private check: Check | undefined;
   private noteId = 0;
   picked = false;
+  /** Hears every move the player makes. */
+  onSend: (intent: Intent) => void = () => {};
 
   private constructor(
     readonly view: GameView,
@@ -436,6 +438,7 @@ export class Match {
   }
 
   send(intent: Intent) {
+    this.onSend(intent);
     if (intent.type === "spawn") this.picked = true;
     if (this.shared?.host === false) this.shared.move(intent);
     else this.intents.push(intent);

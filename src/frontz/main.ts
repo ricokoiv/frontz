@@ -21,6 +21,7 @@ import { frontz as strings } from "../../resources/lang/en.json";
 import { setStandaloneTranslations, translateText } from "../client/Translate";
 import type { PlayerView, UnitView } from "../client/view";
 import { EngineInitError } from "../client/WorkerClient";
+import { feature, MatchLog } from "./analytics";
 import { CITIES, type CityDef } from "./cities";
 import { cityStrips } from "./cityStrips";
 import { isDay, tintBar, toggleDay } from "./day";
@@ -219,6 +220,8 @@ let labels: Labels;
 let places: Place[] = [];
 let shown: CityDef | null = null;
 let match: Match | null = null;
+/** What the analytics hear of the match. */
+let log: MatchLog | null = null;
 let starting = false;
 let problem = "";
 let colors = new Map<number, Rgb>();
@@ -598,12 +601,16 @@ const events: LobbyEvents = {
   over() {
     // A finished match can still be looked at.
     if (match === null || match.result !== null) return;
+    log?.end("cut off");
     leave();
     problem = translateText("frontz.lobby_over");
     paint();
   },
   closed(why) {
-    if (match !== null && match.result === null) leave();
+    if (match !== null && match.result === null) {
+      log?.end("cut off");
+      leave();
+    }
     quitLobby();
     problem = translateText(`frontz.lobby_${why}`);
     paint();
@@ -666,6 +673,7 @@ async function enterLobby(link?: string) {
   try {
     if (link === undefined) lobby = await openLobby(events);
     else lobby = await joinLobby(link, events);
+    feature(link === undefined ? "open lobby" : "join lobby");
   } catch (e) {
     problem = e instanceof Error ? e.message : String(e);
   }
@@ -699,6 +707,7 @@ const inviteLink = () =>
   `${location.origin}${location.pathname}#join=${lobby!.invite}`;
 
 function copyInvite() {
+  feature("copy invite");
   // The lobby may have been open for a while.
   void checkVersion();
   return copyLink(inviteLink(), translateText("frontz.lobby_copy"));
@@ -706,6 +715,7 @@ function copyInvite() {
 
 /** Sends a link to the city on the board: a phone's own share sheet, or a copy. */
 async function shareCity() {
+  feature("share city");
   const { key, name } = pick.city;
   const url = `${location.origin}${location.pathname}#city=${key}`;
   if (!touch.matches || navigator.share === undefined)
@@ -744,6 +754,7 @@ const remindMe = () =>
   );
 
 function setStyle(urlas: boolean) {
+  feature("switch style");
   if (pick.name === homeGang(pick.urlas)) pick.name = homeGang(urlas);
   pick.urlas = urlas;
   remindMe();
@@ -785,12 +796,44 @@ async function begin(stage?: Stage, shared?: Shared) {
       },
       onTick,
       (message) => {
+        log?.end("broke");
         leave();
         problem = `The match stopped: ${message}`;
         paint();
       },
       stage,
     );
+    // From the match itself: a saved one can differ from what's picked now.
+    const { config, players } = match.info;
+    const about = new MatchLog(
+      {
+        city: pick.city.key,
+        mode: shared === undefined ? "alone" : (lobby?.mode ?? pick.mode),
+        players: `${players.length}`,
+        level: LEVELS.find(([d]) => d === config.difficulty)![1],
+        rules:
+          config.maxTimerValue ||
+          config.startingGold ||
+          config.disabledUnits?.some((u) => u !== UnitType.MIRV) ||
+          config.disabledStreetMoves?.length
+            ? "custom"
+            : "standard",
+        style: pick.urlas ? "urlas" : "street",
+        light: isDay() ? "day" : "night",
+        tutor: pick.tutor ? "on" : "off",
+      },
+      stage !== undefined,
+    );
+    log = about;
+    match.onSend = (intent) =>
+      about.move(
+        intent,
+        intent.type === "build_unit" || intent.type === "upgrade_structure"
+          ? TOOLS.find((t) => unitOf(t) === intent.unit)?.text
+          : intent.type === "street_move"
+            ? intent.move
+            : undefined,
+      );
     savedAt = -Infinity;
     tutor = new Tutor();
     fought = null;
@@ -939,9 +982,12 @@ void findSave();
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) void keep();
 });
+addEventListener("pagehide", () => log?.end("closed the page"));
 
 function leave(tellLobby = true) {
   if (import.meta.env.DEV) remember(null);
+  log?.end("left");
+  log = null;
   const handOver = match?.neededByFriends;
   match?.stop();
   match = null;
@@ -989,6 +1035,7 @@ function react(m: Match, changed: number[]) {
   seen.note = m.notes[0]?.id ?? -1;
   if (m.result !== null && !seen.ended) {
     seen.ended = true;
+    log?.end(m.result.won ? "won" : "lost");
     sound.play(m.result.won ? "won" : "lost");
   }
   if (me === null || v.inSpawnPhase()) return;
@@ -1247,6 +1294,7 @@ let costsAt = -100;
 function onTick(changed: number[]) {
   // The first ticks can arrive before start() has the match in hand.
   if (match === null) return;
+  log?.tick(performance.now(), document.hidden);
   const v = match.view;
   for (const p of v.playerViews()) colorFor(p);
   labels.setRoutes(v);
@@ -1890,6 +1938,7 @@ function goHome() {
 }
 
 function togglePause() {
+  feature("pause");
   if (match !== null) match.paused = !match.paused;
   paint();
 }
@@ -1900,6 +1949,7 @@ const leads = (m: Match) => m.shared?.host !== false;
 
 function setSpeed(to: number | undefined) {
   if (match === null || to === undefined || !leads(match)) return;
+  feature("speed");
   match.speed = to;
   paint();
 }
@@ -1909,6 +1959,7 @@ const slower = () =>
 const faster = () => setSpeed(SPEEDS.find((s) => s > match!.speed));
 
 function toggleTerrain() {
+  feature("terrain view");
   surveyOn = !surveyOn;
   paint();
 }
@@ -1938,6 +1989,7 @@ addEventListener("keydown", (e) => {
   } else if (e.code === "Space" && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault();
     surveying = true;
+    feature("terrain view");
     paint();
   }
 });
@@ -1971,6 +2023,7 @@ addEventListener("blur", () => {
 // ── Interface ────────────────────────────────────────────────────────────
 
 function toggleSound() {
+  feature("mute");
   sound.toggleMuted();
   paint();
 }
@@ -2064,7 +2117,9 @@ const soundPanel = () =>
             role="switch"
             .checked=${sound.isOn(what)}
             @change=${(e: Event) => {
-              sound.setOn(what, (e.target as HTMLInputElement).checked);
+              const on = (e.target as HTMLInputElement).checked;
+              if (what === "radio" && on) feature("radio");
+              sound.setOn(what, on);
               sample(what);
               paint();
             }}
@@ -2096,6 +2151,7 @@ const soundPanel = () =>
 
 /** Goes over to the other light, map and all. */
 function switchDay() {
+  feature("switch day and night");
   toggleDay();
   sound.setLight();
   if (match !== null) {
@@ -2147,6 +2203,7 @@ function goOn() {
 }
 
 function readGuide() {
+  feature("guide");
   holdOn();
   openGuide();
 }
@@ -2166,8 +2223,10 @@ function askLeave() {
 async function saveAndLeave(m: Match) {
   const done = await keep();
   if (match !== m) return;
-  if (done) leave();
-  else m.note(translateText("frontz.leave_unsaved"), "bad");
+  if (done) {
+    log?.end("saved");
+    leave();
+  } else m.note(translateText("frontz.leave_unsaved"), "bad");
   goOn();
 }
 
@@ -3956,6 +4015,7 @@ function endScreen(m: Match) {
         class="secondary"
         @click=${() => {
           endSeen = r;
+          feature("keep watching");
           paint();
         }}
       >
