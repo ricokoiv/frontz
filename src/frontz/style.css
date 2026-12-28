@@ -143,21 +143,34 @@ ol {
 }
 .menu h1 {
   font-family: "Clash Display", "Satoshi", sans-serif;
-  font-size: clamp(22px, 1.9vw, 32px);
+  font-size: 1em;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1;
 }
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.alpha {
-  padding: 3px 6px;
-  font-size: 11px;
-  font-weight: 700;
+  /* Whole pixels, so the letters and the chip round alike. */
+  font-size: round(clamp(28px, 2.4vw, 40px), 2px);
   line-height: 1;
+  white-space: nowrap;
+}
+.brand h1 {
+  display: inline;
+}
+/* As high as the z beside it, 0.504em in Clash Display, and raised by half of
+   that. With its overflow hidden it's placed from the baseline, like a letter. */
+.alpha {
+  --size: 0.4;
+  display: inline-block;
+  overflow: hidden;
+  height: round(calc(0.504em / var(--size)), 1px);
+  vertical-align: round(calc(0.252em / var(--size)), 0.5px);
+  /* Takes back most of the space after the name. */
+  margin-left: -0.3em;
+  padding: 0 0.5em;
+  font-size: calc(1em * var(--size));
+  font-weight: 700;
+  line-height: 1.12;
   color: var(--black);
   background: var(--white);
 }
@@ -2355,13 +2368,36 @@ flap-board .lower {
   }
   /* The buttons leave no room beside the name. */
   .brand {
+    display: flex;
     flex-direction: column;
     align-items: start;
     gap: 5px;
+    /* As big as the buttons let it be: they and the gaps take 224px, and the
+       name is 3.34em wide. */
+    font-size: round(down, clamp(22px, (100vw - 224px) / 3.34, 28px), 2px);
   }
+  /* Under the name it stands on its own, at a size of its own. */
+  .alpha {
+    height: 17px;
+    margin: 0;
+    font-size: 11px;
+    line-height: 17px;
+  }
+  /* An icon like the others: the words take too much room. */
   .menu .howto {
-    padding: 0 6px;
-    white-space: nowrap;
+    display: grid;
+    place-items: center;
+    padding: 0;
+  }
+  .menu .tools button {
+    width: 40px;
+    height: 40px;
+  }
+  .menu .howto span {
+    display: none;
+  }
+  .menu .howto svg {
+    display: block;
   }
   .city {
     --end: 42px;
@@ -2380,7 +2416,11 @@ flap-board .lower {
   }
   .pitch > button,
   .pitch .primary {
-    height: 56px;
+    height: 46px;
+    font-size: 14px;
+  }
+  .pitch:has(.resume) > button {
+    min-height: 46px;
   }
   .invite {
     padding: 0 14px;

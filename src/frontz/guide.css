@@ -191,6 +191,11 @@
   background: var(--tile);
   transition: background 0.12s;
 }
+.menu .howto svg {
+  display: none;
+  width: 20px;
+  height: 20px;
+}
 @media (hover: hover) {
   .menu .howto:hover {
     background: var(--tile-lit);

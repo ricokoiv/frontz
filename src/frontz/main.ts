@@ -2908,9 +2908,10 @@ const menu = () =>
             class="howto"
             data-tip=${translateText("frontz.guide_title")}
             data-keys="H"
+            aria-label=${translateText("frontz.guide_title")}
             @click=${readGuide}
           >
-            ${translateText("frontz.guide_title")}
+            <span>${translateText("frontz.guide_title")}</span>${glyph("help")}
           </button>
           ${shareButton()}${dayButton()}${soundButton()}
         </div>
