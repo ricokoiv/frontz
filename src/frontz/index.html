@@ -14,7 +14,7 @@
     <title>Frontz</title>
     <!-- Before the first paint, so day mode doesn't start with a black flash. -->
     <script>
-      if (localStorage.getItem("frontz-day") === "1")
+      if (localStorage.getItem("frontz-day") !== "0")
         document.documentElement.toggleAttribute("data-day", true);
     </script>
     <!-- Link previews. They need the full address of the image. -->
