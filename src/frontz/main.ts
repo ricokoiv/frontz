@@ -84,7 +84,6 @@ import {
 } from "./trophy";
 import { BIGGER, type Mistake, Tutor } from "./tutor";
 import { BOTTLE, URLAS_ICONS } from "./urlas";
-import logo from "./urlas-room.svg";
 
 /** White first: the interface has no colour, so the city's light is yours. */
 const COLORS: Rgb[] = [
@@ -3054,7 +3053,6 @@ const menu = () =>
           <h1>Frontz</h1>
           <span class="alpha">${translateText("frontz.menu_alpha")}</span>
         </div>
-        ${pick.urlas ? html`<img class="crest" src=${logo} alt="Urlas Room" />` : nothing}
         <div class="tools">
           <button
             type="button"

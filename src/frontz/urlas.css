@@ -14,16 +14,6 @@
   color: var(--white);
 }
 
-/* The crew's round mark. */
-.crest {
-  flex: none;
-  width: 58px;
-  height: 58px;
-}
-[data-day] .crest {
-  filter: invert(1);
-}
-
 @media (hover: hover) {
   [data-urlas] .sheet .primary:hover {
     background: #333;

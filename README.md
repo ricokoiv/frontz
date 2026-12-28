@@ -41,8 +41,8 @@ browsers connect directly.
   (https://www.fontshare.com), and the radio stations, which stream from their
   own broadcasters.
 
-The Urlas Room name and logo (src/frontz/urlas-room.svg) belong to Urlas Room and
-are not covered by these licences. Leave them out of your own version.
+The Urlas Room name belongs to Urlas Room and is not covered by these licences.
+Leave it out of your own version.
 
 Nothing from OpenFront's proprietary/ folder is used or included. LICENSING.md is
 OpenFront's own account of its licences.
