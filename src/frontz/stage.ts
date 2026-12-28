@@ -11,6 +11,7 @@ import {
 } from "../client/TerrainMapFileLoader";
 import { WorkerClient } from "../client/WorkerClient";
 import type { Match, Staged } from "./match";
+import * as saves from "./saves";
 import { configOf, gangID, layOut, SCENARIOS } from "./scenarios";
 
 export { SCENARIOS };
@@ -130,29 +131,18 @@ function foeActs(foe: NonNullable<Staged["foe"]>): Staged["act"] {
   };
 }
 
-// The browser's own cache holds the one saved moment, so it outlives a reload.
-const SAVE = "/frontz-saved-moment";
-
-export async function save(m: Match, city: string) {
-  const meta = JSON.stringify({ city, info: m.info, foe: m.staged?.foe });
-  const bytes = await m.snapshot();
-  const cache = await caches.open("frontz");
-  await cache.put(
-    SAVE,
-    new Response(bytes as Uint8Array<ArrayBuffer>, {
-      headers: { meta: encodeURIComponent(meta) },
-    }),
-  );
-}
+/** Keeps the one saved moment, which outlives a reload. */
+export const save = async (m: Match, city: string) =>
+  saves.save("moment", {
+    city,
+    info: m.info,
+    foe: m.staged?.foe,
+    snapshot: await m.snapshot(),
+  });
 
 export async function load(): Promise<{ city: string; staged: Staged } | null> {
-  const r = await (await caches.open("frontz")).match(SAVE);
-  if (r === undefined) return null;
-  const { city, info, foe } = JSON.parse(
-    decodeURIComponent(r.headers.get("meta")!),
-  );
-  // The gangs were handed out before the save.
-  delete info.scenario;
-  const snapshot = new Uint8Array(await r.arrayBuffer());
-  return { city, staged: ready({ info, foe, snapshot }) };
+  const found = await saves.load("moment");
+  if (found === null) return null;
+  const { city, ...staged } = found;
+  return { city, staged: ready(staged) };
 }

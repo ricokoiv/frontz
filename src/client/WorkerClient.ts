@@ -54,6 +54,9 @@ const READ_SNAPSHOT_HEADER_TIMEOUT_MS = 30_000;
 /** readSnapshotHeader's worker read the bytes and found no snapshot it decodes. */
 export class UnreadableSnapshotError extends Error {}
 
+/** The engine got everything it needs, and still couldn't start the game. */
+export class EngineInitError extends Error {}
+
 export async function readSnapshotHeader(
   snapshot: Uint8Array,
 ): Promise<SnapshotHeader> {
@@ -175,7 +178,7 @@ export class WorkerClient {
         } else if (message.type === "init_error") {
           // No game will own this client, so nothing would stop the worker.
           this.cleanup();
-          reject(new Error(message.error));
+          reject(new EngineInitError(message.error));
         }
       });
 

@@ -148,6 +148,19 @@ ol {
   letter-spacing: -0.02em;
   line-height: 1;
 }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.alpha {
+  padding: 3px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--black);
+  background: var(--white);
+}
 .tools {
   margin-left: auto;
   display: flex;
@@ -593,6 +606,13 @@ flap-board .lower {
 .notice .primary {
   flex: 1;
 }
+/* Three answers don't fit in a row. */
+.notice form:has(:nth-child(3)) {
+  flex-wrap: wrap;
+}
+.notice form:has(:nth-child(3)) > button {
+  flex: 1 0 auto;
+}
 .invite {
   flex: none;
   padding: 0 20px;
@@ -671,6 +691,18 @@ flap-board .lower {
   .city {
     font-size: min(60px, (100vw - 2 * var(--pad) - 140px) / 9);
   }
+}
+/* A match to go on with is one button more. */
+@media (max-width: 1800px) {
+  .top:has(.resume) {
+    flex-direction: column;
+  }
+}
+.pitch:has(.resume) {
+  flex-wrap: wrap;
+}
+.pitch:has(.resume) > button {
+  min-height: 56px;
 }
 .foot {
   margin-top: 12px;
@@ -1498,6 +1530,9 @@ flap-board .lower {
   line-height: 14px;
   color: var(--soft);
 }
+.builds small i {
+  font-style: normal;
+}
 /* A line in the middle of each gap, the wider one between the groups too. */
 .builds button + button::before,
 .builds [role="group"] + [role="group"] > :first-child::before {
@@ -1623,38 +1658,46 @@ flap-board .lower {
   color: var(--soft);
 }
 
-.feed {
+/* What happened on the left, what needs you on the right. */
+.news {
   position: absolute;
-  left: var(--side);
-  bottom: calc(var(--dock) + 10px);
-  width: 260px;
-  display: grid;
-  gap: 2px;
-  text-shadow:
-    0 0 4px var(--black),
-    0 0 12px var(--black);
+  inset: auto var(--side) calc(var(--dock) + 10px);
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px;
 }
-.feed p {
+.events {
+  flex: none;
+  max-width: 360px;
+}
+.events,
+.feed {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+/* The bar has the colour of the gang it's about, if there is one to watch. */
+.events p {
+  padding: 4px 10px 4px 8px;
   font-size: 12px;
   font-weight: 600;
+  background: var(--glass);
+  border-left: 6px solid var(--c, var(--soft));
 }
-.feed .bad::before,
-.fights .in::before {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 6px;
-  background: var(--white);
+.events .bad {
+  --c: var(--white);
+}
+.events .find {
+  pointer-events: auto;
 }
 .fights {
-  position: absolute;
-  right: var(--side);
-  bottom: calc(var(--dock) + 10px);
+  /* Safari won't scroll a list that takes no touches itself. */
+  pointer-events: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 3px;
-  min-width: min(280px, 100% - 2 * var(--side));
+  min-width: 280px;
   max-height: min(256px, 40vh);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1667,7 +1710,6 @@ flap-board .lower {
   text-underline-offset: 3px;
 }
 .fights > div {
-  pointer-events: auto;
   display: flex;
   align-items: center;
   min-height: 34px;
@@ -1686,19 +1728,14 @@ flap-board .lower {
   flex: none;
 }
 .fights > div > span:last-child {
-  padding-right: 10px;
+  padding-right: 11px;
 }
+/* What it's waiting for stands where the button was. */
 .fights > div > span + span {
-  margin-left: 10px;
-}
-/* An attack on you is the other way round, so it stands out from your own. */
-.fights > div:has(.in) {
-  background: var(--white);
-  color: var(--black);
-  font-weight: 700;
-}
-.fights .in::before {
-  background: currentColor;
+  flex: none;
+  margin-left: auto;
+  padding-left: 10px;
+  color: var(--soft);
 }
 .fights button {
   height: 34px;
@@ -2007,6 +2044,31 @@ flap-board .lower {
   padding-left: 10px;
   border-left: 3px solid var(--c);
 }
+.end .review {
+  margin-top: 24px;
+}
+.end .review h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+.end .review ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 300px));
+  gap: 12px 28px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+.end .review .num {
+  margin-left: 6px;
+  color: var(--soft);
+}
+.end .review p {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 19px;
+}
 .end .row {
   flex-wrap: wrap;
   margin-top: 22px;
@@ -2016,7 +2078,7 @@ flap-board .lower {
 
 @media (prefers-reduced-motion: no-preference) {
   .fights > div,
-  .feed p {
+  .events p {
     animation: arrive 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .end {
@@ -2117,6 +2179,33 @@ flap-board .lower {
       opacity: 0;
       translate: 0 -4px;
     }
+  }
+}
+/* A toast past the top of the list: held at the edge, so nothing cuts it, it
+   shrinks away behind the next one. */
+@keyframes recede {
+  exit 0% {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+  exit 65% {
+    opacity: 0.7;
+  }
+  exit 100% {
+    opacity: 0;
+    scale: 0.85;
+    translate: 0 36px;
+  }
+}
+/* Its words go first, before the next one covers half of them. */
+@keyframes hush {
+  exit 0% {
+    opacity: 1;
+  }
+  exit 40%,
+  exit 100% {
+    opacity: 0;
   }
 }
 @keyframes arrive {
@@ -2264,6 +2353,12 @@ flap-board .lower {
   .menu header {
     gap: 10px;
   }
+  /* The buttons leave no room beside the name. */
+  .brand {
+    flex-direction: column;
+    align-items: start;
+    gap: 5px;
+  }
   .menu .howto {
     padding: 0 6px;
     white-space: nowrap;
@@ -2290,11 +2385,17 @@ flap-board .lower {
   .invite {
     padding: 0 14px;
   }
+  .resume,
+  .resume + .invite {
+    flex: 1 0 auto;
+  }
   .gang {
     flex: 1 1 0;
     max-width: none;
     padding: 0 12px;
   }
+  /* Beside two buttons there's no room left for it. */
+  .resume ~ .gang,
   .pitch .primary {
     flex: 1 0 100%;
   }
@@ -2394,16 +2495,40 @@ flap-board .lower {
   .builds {
     --gap: 3px;
   }
+  .builds button > svg {
+    width: 24px;
+    height: 24px;
+  }
+  /* On the icon's corner, cut out of it so both stay readable. */
   .builds button > .owned {
-    inset: 0 2px auto auto;
+    inset: 0 auto auto calc(50% + 5px);
+    padding: 0 2px;
     font-size: 10px;
+    line-height: 12px;
+    background: var(--black);
+  }
+  .builds button[aria-pressed="true"] > .owned {
+    background: var(--white);
   }
   .stat .big {
     font-size: 17px;
   }
+  /* Ten prices in a row: without the $ and the lines they get room to breathe. */
+  .builds small i,
+  .builds button + button::before {
+    display: none;
+  }
   .builds small {
-    font-size: 10px;
+    font-size: min(11px, 2.95vw);
     letter-spacing: -0.02em;
+  }
+  .builds button[aria-disabled="false"] > small {
+    color: inherit;
+    font-weight: 600;
+  }
+  /* Only while you're still saving up. */
+  .builds button[style*="--saved:100%"]::after {
+    visibility: hidden;
   }
   /* Tapped, not typed: the keys would only crowd the icons. */
   .builds button > kbd {
@@ -2425,14 +2550,51 @@ flap-board .lower {
   .control + .standings ~ .hint {
     top: 77px;
   }
-  /* Two and a half rows: the half one says there is more to scroll to. */
-  .fights {
-    bottom: calc(var(--dock) + 8px);
-    max-width: calc(100% - 2 * var(--side));
-    max-height: 96px;
+  /* What happened under the standings, what needs you down by your thumb. */
+  .news {
+    top: 85px;
+    bottom: var(--dock);
+    flex-direction: column;
+    align-items: stretch;
   }
-  .feed {
-    bottom: calc(var(--dock) + 110px);
+  /* Clear of the hint, two lines tall at most. */
+  #ui:has(.hint) .news {
+    top: 135px;
+  }
+  .events {
+    max-width: none;
+  }
+  /* Three at a time. The fourth peeks out from behind the bar, to say there is
+     more to scroll to. */
+  .fights {
+    min-width: 0;
+    max-height: 131px;
+    padding-bottom: 8px;
+  }
+  .fights > div {
+    height: 36px;
+    font-size: 13px;
+  }
+  /* Without scroll timelines they only slide out. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .fights > div {
+        transform-origin: top;
+        animation:
+          arrive 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+          recede linear both;
+        animation-timeline: auto, view();
+        view-timeline: --toast;
+      }
+      .fights > div > * {
+        animation: hush linear both;
+        animation-timeline: --toast;
+      }
+    }
+  }
+  .fights > div > button {
+    padding: 0 11px;
+    border-left: 1px solid var(--faint);
   }
 }
 /* Room for a finger. */
@@ -2458,13 +2620,12 @@ flap-board .lower {
   }
 }
 /* Out of the war there is no dock to clear: the feed drops to the edge. */
-#ui:not(:has(.dock)) .feed {
+#ui:not(:has(.dock)) .news {
   bottom: max(var(--edge), env(safe-area-inset-bottom));
-  translate: none;
 }
 /* What a tapped tool does lies across the screen: the rest moves up. */
 @media (hover: none) and (max-width: 1160px) and (min-height: 500px) {
-  #ui:has(.told) :is(.fights, .feed) {
+  #ui:has(.told) .news {
     margin-bottom: 76px;
   }
 }

@@ -10,6 +10,7 @@ import {
   flattenedEmojiTable,
   StreetMoves,
 } from "@openfront/engine-api/Schemas";
+import { SnapshotError } from "@openfront/engine-lib/snapshot/SnapshotType";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, nothing, render, svg } from "lit";
 import { guard } from "lit/directives/guard.js";
@@ -19,6 +20,7 @@ import { encode } from "uqr";
 import { frontz as strings } from "../../resources/lang/en.json";
 import { setStandaloneTranslations, translateText } from "../client/Translate";
 import type { PlayerView, UnitView } from "../client/view";
+import { EngineInitError } from "../client/WorkerClient";
 import { CITIES, type CityDef } from "./cities";
 import { cityStrips } from "./cityStrips";
 import { isDay, tintBar, toggleDay } from "./day";
@@ -64,8 +66,11 @@ import {
 } from "./match";
 import { flight } from "./raids";
 import { CityRenderer, type Rgb } from "./render";
+import { cutAtNames } from "./names";
+import { drop, load, save } from "./saves";
 import * as sound from "./sound";
 import "./style.css";
+import { BIGGER, type Mistake, Tutor } from "./tutor";
 import { BOTTLE, URLAS_ICONS } from "./urlas";
 import logo from "./urlas-room.svg";
 
@@ -184,6 +189,7 @@ const saved = JSON.parse(localStorage.getItem("frontz") ?? "{}") as Partial<{
   mode: Mode;
   rules: unknown;
   urlas: boolean;
+  tutor: boolean;
 }>;
 /** The city a shared link is for. */
 function cityInHash() {
@@ -202,6 +208,8 @@ const pick = {
   rules: savedRules(saved.rules),
   /** The Urlas Room style (urlas.ts). It never touches the rules. */
   urlas: inUrlas,
+  /** Tips during a match. The end has its review either way. */
+  tutor: saved.tutor ?? true,
 };
 
 const myName = () => gangName(pick.name, homeGang(pick.urlas));
@@ -737,8 +745,10 @@ function setStyle(urlas: boolean) {
 
 type Stage = Parameters<typeof Match.start>[3];
 
+/** Starts a match. Returns what went wrong, if anything did. */
 async function begin(stage?: Stage, shared?: Shared) {
   if (starting) return;
+  let failure: unknown;
   remindMe();
   starting = true;
   problem = "";
@@ -774,6 +784,10 @@ async function begin(stage?: Stage, shared?: Shared) {
       },
       stage,
     );
+    savedAt = -Infinity;
+    tutor = new Tutor();
+    fought = null;
+    raidsAtMe = 0;
     clearInterval(spreading);
     preview = glide = null;
     renderer.me = 0;
@@ -787,9 +801,13 @@ async function begin(stage?: Stage, shared?: Shared) {
     });
     input.focus();
   } catch (err) {
+    failure = err;
     match = null;
     lobby?.leaveMatch();
-    problem = err instanceof Error ? err.message : String(err);
+    // A save this build can't open: resume() has kinder words for it.
+    if (stage !== undefined && err instanceof EngineInitError)
+      console.warn("Couldn't open the saved match:", err);
+    else problem = err instanceof Error ? err.message : String(err);
   }
   starting = false;
   if (next !== undefined && lobby !== null) {
@@ -798,7 +816,122 @@ async function begin(stage?: Stage, shared?: Shared) {
     events.start(shared);
   }
   paint();
+  return failure;
 }
+
+// ── Autosave ─────────────────────────────────────────────────────────────
+
+const SAVE_MS = 30_000;
+/** The city of the match to go on with. */
+let kept: string | null = null;
+/** The running match, once it's the one in the save. */
+let keeping: Match | null = null;
+let savedAt = -Infinity;
+let storing: Promise<unknown> = Promise.resolve();
+
+/** One at a time, so a save can't land after the match it's of was dropped. */
+function store(job: () => Promise<unknown>, city: string | null) {
+  const done = storing.then(job).then(
+    () => {
+      kept = city;
+      paint();
+      return true;
+    },
+    // Private windows and full disks: the match just isn't saved.
+    (e) => {
+      console.warn("Couldn't update the saved match:", e);
+      return false;
+    },
+  );
+  storing = done;
+  return done;
+}
+
+/** A match played alone, once it's under way. */
+const savable = (m: Match) =>
+  m.shared === undefined &&
+  // Dev only: a scenario's rival follows a script.
+  m.info.scenario === undefined &&
+  m.result === null &&
+  !m.view.inSpawnPhase() &&
+  m.me?.isAlive() === true;
+
+/**
+ * Saves the match, and says whether it did.
+ * ponytail: one save for all tabs, the last to write wins. Add slots if anyone plays two.
+ */
+async function keep() {
+  const m = match;
+  if (m === null || !savable(m)) return false;
+  savedAt = performance.now();
+  try {
+    const snapshot = await m.snapshot();
+    // It ended while the engine was at it.
+    if (match !== m || m.result !== null) return false;
+    keeping = m;
+    const city = pick.city.key;
+    const mistakes = { ...tutor.totals };
+    return await store(
+      () => save("match", { city, info: m.info, snapshot, mistakes }),
+      city,
+    );
+  } catch (e) {
+    console.warn("Couldn't save the match:", e);
+    return false;
+  }
+}
+
+/** The running match is over. A save of another one stays. */
+function forget() {
+  if (keeping === null || keeping !== match) return;
+  keeping = null;
+  void store(() => drop("match"), null);
+}
+
+/** The save is there, but this build can't open it. */
+async function unreadable() {
+  // A page that's been open for long can be older than the save.
+  if ((await upToDate()) === false) {
+    problem = translateText("frontz.menu_continue_newer");
+    paint();
+    return;
+  }
+  problem = translateText("frontz.menu_continue_broken");
+  void store(() => drop("match"), null);
+}
+
+/** The saved match, if this build can read it. */
+async function findSave() {
+  try {
+    const found = await load("match");
+    kept = found?.city ?? null;
+    paint();
+    return found;
+  } catch (e) {
+    if (e instanceof SnapshotError) await unreadable();
+    return null;
+  }
+}
+
+/** Goes on with the saved match. */
+async function resume() {
+  if (starting) return;
+  const found = await findSave();
+  const city = CITIES.find((c) => c.key === found?.city);
+  if (found === null || city === undefined) return;
+  pick.city = city;
+  const failure = await begin(() => Promise.resolve(found));
+  keeping = match;
+  if (match !== null) tutor = new Tutor(found.mistakes);
+  // Anything else, like no connection, can work the next time.
+  if (failure instanceof EngineInitError) await unreadable();
+}
+
+void findSave();
+// A closing page may not live to finish it: then the last one counts.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) void keep();
+});
 
 function leave(tellLobby = true) {
   if (import.meta.env.DEV) remember(null);
@@ -908,14 +1041,15 @@ function react(m: Match, changed: number[]) {
     flying.set(u.id(), raid);
     if (known !== undefined) continue;
     const at = { x: v.x(tile), y: v.y(tile) };
-    if (raid.atMe)
+    if (raid.atMe) {
+      raidsAtMe++;
       m.note(
         say(raid.sweep ? "sweep_incoming" : "raid_incoming"),
         "bad",
         "siren",
         at,
       );
-    else if (raid.mine) sound.play("siren");
+    } else if (raid.mine) sound.play("siren");
   }
   for (const [id, raid] of seen.raids) {
     if (flying.has(id)) continue;
@@ -1027,6 +1161,81 @@ async function trackFronts(m: Match, me: PlayerView) {
   }
 }
 
+// ── Tutor ────────────────────────────────────────────────────────────────
+
+let tutor = new Tutor();
+/** The attacks the tutor knows. None before its first look, which can be in the middle of a match. */
+let fought: Set<string> | null = null;
+/** Raids on your turf since its last look. */
+let raidsAtMe = 0;
+
+/** Every second of the match: lets the tutor see how it goes. */
+function watch(m: Match, me: PlayerView) {
+  const v = m.view;
+  if (v.inSpawnPhase() || m.result !== null || !me.isAlive()) return;
+  // The small crews are what you're supposed to pick on.
+  const gang = (id: number) => {
+    const p = v.playerBySmallID(id);
+    return p.isPlayer() && p.type() !== PlayerType.Bot ? p : null;
+  };
+  const out = me.outgoingAttacks().filter((a) => !a.retreating);
+  const all = me.troops() + crewOut(me);
+  const known = fought;
+  const bigger = out.filter(
+    (a) =>
+      known !== null &&
+      !known.has(a.id) &&
+      (gang(a.targetID)?.troops() ?? 0) > all * BIGGER,
+  ).length;
+  fought = new Set(out.map((a) => a.id));
+  const foes = [
+    ...out.map((a) => a.targetID),
+    ...me
+      .incomingAttacks()
+      .filter((a) => !a.retreating)
+      .map((a) => a.attackerID),
+  ].filter((id) => gang(id) !== null);
+  const tip = tutor.watch({
+    crew: me.troops() / v.config().maxTroops(me),
+    safehouses:
+      Number(me.gold()) /
+      Number(costs.get(UnitType.City) ?? PRICES[UnitType.City]),
+    bigger,
+    fronts: new Set(foes).size,
+    raids: me.units(UnitType.SAMLauncher).length === 0 ? raidsAtMe : 0,
+  });
+  raidsAtMe = 0;
+  if (tip !== null && pick.tutor) m.note(advice(`tip_${tip}`));
+}
+
+/** The tutor's words, with what the tools are called in the picked style. */
+const advice = (key: string) =>
+  say(`tutor_${key}`, {
+    lawyer: nameOf(TOOLS[4]).toLowerCase(),
+  });
+
+/** At the end: what cost you the most, and what to do about it. */
+function review() {
+  const worst = tutor.review();
+  if (worst.length === 0) return nothing;
+  const timed = (what: Mistake) => what !== "bigger" && what !== "raids";
+  return html`<section class="review" aria-labelledby="review">
+    <h3 id="review">${advice("review")}</h3>
+    <ol>
+      ${worst.map(
+        ({ what, amount }) =>
+          html`<li>
+            <b>${advice(`${what}_title`)}</b>
+            <span class="num"
+              >${timed(what) ? clock(amount) : `${amount}×`}</span
+            >
+            <p>${advice(what)}</p>
+          </li>`,
+      )}
+    </ol>
+  </section>`;
+}
+
 let costsAt = -100;
 function onTick(changed: number[]) {
   // The first ticks can arrive before start() has the match in hand.
@@ -1071,6 +1280,9 @@ function onTick(changed: number[]) {
     renderer.setOwners(v.frameData().tileState as Uint16Array, []);
     for (const u of v.units()) seen.units.add(u.id());
   } else react(match, changed);
+  if (me !== null && v.ticks() % 10 === 0) watch(match, me);
+  if (match.result !== null) forget();
+  else if (performance.now() - savedAt >= SAVE_MS) void keep();
   paint();
 }
 
@@ -1943,6 +2155,15 @@ function askLeave() {
   ask.showModal();
 }
 
+/** Leaves a match to go on with later. It stays paused, and stays if it can't be saved. */
+async function saveAndLeave(m: Match) {
+  const done = await keep();
+  if (match !== m) return;
+  if (done) leave();
+  else m.note(translateText("frontz.leave_unsaved"), "bad");
+  goOn();
+}
+
 const leaveDialog = (m: Match) =>
   html`<dialog
     id="leaving"
@@ -1950,19 +2171,30 @@ const leaveDialog = (m: Match) =>
     aria-labelledby="leaving-title"
     aria-describedby="leaving-text"
     @close=${(e: Event) => {
-      const sure = (e.target as HTMLDialogElement).returnValue === "leave";
+      const answer = (e.target as HTMLDialogElement).returnValue;
+      if (answer === "save") return void saveAndLeave(m);
       goOn();
-      if (sure) leave();
+      if (answer === "leave") {
+        forget();
+        leave();
+      }
     }}
   >
     <h2 id="leaving-title">${translateText("frontz.leave_sure")}</h2>
     <p id="leaving-text">
-      ${translateText(m.shared === undefined ? "frontz.leave_alone" : "frontz.leave_friends")}
+      ${translateText(m.shared !== undefined ? "frontz.leave_friends" : savable(m) ? "frontz.leave_or_save" : "frontz.leave_alone")}
     </p>
     <form method="dialog">
       <button class="secondary" value="leave">
         ${translateText("frontz.leave_yes")}
       </button>
+      ${
+        savable(m)
+          ? html`<button class="secondary" value="save">
+              ${translateText("frontz.leave_save")}
+            </button>`
+          : nothing
+      }
       <button class="primary" autofocus>
         ${translateText("frontz.leave_no")}
       </button>
@@ -2159,6 +2391,19 @@ const gangSheet = () =>
         translateText(urlas ? "frontz.style_urlas" : "frontz.style_street"),
       setStyle,
     )}
+    ${choices(
+      "tutor",
+      translateText("frontz.tutor"),
+      [true, false],
+      pick.tutor,
+      (on) => translateText(on ? "frontz.tutor_on" : "frontz.tutor_off"),
+      (on) => {
+        pick.tutor = on;
+        remindMe();
+        paint();
+      },
+    )}
+    <p>${translateText("frontz.tutor_does")}</p>
     ${choices(
       "levels",
       translateText("frontz.menu_level"),
@@ -2554,6 +2799,20 @@ function mainButton() {
   </button>`;
 }
 
+const continueButton = () => {
+  const city = CITIES.find((c) => c.key === kept);
+  return city === undefined || lobby !== null || linkInHash() !== undefined
+    ? nothing
+    : html`<button
+        type="button"
+        class="invite resume"
+        ?disabled=${starting || connecting}
+        @click=${resume}
+      >
+        ${translateText("frontz.menu_continue", { city: city.name })}
+      </button>`;
+};
+
 /** The city that many steps along, round the ends. */
 const cityBy = (step: number) =>
   CITIES[(CITIES.indexOf(pick.city) + step + CITIES.length) % CITIES.length];
@@ -2638,7 +2897,10 @@ const BUILD = `v${new Date(__VERSION__).toISOString().slice(0, 16).replace(/[-T]
 const menu = () =>
   html`<main class="menu">
       <header>
-        <h1>Frontz</h1>
+        <div class="brand">
+          <h1>Frontz</h1>
+          <span class="alpha">${translateText("frontz.menu_alpha")}</span>
+        </div>
         ${pick.urlas ? html`<img class="crest" src=${logo} alt="Urlas Room" />` : nothing}
         <div class="tools">
           <button
@@ -2661,6 +2923,7 @@ const menu = () =>
         <div class="top">
           ${cityBoard()}
           <div class="pitch">
+            ${continueButton()}
             ${
               lobby !== null || linkInHash() !== undefined
                 ? nothing
@@ -2930,6 +3193,7 @@ function slot(t: Tool, me: PlayerView) {
   const unit = isAimed(t) && t.key !== "speedboat" ? null : unitOf(t);
   const owned = unit === null ? 0 : me.units(unit).length;
   const lacking = lacks(t, me);
+  const price = cost === undefined ? "" : cash(cost).replace(".00", "");
   const short = cost !== undefined && me.gold() < cost;
   const needs =
     lacking !== null
@@ -2959,7 +3223,7 @@ function slot(t: Tool, me: PlayerView) {
     </svg>
     <b>${nameOf(t)}</b>
     <small class="num"
-      >${cost === undefined ? "" : cash(cost).replace(".00", "")}</small
+      >${price.startsWith("$") ? html`<i>$</i>` : nothing}${price.replace("$", "")}</small
     >
     <span class="about" aria-hidden="true">
       <strong>${nameOf(t)}</strong><kbd>${keyOf(t)}</kbd>
@@ -3048,14 +3312,38 @@ function dock(m: Match, me: PlayerView) {
   </section>`;
 }
 
+/** A line of news, the gangs in it that are still around made findable. */
+function withNames(m: Match, text: string) {
+  const gangs = m.view.players().filter((p) => p.isAlive());
+  return cutAtNames(
+    text,
+    gangs.map((p) => p.displayName()),
+  ).map((part, i) =>
+    i % 2 === 1 ? findable(gangs.find((p) => p.displayName() === part)!) : part,
+  );
+}
+
+/** Whose turf it is, for a line about a fight. */
+function sideOf(m: Match, id: number) {
+  const p = m.view.playerBySmallID(id);
+  return p.isPlayer()
+    ? { name: findable(p), c: css(colorFor(p)) }
+    : { name: "open blocks", c: "#8a8a8a" };
+}
+
+/** Who is attacking you, for as long as they are. Nothing to press, so it's news. */
+const attacks = (m: Match, me: PlayerView) =>
+  me
+    .incomingAttacks()
+    .filter((a) => !a.retreating)
+    .map((a) => {
+      const n = sideOf(m, a.attackerID);
+      return html`<p style="--c:${n.c}">
+        ${n.name} attacking you with <span class="num">${crew(a.troops)}</span>
+      </p>`;
+    });
+
 function fights(m: Match, me: PlayerView) {
-  const name = (id: number) => {
-    const p = m.view.playerBySmallID(id);
-    return p.isPlayer()
-      ? { name: findable(p), c: css(colorFor(p)) }
-      : { name: "open blocks", c: "#8a8a8a" };
-  };
-  const incoming = me.incomingAttacks().filter((a) => !a.retreating);
   const outgoing = me.outgoingAttacks();
   return html`<div class="fights">
     ${[...m.offers.keys()].map((id) => {
@@ -3115,15 +3403,6 @@ function fights(m: Match, me: PlayerView) {
           }
         </div>`;
       })}
-    ${incoming.map((a) => {
-      const n = name(a.attackerID);
-      return html`<div style="--c:${n.c}">
-        <span class="in"
-          >${n.name} attacking you with
-          <span class="num">${crew(a.troops)}</span></span
-        >
-      </div>`;
-    })}
     ${me
       .units(UnitType.TransportShip)
       .filter((u) => u.isActive())
@@ -3145,7 +3424,7 @@ function fights(m: Match, me: PlayerView) {
           </div>`,
       )}
     ${outgoing.map((a) => {
-      const n = name(a.targetID);
+      const n = sideOf(m, a.targetID);
       return html`<div style="--c:${n.c}">
         <span><span class="num">${crew(a.troops)}</span> taking ${n.name}</span>
         ${a.retreating ? html`<span>Pulling back</span>` : html`<button @click=${() => m.send({ type: "cancel_attack", attackID: a.id })}>Pull back</button>`}
@@ -3541,10 +3820,20 @@ function hud(m: Match) {
       ${iconButton(translateText("frontz.leave_does"), "leave", askLeave)}
     </div>
     ${hint(m)}
-    <div class="feed" role="log">
-      ${notes.map((n) => html`<p class=${n.tone}>${n.text}</p>`)}
+    <div class="news">
+      <div class="events">
+        ${alive ? attacks(m, me) : nothing}
+        <div class="feed" role="log">
+          ${repeat(
+            notes,
+            (n) => n.id,
+            (n) => html`<p class=${n.tone}>${withNames(m, n.text)}</p>`,
+          )}
+        </div>
+      </div>
+      ${alive ? fights(m, me) : nothing}
     </div>
-    ${alive ? html`${fights(m, me)}${dock(m, me)}${rivalCard(m, me)}` : nothing}
+    ${alive ? html`${dock(m, me)}${rivalCard(m, me)}` : nothing}
     ${hoverTip(m)}${soundPanel()}${guideDialog()}${leaveDialog(m)}
     ${tauntPanel(m)}${m.result === endSeen ? nothing : endScreen(m)}`;
 }
@@ -3596,7 +3885,7 @@ function endScreen(m: Match) {
           : nothing
       }
     </p>
-    ${friends ? score() : nothing}
+    ${friends ? score() : nothing} ${review()}
     <div class="row">
       ${
         rematch && !needed
