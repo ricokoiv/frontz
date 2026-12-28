@@ -1,3 +1,5 @@
+![The name Frontz cut out of a dark map of Tallinn's old town, its streets running through the letters](resources/frontz/meta.jpg)
+
 # Frontz
 
 Frontz is a modified version of OpenFrontIO
