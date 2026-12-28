@@ -67,12 +67,13 @@ export const CITIES: CityDef[] = [
     key: "hongkong",
     mapId: "FrontzHongKong",
     name: "Hong Kong",
-    view: { x: 650, y: 262 },
+    view: { x: 470, y: 262 },
     radio: {
       name: "RTHK Radio 2",
       url: "https://stm2.rthk.hk/radio2",
     },
-    blurb: "One harbour, no bridges. Cross by boat or hold your shore.",
+    blurb:
+      "A crowded harbour, a mountain island below it and wild islands beyond. No bridge crosses the harbour, so bring boats.",
   },
   {
     key: "istanbul",
@@ -123,18 +124,6 @@ export const CITIES: CityDef[] = [
       "One wide river, a smaller one behind it, and islands under the bridges. Hold a bank, then pick where to cross.",
   },
   {
-    key: "copenhagen",
-    mapId: "FrontzCopenhagen",
-    name: "Copenhagen",
-    view: { x: 600, y: 450 },
-    radio: {
-      name: "Radio Jazz Copenhagen",
-      url: "https://asima.out.airtime.pro:8000/radiojazzcopenhagen_a",
-    },
-    blurb:
-      "One harbour down the middle, canals and lakes on the sides. Hold a bridge or bring a boat.",
-  },
-  {
     key: "malta",
     mapId: "FrontzMalta",
     name: "Malta",
@@ -146,5 +135,29 @@ export const CITIES: CityDef[] = [
     },
     blurb:
       "Two big islands and a small one between them. No bridges: every crossing is by boat.",
+  },
+  {
+    key: "rio",
+    mapId: "FrontzRio",
+    name: "Rio",
+    view: { x: 470, y: 330 },
+    radio: {
+      name: "FM O Dia",
+      url: "https://wz7.servidoresbrasil.com:8274/stream",
+    },
+    blurb:
+      "Two shores of one huge bay, and a single long bridge between them. Hold it, or land a fleet.",
+  },
+  {
+    key: "floripa",
+    mapId: "FrontzFloripa",
+    name: "Floripa",
+    view: { x: 640, y: 440 },
+    radio: {
+      name: "Atlântida Florianópolis",
+      url: "https://playerservices.streamtheworld.com/api/livestream-redirect/ATL_FLO.mp3",
+    },
+    blurb:
+      "An island city and the mainland, pinched together at one narrow strait. Everyone wants the bridges.",
   },
 ];

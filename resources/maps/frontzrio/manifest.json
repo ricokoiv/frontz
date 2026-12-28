@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Last Barca",
+    "Yellow Tram",
+    "Coconut Stand",
+    "Footvolley Five",
+    "Mate Sellers",
+    "Tiled Steps",
+    "Cable Car Late",
+    "Kite Corner",
+    "Samba Tuesday",
+    "Harbour Cranes",
+    "Praça Fifteen",
+    "Beach Umbrellas",
+    "Domino Table",
+    "Guava Row",
+    "Lagoon Pedalos",
+    "Night Bus 107",
+    "Rooftop Pools",
+    "Sugarloaf Side",
+    "Bay Fishers",
+    "Açaí Counter"
+  ],
+  "display_name": "Rio",
+  "id": "FrontzRio",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 602967,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 36557,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 149114,
+    "width": 600
+  },
+  "name": "Frontz Rio",
+  "nations": [
+    {
+      "coordinates": [429, 387],
+      "name": "Lapa Arches"
+    },
+    {
+      "coordinates": [388, 806],
+      "name": "Copacabana Kiosks"
+    },
+    {
+      "coordinates": [402, 665],
+      "name": "Botafogo Rowers"
+    },
+    {
+      "coordinates": [67, 472],
+      "name": "Tijuca Tram Stop"
+    },
+    {
+      "coordinates": [190, 138],
+      "name": "Caju Dockside"
+    },
+    {
+      "coordinates": [819, 242],
+      "name": "Niterói Ferry Club"
+    },
+    {
+      "coordinates": [921, 324],
+      "name": "Icaraí Promenade"
+    },
+    {
+      "coordinates": [1078, 146],
+      "name": "Fonseca Hillside"
+    }
+  ],
+  "translation_key": "map.frontzrio"
+}

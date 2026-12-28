@@ -129,3 +129,13 @@ test("a save without a version is the first one, and a newer one is refused", as
   put(JSON.stringify({ ...first, v: 999 }), new Uint8Array());
   await expect(load("match")).rejects.toThrow("newer than this build");
 });
+
+test("a save from before its map was redrawn is refused", async () => {
+  const old = JSON.parse(fs.readFileSync(`${DIR}/${kept[0]}`, "utf8"));
+  put(JSON.stringify({ ...old, map: "/assets/old.bin" }), new Uint8Array());
+  await expect(load("match")).rejects.toThrow("map has changed");
+  put(JSON.stringify({ ...old, city: "hongkong" }), new Uint8Array());
+  await expect(load("match")).rejects.toThrow("map has changed");
+  await save("match", { ...old, city: "hongkong", snapshot: new Uint8Array() });
+  expect((await load("match"))?.city).toBe("hongkong");
+});

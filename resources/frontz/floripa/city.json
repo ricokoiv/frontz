@@ -1,0 +1,102 @@
+{
+  "name": "Floripa",
+  "country": "Brazil",
+  "blurb": "An island city and the mainland, pinched together at one narrow strait. Everyone wants the bridges.",
+  "places": [
+    {
+      "name": "Centro",
+      "x": 758,
+      "y": 461
+    },
+    {
+      "name": "Agronômica",
+      "x": 876,
+      "y": 261
+    },
+    {
+      "name": "Trindade",
+      "x": 1024,
+      "y": 383
+    },
+    {
+      "name": "Carvoeira",
+      "x": 975,
+      "y": 539
+    },
+    {
+      "name": "Saco dos Limões",
+      "x": 906,
+      "y": 595
+    },
+    {
+      "name": "José Mendes",
+      "x": 817,
+      "y": 639
+    },
+    {
+      "name": "Pantanal",
+      "x": 1074,
+      "y": 606
+    },
+    {
+      "name": "Itacorubi",
+      "x": 1162,
+      "y": 316
+    },
+    {
+      "name": "João Paulo",
+      "x": 1143,
+      "y": 60
+    },
+    {
+      "name": "Costeira",
+      "x": 1024,
+      "y": 840
+    },
+    {
+      "name": "Estreito",
+      "x": 482,
+      "y": 405
+    },
+    {
+      "name": "Balneário",
+      "x": 472,
+      "y": 305
+    },
+    {
+      "name": "Coqueiros",
+      "x": 482,
+      "y": 606
+    },
+    {
+      "name": "Itaguaçu",
+      "x": 373,
+      "y": 673
+    },
+    {
+      "name": "Capoeiras",
+      "x": 353,
+      "y": 506
+    },
+    {
+      "name": "Jardim Atlântico",
+      "x": 314,
+      "y": 250
+    },
+    {
+      "name": "Barreiros",
+      "x": 186,
+      "y": 250
+    },
+    {
+      "name": "Campinas",
+      "x": 176,
+      "y": 472
+    },
+    {
+      "name": "Kobrasol",
+      "x": 87,
+      "y": 483
+    }
+  ]
+}

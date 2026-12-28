@@ -2,9 +2,12 @@
 import { GameStartInfoSchema } from "@openfront/engine-api/Schemas";
 import {
   readVersioned,
+  SnapshotError,
   snapshotType,
 } from "@openfront/engine-lib/snapshot/SnapshotType";
+import { assetUrl } from "@openfront/shared/AssetUrls";
 import { z } from "zod";
+import { CITIES } from "./cities";
 import type { Staged } from "./match";
 import type { Tutor } from "./tutor";
 
@@ -27,6 +30,8 @@ const META = snapshotType({
   version: 1,
   schema: z.object({
     city: z.string(),
+    /** The terrain it was played on, see mapOf. */
+    map: z.string().optional(),
     info: GameStartInfoSchema,
     foe: z
       .object({ does: z.enum(["raid", "attack"]), home: z.number() })
@@ -34,6 +39,12 @@ const META = snapshotType({
     mistakes: z.record(z.string(), z.number()).optional(),
   }),
 });
+
+/** The address of a city's terrain, which in a release changes with what's in it. */
+const mapOf = (city: string) => {
+  const id = CITIES.find((c) => c.key === city)?.mapId.toLowerCase();
+  return assetUrl(`maps/${id}/map.bin`);
+};
 
 const at = (slot: Slot) => `/frontz-saved-${slot}`;
 
@@ -43,7 +54,9 @@ export async function save(slot: Slot, { snapshot, ...meta }: Save) {
     at(slot),
     new Response(snapshot as Uint8Array<ArrayBuffer>, {
       headers: {
-        meta: encodeURIComponent(JSON.stringify({ v: META.version, ...meta })),
+        meta: encodeURIComponent(
+          JSON.stringify({ v: META.version, map: mapOf(meta.city), ...meta }),
+        ),
       },
     }),
   );
@@ -58,6 +71,13 @@ export async function load(slot: Slot): Promise<Save | null> {
     decodeURIComponent(r.headers.get("meta")!),
   );
   const meta = readVersioned(META, { v, d });
+  // Hong Kong was redrawn before saves kept their map.
+  if (
+    meta.map === undefined
+      ? meta.city === "hongkong"
+      : meta.map !== mapOf(meta.city)
+  )
+    throw new SnapshotError("The map has changed since this save");
   // The gangs were handed out before the save.
   delete meta.info.scenario;
   return { ...meta, snapshot: new Uint8Array(await r.arrayBuffer()) };

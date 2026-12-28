@@ -64,9 +64,9 @@ import {
   type Staged,
   WIN_TENTHS,
 } from "./match";
+import { cutAtNames } from "./names";
 import { flight } from "./raids";
 import { CityRenderer, type Rgb } from "./render";
-import { cutAtNames } from "./names";
 import { drop, load, save } from "./saves";
 import * as sound from "./sound";
 import "./style.css";
@@ -2859,24 +2859,40 @@ const cityArrow = (step: 1 | -1) =>
     ${glyph(step === 1 ? "right" : "left")}
   </button>`;
 
-/** Every city at once. */
-const citySelect = () =>
-  html`<select
-    name="city"
-    aria-label=${translateText("frontz.menu_city")}
-    ?disabled=${starting || lobby?.host === false}
-    @change=${(e: Event) =>
-      pickCity(CITIES[(e.target as HTMLSelectElement).selectedIndex])}
+/** Every city at once, each by the shape of its land: its thumbnail, whose water is clear. */
+const citySheet = () =>
+  html`<section
+    class="sheet"
+    id="cities"
+    popover
+    aria-labelledby="cities-title"
   >
-    ${CITIES.map(
-      (c) =>
-        html`<option value=${c.key} .selected=${c === pick.city}>
-          ${c.name}
-        </option>`,
-    )}
-  </select>`;
+    <h2 id="cities-title">${translateText("frontz.menu_city")}</h2>
+    <ul>
+      ${CITIES.map(
+        (c) =>
+          html`<li>
+            <button
+              type="button"
+              popovertarget="cities"
+              popovertargetaction="hide"
+              aria-current=${c === pick.city}
+              ?autofocus=${c === pick.city}
+              @click=${() => pickCity(c)}
+            >
+              <i
+                style="--land:url(${assetUrl(`maps/${c.mapId.toLowerCase()}/thumbnail.webp`)});--c:${css(COLORS[pick.color])}"
+              ></i>
+              <b>${c.name} ${c === pick.city ? glyph("check") : nothing}</b>
+              <span>${c.blurb}</span>
+            </button>
+          </li>`,
+      )}
+    </ul>
+    ${doneButton("cities")}
+  </section>`;
 
-/** The style, in the match bar. As on the city's board, the list lies unseen over what is drawn. */
+/** The style, in the match bar. The list lies unseen over what is drawn. */
 const styleMenu = () =>
   html`<div class="icon opt pick">
     ${glyph("style")}
@@ -2903,7 +2919,7 @@ const styleMenu = () =>
 /** The board has a tile for every letter of the longest name. */
 const LONGEST = Math.max(...CITIES.map((c) => c.name.length));
 
-/** The city's name on a departure board, an arrow at each end. The list lies over the name, unseen, so a click there opens it. */
+/** The city's name on a departure board, an arrow at each end. A button lies over the name, unseen, so a click there opens every city. */
 const cityBoard = () =>
   html`<div class="city">
     ${cityArrow(-1)}
@@ -2915,7 +2931,13 @@ const cityBoard = () =>
           text=${pick.city.name}
         ></flap-board>
       </h2>
-      ${glyph("down")} ${citySelect()}
+      ${glyph("down")}
+      <button
+        type="button"
+        popovertarget="cities"
+        aria-label=${translateText("frontz.menu_city")}
+        ?disabled=${starting || lobby?.host === false}
+      ></button>
     </div>
     ${cityArrow(1)}
   </div>`;
@@ -3026,7 +3048,7 @@ const menu = () =>
         </div>
       </form>
     </main>
-    ${gangSheet()}${lobby?.host === true ? html`${rulesSheet()}${qrSheet()}` : nothing}${soundPanel()}${guideDialog()}${notice()}`;
+    ${citySheet()}${gangSheet()}${lobby?.host === true ? html`${rulesSheet()}${qrSheet()}` : nothing}${soundPanel()}${guideDialog()}${notice()}`;
 
 /** The arrow keys go through the cities, wherever the focus is. */
 addEventListener("keydown", (e) => {

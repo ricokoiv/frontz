@@ -1,142 +1,107 @@
 {
   "name": "Hong Kong",
   "country": "China",
-  "blurb": "One harbour, no bridges. Cross by boat or hold your shore.",
+  "blurb": "A crowded harbour, a mountain island below it and wild islands beyond. No bridge crosses the harbour, so bring boats.",
   "places": [
     {
-      "name": "Mid-Levels",
-      "x": 199,
-      "y": 855
+      "name": "Sham Shui Po",
+      "x": 445,
+      "y": 42
     },
     {
-      "name": "Government Hill",
-      "x": 267,
-      "y": 799
-    },
-    {
-      "name": "SoHo",
-      "x": 121,
-      "y": 706
-    },
-    {
-      "name": "Central",
-      "x": 260,
-      "y": 719
-    },
-    {
-      "name": "Sheung Wan",
-      "x": 52,
-      "y": 589
-    },
-    {
-      "name": "Admiralty",
-      "x": 420,
-      "y": 800
-    },
-    {
-      "name": "Tamar",
-      "x": 456,
-      "y": 715
-    },
-    {
-      "name": "Wan Chai",
-      "x": 625,
-      "y": 797
-    },
-    {
-      "name": "Wan Chai North",
-      "x": 666,
-      "y": 732
-    },
-    {
-      "name": "Morrison Hill",
-      "x": 785,
-      "y": 872
-    },
-    {
-      "name": "Bowrington",
-      "x": 846,
-      "y": 817
-    },
-    {
-      "name": "Caroline Hill",
-      "x": 986,
-      "y": 866
-    },
-    {
-      "name": "Lee Gardens Hill",
-      "x": 933,
-      "y": 808
-    },
-    {
-      "name": "Causeway Bay",
-      "x": 1001,
-      "y": 745
-    },
-    {
-      "name": "East Point",
-      "x": 939,
-      "y": 735
+      "name": "Mong Kok",
+      "x": 480,
+      "y": 93
     },
     {
       "name": "Tsim Sha Tsui",
-      "x": 654,
-      "y": 254
+      "x": 488,
+      "y": 195
     },
     {
-      "name": "West Kowloon",
-      "x": 379,
-      "y": 120
+      "name": "Kai Tak",
+      "x": 604,
+      "y": 65
     },
     {
-      "name": "Kwun Chung",
-      "x": 536,
-      "y": 77
-    },
-    {
-      "name": "Tsim Sha Tsui",
-      "x": 667,
-      "y": 245
-    },
-    {
-      "name": "Gun Club Hill",
-      "x": 677,
-      "y": 71
-    },
-    {
-      "name": "Hung Hom Bay",
-      "x": 896,
+      "name": "Kwun Tong",
+      "x": 720,
       "y": 125
     },
     {
-      "name": "East Tsim Sha Tsui",
-      "x": 784,
-      "y": 234
+      "name": "Tseung Kwan O",
+      "x": 866,
+      "y": 144
     },
     {
-      "name": "Hung Hom",
-      "x": 982,
-      "y": 21
+      "name": "Clear Water Bay",
+      "x": 1012,
+      "y": 251
     },
     {
-      "name": "Tai Hang",
-      "x": 1158,
-      "y": 828
+      "name": "Central",
+      "x": 420,
+      "y": 264
     },
     {
-      "name": "Tin Hau",
-      "x": 1134,
-      "y": 690
+      "name": "Causeway Bay",
+      "x": 544,
+      "y": 274
     },
     {
-      "name": "Tai Hang",
-      "x": 1125,
+      "name": "North Point",
+      "x": 609,
+      "y": 227
+    },
+    {
+      "name": "Chai Wan",
+      "x": 767,
+      "y": 343
+    },
+    {
+      "name": "The Peak",
+      "x": 394,
+      "y": 315
+    },
+    {
+      "name": "Aberdeen",
+      "x": 411,
+      "y": 422
+    },
+    {
+      "name": "Ap Lei Chau",
+      "x": 415,
+      "y": 450
+    },
+    {
+      "name": "Repulse Bay",
+      "x": 596,
+      "y": 469
+    },
+    {
+      "name": "Stanley",
+      "x": 660,
+      "y": 557
+    },
+    {
+      "name": "Shek O",
+      "x": 828,
+      "y": 506
+    },
+    {
+      "name": "Tung Lung Chau",
+      "x": 995,
+      "y": 418
+    },
+    {
+      "name": "Lamma",
+      "x": 308,
+      "y": 645
+    },
+    {
+      "name": "Po Toi",
+      "x": 853,
       "y": 793
-    },
-    {
-      "name": "Tai Wan",
-      "x": 1138,
-      "y": 33
     }
   ]
 }

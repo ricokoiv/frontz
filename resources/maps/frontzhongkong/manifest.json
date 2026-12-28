@@ -26,52 +26,52 @@
   "id": "FrontzHongKong",
   "map": {
     "height": 900,
-    "num_land_tiles": 606832,
+    "num_land_tiles": 322704,
     "width": 1200
   },
   "map16x": {
     "height": 225,
-    "num_land_tiles": 37222,
+    "num_land_tiles": 18818,
     "width": 300
   },
   "map4x": {
     "height": 450,
-    "num_land_tiles": 150722,
+    "num_land_tiles": 78631,
     "width": 600
   },
   "name": "Frontz Hong Kong",
   "nations": [
     {
-      "coordinates": [574, 88],
+      "coordinates": [480, 135],
       "name": "Temple Street Club"
     },
     {
-      "coordinates": [626, 325],
-      "name": "Ferry Pier Firm"
+      "coordinates": [720, 125],
+      "name": "Kwun Tong Works"
     },
     {
-      "coordinates": [935, 88],
-      "name": "Hung Hom Works"
+      "coordinates": [866, 144],
+      "name": "Tseung Kwan O Towers"
     },
     {
-      "coordinates": [497, 172],
-      "name": "Canton Road Circle"
-    },
-    {
-      "coordinates": [162, 700],
+      "coordinates": [413, 262],
       "name": "Central Escalator Set"
     },
     {
-      "coordinates": [626, 840],
-      "name": "Wan Chai Lanterns"
-    },
-    {
-      "coordinates": [935, 784],
+      "coordinates": [542, 276],
       "name": "Causeway Nine"
     },
     {
-      "coordinates": [420, 812],
-      "name": "Admiralty House"
+      "coordinates": [767, 343],
+      "name": "Chai Wan Lanterns"
+    },
+    {
+      "coordinates": [660, 557],
+      "name": "Stanley Market Firm"
+    },
+    {
+      "coordinates": [231, 524],
+      "name": "Lamma Ferry Club"
     }
   ],
   "translation_key": "map.frontzhongkong"

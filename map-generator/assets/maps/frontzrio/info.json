@@ -1,0 +1,91 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzRio",
+  "name": "Frontz Rio",
+  "translation_key": "map.frontzrio",
+  "display_name": "Rio",
+  "categories": [
+    "fictional"
+  ],
+  "description": "Two shores of one huge bay, and a single long bridge between them. Hold it, or land a fleet.",
+  "custom_tribes": [
+    "Last Barca",
+    "Yellow Tram",
+    "Coconut Stand",
+    "Footvolley Five",
+    "Mate Sellers",
+    "Tiled Steps",
+    "Cable Car Late",
+    "Kite Corner",
+    "Samba Tuesday",
+    "Harbour Cranes",
+    "Praça Fifteen",
+    "Beach Umbrellas",
+    "Domino Table",
+    "Guava Row",
+    "Lagoon Pedalos",
+    "Night Bus 107",
+    "Rooftop Pools",
+    "Sugarloaf Side",
+    "Bay Fishers",
+    "Açaí Counter"
+  ],
+  "nations": [
+    {
+      "name": "Lapa Arches",
+      "coordinates": [
+        429,
+        387
+      ]
+    },
+    {
+      "name": "Copacabana Kiosks",
+      "coordinates": [
+        388,
+        806
+      ]
+    },
+    {
+      "name": "Botafogo Rowers",
+      "coordinates": [
+        402,
+        665
+      ]
+    },
+    {
+      "name": "Tijuca Tram Stop",
+      "coordinates": [
+        67,
+        472
+      ]
+    },
+    {
+      "name": "Caju Dockside",
+      "coordinates": [
+        190,
+        138
+      ]
+    },
+    {
+      "name": "Niterói Ferry Club",
+      "coordinates": [
+        819,
+        242
+      ]
+    },
+    {
+      "name": "Icaraí Promenade",
+      "coordinates": [
+        921,
+        324
+      ]
+    },
+    {
+      "name": "Fonseca Hillside",
+      "coordinates": [
+        1078,
+        146
+      ]
+    }
+  ]
+}

@@ -230,38 +230,21 @@ ol {
   padding: 0 calc((var(--more) - clamp(16px, 0.36em, 24px)) / 2);
   background: var(--flap);
 }
-.city select {
+.city .face button {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  color: transparent;
   background: none;
-  cursor: pointer;
 }
-.city select::picker-icon {
-  display: none;
-}
-.city select::picker(select) {
-  min-width: 220px;
-}
-/* Without a list of ours there is still no second arrow. */
-@supports not (appearance: base-select) {
-  .city select {
-    appearance: none;
-  }
-}
-.city :is(button, select):disabled {
+.city button:disabled {
   cursor: default;
 }
 .city button:disabled,
-.city .face:has(select:disabled) svg {
+.city .face:has(button:disabled) svg {
   color: var(--faint);
 }
 @media (hover: hover) {
-  .city :is(button:enabled, .face:has(select:enabled)):hover {
+  .city :is(button:enabled, .face:has(button:enabled)):hover {
     --flap: color-mix(in srgb, var(--white) 26%, var(--black));
   }
 }
@@ -939,6 +922,65 @@ flap-board .lower {
   background: #fff;
   fill: #000;
   shape-rendering: crispEdges;
+}
+/* The city picker: wider, as every city shows its map. */
+#cities {
+  width: min(820px, 100vw);
+  /* The picked one is scrolled to on opening: clear of the button. */
+  scroll-padding-block: 24px 120px;
+}
+#cities ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 42vw), 1fr));
+  gap: 20px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#cities li button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  text-align: left;
+}
+#cities i {
+  aspect-ratio: 4 / 3;
+  background: var(--faint);
+}
+#cities i::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--soft);
+  mask: var(--land) center / cover;
+  transition: background 0.12s;
+}
+#cities [aria-current="true"] i::before {
+  background: var(--c);
+}
+#cities b {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0 4px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 20px;
+}
+#cities b svg {
+  width: 18px;
+}
+#cities span {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--soft);
+}
+@media (hover: hover) {
+  #cities [aria-current="false"]:hover i::before {
+    background: var(--white);
+  }
 }
 /* Colours show themselves; their names are for screen readers. */
 .sheet .colors label {

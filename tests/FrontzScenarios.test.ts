@@ -25,8 +25,9 @@ const CITIES: [GameMapType, string][] = [
   [GameMapType.FrontzStockholm, "frontzstockholm"],
   [GameMapType.FrontzSeoul, "frontzseoul"],
   [GameMapType.FrontzPyongyang, "frontzpyongyang"],
-  [GameMapType.FrontzCopenhagen, "frontzcopenhagen"],
   [GameMapType.FrontzMalta, "frontzmalta"],
+  [GameMapType.FrontzRio, "frontzrio"],
+  [GameMapType.FrontzFloripa, "frontzfloripa"],
 ];
 const ME = "HUMAN001";
 const FOE = "HUMAN002";

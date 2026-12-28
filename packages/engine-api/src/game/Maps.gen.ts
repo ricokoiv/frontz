@@ -3,13 +3,14 @@
 // Regenerate with `npm run gen-maps`.
 
 export enum GameMapType {
-  FrontzCopenhagen = "Frontz Copenhagen", // map-generator/assets/maps/frontzcopenhagen/info.json
+  FrontzFloripa = "Frontz Floripa", // map-generator/assets/maps/frontzfloripa/info.json
   FrontzHongKong = "Frontz Hong Kong", // map-generator/assets/maps/frontzhongkong/info.json
   FrontzIstanbul = "Frontz Istanbul", // map-generator/assets/maps/frontzistanbul/info.json
   FrontzMalta = "Frontz Malta", // map-generator/assets/maps/frontzmalta/info.json
   FrontzNewYork = "Frontz New York", // map-generator/assets/maps/frontznewyork/info.json
   FrontzParnu = "Frontz Parnu", // map-generator/assets/maps/frontzparnu/info.json
   FrontzPyongyang = "Frontz Pyongyang", // map-generator/assets/maps/frontzpyongyang/info.json
+  FrontzRio = "Frontz Rio", // map-generator/assets/maps/frontzrio/info.json
   FrontzSeoul = "Frontz Seoul", // map-generator/assets/maps/frontzseoul/info.json
   FrontzStockholm = "Frontz Stockholm", // map-generator/assets/maps/frontzstockholm/info.json
   FrontzTallinn = "Frontz Tallinn", // map-generator/assets/maps/frontztallinn/info.json
@@ -125,34 +126,34 @@ export interface MapLayer {
 
 export const maps: readonly MapInfo[] = [
   {
-    id: "FrontzCopenhagen",
-    type: GameMapType.FrontzCopenhagen,
-    translationKey: "map.frontzcopenhagen",
+    id: "FrontzFloripa",
+    type: GameMapType.FrontzFloripa,
+    translationKey: "map.frontzfloripa",
     categories: ["fictional"],
     defaultNationCount: 8,
     customTribes: [
-      { name: "Nyhavn Nitten" },
-      { name: "Sidste Metro" },
-      { name: "Islands Brygge Bad" },
-      { name: "Kongens Nytorv" },
-      { name: "Torvehallerne Ti" },
-      { name: "Vesterbro Late" },
-      { name: "Cykelslangen" },
-      { name: "Papirøen Few" },
-      { name: "Søernes Runde" },
-      { name: "Holmen Vagt" },
-      { name: "Kastellet Set" },
-      { name: "Havnebus Crew" },
-      { name: "Rundetårn Rad" },
-      { name: "Enghave Hjørne" },
-      { name: "Lakrids Lot" },
-      { name: "Smørrebrød Six" },
-      { name: "Dronning Louise" },
-      { name: "Nyboder Row" },
-      { name: "Langebro Side" },
-      { name: "Kartoffelrækkerne" },
+      { name: "Oyster Row" },
+      { name: "South Wind" },
+      { name: "Public Market" },
+      { name: "Fig Tree Few" },
+      { name: "Mullet Season" },
+      { name: "Sandboard Six" },
+      { name: "Lace Makers" },
+      { name: "Strait Swimmers" },
+      { name: "Beira-Mar Late" },
+      { name: "Mangrove Lot" },
+      { name: "Campus Gate" },
+      { name: "Boardwalk Ten" },
+      { name: "Shrimp Boat" },
+      { name: "Bus Terminal" },
+      { name: "Cross Hill" },
+      { name: "Kayak Club" },
+      { name: "Surf Van" },
+      { name: "Corner Bakery" },
+      { name: "North Bay" },
+      { name: "South Bay" },
     ],
-    descriptionKey: "map_description.frontzcopenhagen",
+    descriptionKey: "map_description.frontzfloripa",
   },
   {
     id: "FrontzHongKong",
@@ -333,6 +334,36 @@ export const maps: readonly MapInfo[] = [
       { name: "Accordion Corner" },
     ],
     descriptionKey: "map_description.frontzpyongyang",
+  },
+  {
+    id: "FrontzRio",
+    type: GameMapType.FrontzRio,
+    translationKey: "map.frontzrio",
+    categories: ["fictional"],
+    defaultNationCount: 8,
+    customTribes: [
+      { name: "Last Barca" },
+      { name: "Yellow Tram" },
+      { name: "Coconut Stand" },
+      { name: "Footvolley Five" },
+      { name: "Mate Sellers" },
+      { name: "Tiled Steps" },
+      { name: "Cable Car Late" },
+      { name: "Kite Corner" },
+      { name: "Samba Tuesday" },
+      { name: "Harbour Cranes" },
+      { name: "Praça Fifteen" },
+      { name: "Beach Umbrellas" },
+      { name: "Domino Table" },
+      { name: "Guava Row" },
+      { name: "Lagoon Pedalos" },
+      { name: "Night Bus 107" },
+      { name: "Rooftop Pools" },
+      { name: "Sugarloaf Side" },
+      { name: "Bay Fishers" },
+      { name: "Açaí Counter" },
+    ],
+    descriptionKey: "map_description.frontzrio",
   },
   {
     id: "FrontzSeoul",
