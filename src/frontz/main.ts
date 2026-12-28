@@ -24,7 +24,7 @@ import { EngineInitError } from "../client/WorkerClient";
 import { feature, MatchLog } from "./analytics";
 import { CITIES, type CityDef } from "./cities";
 import { cityStrips } from "./cityStrips";
-import { isDay, tintBar, toggleDay } from "./day";
+import { inLight, isDay, tintBar, toggleDay } from "./day";
 import "./flaps";
 import "./tooltip";
 import { guide, openGuide, PRICES } from "./guide";
@@ -71,6 +71,7 @@ import { CityRenderer, type Rgb } from "./render";
 import { drop, load, save } from "./saves";
 import * as sound from "./sound";
 import "./style.css";
+import { MAP, saveCard, STORY, story, trophyCard } from "./trophy";
 import { BIGGER, type Mistake, Tutor } from "./tutor";
 import { BOTTLE, URLAS_ICONS } from "./urlas";
 import logo from "./urlas-room.svg";
@@ -837,7 +838,7 @@ async function begin(stage?: Stage, shared?: Shared) {
     savedAt = -Infinity;
     tutor = new Tutor();
     fought = null;
-    raidsAtMe = 0;
+    raidsAtMe = clicks = 0;
     clearInterval(spreading);
     preview = glide = null;
     renderer.me = 0;
@@ -922,7 +923,7 @@ async function keep() {
     const city = pick.city.key;
     const mistakes = { ...tutor.totals };
     return await store(
-      () => save("match", { city, info: m.info, snapshot, mistakes }),
+      () => save("match", { city, info: m.info, snapshot, mistakes, clicks }),
       city,
     );
   } catch (e) {
@@ -972,7 +973,10 @@ async function resume() {
   pick.city = city;
   const failure = await begin(() => Promise.resolve(found));
   keeping = match;
-  if (match !== null) tutor = new Tutor(found.mistakes);
+  if (match !== null) {
+    tutor = new Tutor(found.mistakes);
+    clicks += found.clicks ?? 0;
+  }
   // Anything else, like no connection, can work the next time.
   if (failure instanceof EngineInitError) await unreadable();
 }
@@ -1878,6 +1882,24 @@ input.addEventListener("pointermove", (e) => {
   renderer.cam.x -= dx / renderer.cam.scale / pointers.size;
   renderer.cam.y -= dy / renderer.cam.scale / pointers.size;
 });
+/** Clicks and taps in this match, for the card at the end. Drags don't count. */
+let clicks = 0;
+let press: PointerEvent | null = null;
+addEventListener("pointerdown", (e) => (press = e), true);
+addEventListener(
+  "pointerup",
+  (e) => {
+    if (
+      match?.result === null &&
+      press?.pointerId === e.pointerId &&
+      Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) <
+        slack(e)
+    )
+      clicks++;
+    press = null;
+  },
+  true,
+);
 const release = (e: PointerEvent) => {
   clearTimeout(holdTimer);
   const tapped =
@@ -2149,16 +2171,21 @@ const soundPanel = () =>
     })}
   </section>`;
 
+/** Colours the map again, after the light changed. */
+function recolor(m: Match) {
+  for (const [id, c] of colors) renderer.setColor(id, c);
+  // Under a match that lost its map there is nothing to colour yet.
+  if (shown !== null)
+    renderer.setOwners(m.view.frameData().tileState as Uint16Array);
+}
+
 /** Goes over to the other light, map and all. */
 function switchDay() {
   feature("switch day and night");
   toggleDay();
   sound.setLight();
   if (match !== null) {
-    for (const [id, c] of colors) renderer.setColor(id, c);
-    // Under a match that lost its map there is nothing to colour yet.
-    if (shown !== null)
-      renderer.setOwners(match.view.frameData().tileState as Uint16Array);
+    recolor(match);
   } else if (preview !== null) {
     renderer.setColor(1, COLORS[pick.color]);
     renderer.setOwners(preview);
@@ -3964,6 +3991,102 @@ const score = () =>
       </ul>`
     : nothing;
 
+/** The last win's card, made once: the map moves on, the card doesn't. */
+let trophy: {
+  of: Match["result"];
+  card: HTMLCanvasElement;
+  back: HTMLCanvasElement;
+} | null = null;
+
+function trophyOf(m: Match, r: NonNullable<Match["result"]>) {
+  if (trophy?.of === r) return trophy;
+  const { me } = m;
+  // A side wins together, even with you knocked out.
+  const side = m.teams
+    ? m.sides().find((s) => s.team === me?.team())?.gangs
+    : undefined;
+  const winners = side ?? (me === null ? [] : [me]);
+  const troops = winners.reduce((sum, p) => sum + p.troops(), 0);
+  const beaten = m.view
+    .playerViews()
+    .filter(
+      (p) =>
+        p.type() !== PlayerType.Bot &&
+        !p.isMe() &&
+        !(m.teams && p.team() === me?.team()),
+    )
+    .map((p) => p.displayName());
+  const icons = pick.urlas ? { ...ICONS, ...URLAS_ICONS } : ICONS;
+  const home = winners[0]?.nameLocation()?.x ?? renderer.w / 2;
+  const photo = (light: "day" | "night", width: number, height: number) =>
+    inLight(light, () => {
+      recolor(m);
+      return renderer.photo(width, height, home);
+    });
+  // Night suits a card, and it keeps the gang's own colour.
+  const art = photo("night", MAP.width * 2, MAP.height * 2);
+  const back = photo("day", STORY.width, STORY.height);
+  recolor(m);
+  const now = new Date();
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((n) => String(n).padStart(2, "0"))
+    .join("-");
+  const city = pick.city.name;
+  const stat = (key: string, value: string) => ({
+    label: translateText(`frontz.trophy_${key}`),
+    value,
+  });
+  const level = LEVELS.find(([l]) => l === m.info.config.difficulty)?.[1];
+  const card = trophyCard({
+    who: translateText("frontz.trophy_runs", {
+      name: me?.displayName() ?? myName(),
+    }),
+    city,
+    color: myColor(),
+    art,
+    stats: [
+      stat("time", clock(r.seconds)),
+      stat("crew", crew(troops)),
+      ...(level === undefined ? [] : [stat("rivals", level)]),
+      stat(touch.matches ? "taps" : "clicks", clicks.toLocaleString("en-US")),
+    ],
+    built: TOOLS.slice(0, AIMED).flatMap((t) => {
+      const count = winners.reduce(
+        (sum, p) => sum + p.units(t.key as UnitType).length,
+        0,
+      );
+      const icon = icons[t.key];
+      return count === 0 || icon === undefined ? [] : [{ icon, count }];
+    }),
+    beaten:
+      beaten.length === 0
+        ? ""
+        : translateText("frontz.trophy_beat", { names: beaten.join(", ") }),
+    flavor: pick.urlas
+      ? say("won")
+      : translateText(`frontz.trophy_flavor_${r.seconds % 4}`),
+    day,
+    site: location.host,
+  });
+  card.setAttribute("role", "img");
+  card.setAttribute(
+    "aria-label",
+    translateText("frontz.trophy_label", { city }),
+  );
+  trophy = { of: r, card, back };
+  return trophy;
+}
+
+/** The card leans towards the pointer, and its foil catches the light. */
+function lean(e: PointerEvent) {
+  const el = e.currentTarget as HTMLElement;
+  const box = el.getBoundingClientRect();
+  const away = e.type !== "pointermove";
+  const at = (v: number) => (away ? 0.5 : Math.min(1, Math.max(0, v)));
+  el.style.setProperty("--x", String(at((e.clientX - box.x) / box.width)));
+  el.style.setProperty("--y", String(at((e.clientY - box.y) / box.height)));
+}
+
 function endScreen(m: Match) {
   const r = m.result;
   if (r === null) return nothing;
@@ -3978,49 +4101,79 @@ function endScreen(m: Match) {
     !m.view.gameOver() &&
     m.sides().some((s) => s.team === m.me?.team());
   return html`<section
-    class="end"
+    class="end ${r.won ? "won" : ""}"
     role="dialog"
     aria-modal="true"
     aria-labelledby="end"
   >
-    <h2 id="end">
-      ${r.won ? `${pick.city.name} is yours` : out ? translateText("frontz.out") : `You lost ${pick.city.name}`}
-    </h2>
-    <p>
-      ${r.won ? `${m.teams ? r.winner : (m.me?.displayName() ?? myName())} took it in ${clock(r.seconds)}.` : `${r.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
-      ${pick.urlas ? say(r.won ? "won" : "lost") : nothing}
-      ${out ? translateText("frontz.side_fights_on") : nothing}
-      ${
-        friends && !lobby!.host && host !== undefined && m.view.gameOver()
-          ? translateText("frontz.lobby_rematch_wait", { host })
-          : nothing
-      }
-    </p>
-    ${friends ? score() : nothing} ${review()}
-    <div class="row">
-      ${
-        rematch && !needed
-          ? html`<button class="primary" @click=${launch}>
-              ${translateText("frontz.lobby_rematch")}
-            </button>`
-          : nothing
-      }
-      <button
-        class=${rematch && !needed ? "secondary" : "primary"}
-        @click=${() => leave()}
-      >
-        ${friends ? translateText("frontz.lobby_back") : "New war"}
-      </button>
-      <button
-        class="secondary"
-        @click=${() => {
-          endSeen = r;
-          feature("keep watching");
-          paint();
-        }}
-      >
-        Keep watching
-      </button>
+    ${
+      r.won
+        ? html`<div
+            class="trophy"
+            @pointermove=${lean}
+            @pointerleave=${lean}
+            @pointercancel=${lean}
+          >
+            <div>${trophyOf(m, r).card}</div>
+          </div>`
+        : nothing
+    }
+    <div class="words">
+      <h2 id="end">
+        ${r.won ? `${pick.city.name} is yours` : out ? translateText("frontz.out") : `You lost ${pick.city.name}`}
+      </h2>
+      <p>
+        ${r.won ? `${m.teams ? r.winner : (m.me?.displayName() ?? myName())} took it in ${clock(r.seconds)}.` : `${r.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
+        ${pick.urlas ? say(r.won ? "won" : "lost") : nothing}
+        ${out ? translateText("frontz.side_fights_on") : nothing}
+        ${
+          friends && !lobby!.host && host !== undefined && m.view.gameOver()
+            ? translateText("frontz.lobby_rematch_wait", { host })
+            : nothing
+        }
+      </p>
+      ${friends ? score() : nothing} ${review()}
+      <div class="row">
+        ${
+          rematch && !needed
+            ? html`<button class="primary" @click=${launch}>
+                ${translateText("frontz.lobby_rematch")}
+              </button>`
+            : nothing
+        }
+        <button
+          class=${rematch && !needed ? "secondary" : "primary"}
+          @click=${() => leave()}
+        >
+          ${friends ? translateText("frontz.lobby_back") : "New war"}
+        </button>
+        ${
+          r.won
+            ? html`<button
+                class="secondary"
+                @click=${() => {
+                  feature("save card");
+                  void saveCard(
+                    story(trophyOf(m, r)),
+                    `frontz-${pick.city.key}.png`,
+                  );
+                }}
+              >
+                ${translateText("frontz.trophy_save")}
+              </button>`
+            : nothing
+        }
+        <button
+          class="secondary"
+          @click=${() => {
+            endSeen = r;
+            feature("keep watching");
+            paint();
+          }}
+        >
+          Keep watching
+        </button>
+      </div>
     </div>
   </section>`;
 }

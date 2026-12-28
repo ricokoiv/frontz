@@ -17,6 +17,8 @@ export type Save = {
   city: string;
   /** What the tutor has seen so far. */
   mistakes?: Tutor["totals"];
+  /** How often the player clicked so far. */
+  clicks?: number;
 } & Pick<Staged, "info" | "foe" | "snapshot">;
 
 /**
@@ -37,6 +39,7 @@ const META = snapshotType({
       .object({ does: z.enum(["raid", "attack"]), home: z.number() })
       .optional(),
     mistakes: z.record(z.string(), z.number()).optional(),
+    clicks: z.number().optional(),
   }),
 });
 

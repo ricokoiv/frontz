@@ -139,3 +139,9 @@ test("a save from before its map was redrawn is refused", async () => {
   await save("match", { ...old, city: "hongkong", snapshot: new Uint8Array() });
   expect((await load("match"))?.city).toBe("hongkong");
 });
+
+test("a save keeps count of the clicks", async () => {
+  const old = JSON.parse(fs.readFileSync(`${DIR}/${kept[0]}`, "utf8"));
+  await save("match", { ...old, clicks: 42, snapshot: new Uint8Array() });
+  expect((await load("match"))?.clicks).toBe(42);
+});

@@ -2143,8 +2143,101 @@ flap-board .lower {
   display: flex;
   gap: 12px;
 }
+/* A win: its card beside what is said about it, or above on a phone. */
+.end.won {
+  flex-direction: row-reverse;
+  align-items: safe flex-end;
+  justify-content: space-between;
+  gap: clamp(20px, 4vw, 72px);
+  overflow: hidden auto;
+}
+.end.won > .words {
+  flex: 1;
+  min-width: 0;
+}
+.trophy {
+  --x: 0.5;
+  --y: 0.5;
+  position: relative;
+  flex: none;
+  align-self: safe center;
+  width: min(440px, 42vw, (100dvh - clamp(40px, 6vw, 96px)) * 5 / 7);
+  perspective: 1100px;
+}
+/* A glow by night, a shadow by day. Not on the card itself, so it stays put
+   when that leans, and filled, as a leaning card uncovers some of it. */
+.trophy::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0.16;
+  filter: blur(40px);
+}
+[data-day] .trophy::before {
+  opacity: 0.45;
+  background: #000;
+  translate: 0 24px;
+}
+.trophy > div {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 5 / 7;
+  overflow: hidden;
+  /* As round as the picture's own corners. */
+  border-radius: 4.8% / 3.43%;
+  transform: rotateX(calc((0.5 - var(--y)) * 18deg))
+    rotateY(calc((var(--x) - 0.5) * 22deg));
+  transition: transform 0.18s ease-out;
+}
+.trophy canvas {
+  position: static;
+  height: 100%;
+}
+/* The foil: a rainbow that slides, and a glint under the pointer. */
+.trophy > div::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  opacity: 0.16;
+  background:
+    radial-gradient(
+      circle at calc(var(--x) * 100%) calc(var(--y) * 100%),
+      rgb(255 255 255 / 0.5),
+      transparent 45%
+    ),
+    linear-gradient(
+        115deg,
+        transparent 20%,
+        #ff5c8a 34%,
+        #ffd36b 42%,
+        #6bffb0 50%,
+        #6bc7ff 58%,
+        #b98cff 66%,
+        transparent 80%
+      )
+      calc(var(--x) * 100%) calc(var(--y) * 100%) / 260% 260%;
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .end.won {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: safe flex-end;
+  }
+  .end.won > .words {
+    flex: none;
+  }
+  .trophy {
+    width: min(100%, 56dvh * 5 / 7);
+  }
+}
 
 @media (prefers-reduced-motion: no-preference) {
+  .trophy {
+    animation: deal 1s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
   .fights > div,
   .events p {
     animation: arrive 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -2280,6 +2373,12 @@ flap-board .lower {
   from {
     opacity: 0;
     translate: 0 var(--by, 8px);
+  }
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(60px) rotateY(-70deg) scale(0.7);
   }
 }
 @keyframes reveal {

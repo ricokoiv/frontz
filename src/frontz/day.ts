@@ -29,3 +29,14 @@ export function byLight(c: Rgb): Rgb {
   const pale = Math.min(r, g, b) * 0.6;
   return [Math.round(r - pale), Math.round(g - pale), Math.round(b - pale)];
 }
+
+/** Does something in this light, before the page is drawn again. */
+export function inLight<T>(light: "day" | "night", what: () => T): T {
+  const day = isDay();
+  root.toggleAttribute("data-day", light === "day");
+  try {
+    return what();
+  } finally {
+    root.toggleAttribute("data-day", day);
+  }
+}

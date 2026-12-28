@@ -522,6 +522,43 @@ export class CityRenderer {
     }
     if (this.w === 0) return;
     this.clampCam();
+    this.render(w, h, { ...this.cam, scale: this.cam.scale * dpr }, time);
+    this.drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+  }
+
+  /**
+   * The city as it stands, as a picture this large, around `x` where it doesn't
+   * all fit. The next frame draws over it.
+   */
+  photo(width: number, height: number, x: number): HTMLCanvasElement {
+    const copy = document.createElement("canvas");
+    copy.width = width;
+    copy.height = height;
+    if (this.w === 0) return copy;
+    this.canvas.width = copy.width;
+    this.canvas.height = copy.height;
+    const { survey, spot } = this;
+    this.survey = 0;
+    this.spot = { id: 0, on: 0 };
+    const scale = Math.max(width / this.w, height / this.h);
+    const half = width / scale / 2;
+    const cam = {
+      x: Math.min(this.w - half, Math.max(half, x)),
+      y: this.h / 2,
+      scale,
+    };
+    this.render(copy.width, copy.height, cam, 0);
+    this.survey = survey;
+    this.spot = spot;
+    // At once: the browser clears the canvas after the frame.
+    copy.getContext("2d")!.drawImage(this.canvas, 0, 0);
+    return copy;
+  }
+
+  /** One picture of the city. The camera's scale is in the canvas's pixels. */
+  private render(w: number, h: number, cam: CityRenderer["cam"], time: number) {
+    const gl = this.gl;
     gl.viewport(0, 0, w, h);
     const p = this.city;
     gl.useProgram(p);
@@ -534,8 +571,8 @@ export class CityRenderer {
     this.bind(p, 6, "uRaid", this.tex.raid);
     this.bind(p, 7, "uCars", this.tex.cars);
     gl.uniform1f(this.u(p, "uSurvey"), this.survey);
-    gl.uniform2f(this.u(p, "uCam"), this.cam.x, this.cam.y);
-    gl.uniform1f(this.u(p, "uScale"), this.cam.scale * dpr);
+    gl.uniform2f(this.u(p, "uCam"), cam.x, cam.y);
+    gl.uniform1f(this.u(p, "uScale"), cam.scale);
     gl.uniform2f(this.u(p, "uRes"), w, h);
     gl.uniform1f(this.u(p, "uTime"), time);
     gl.uniform1i(this.u(p, "uDay"), +isDay());
@@ -544,7 +581,5 @@ export class CityRenderer {
     gl.uniform1i(this.u(p, "uPicked"), this.spot.id);
     gl.uniform1f(this.u(p, "uSpot"), this.spot.on);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    this.drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
   }
 }
