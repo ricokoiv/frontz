@@ -9,6 +9,10 @@ let air: GainNode;
 /** Turns the traffic down by day. */
 let hush: GainNode;
 let front: GainNode;
+/** The match's own sounds, before the mixer and before the echo. */
+let game: { dry: GainNode; wet: GainNode };
+/** Whether what is being made now is one of those, and not the city around it. */
+let cueing = false;
 let noise: AudioBuffer;
 let city = "newyork";
 let muted = localStorage.getItem("frontz-muted") === "1";
@@ -61,12 +65,13 @@ function loop(c: AudioContext, type: BiquadFilterType, hz: number, q = 0.7) {
 }
 
 /** How much of each there is, as the player set it: 0 is none, 1 is as made, 2 the most. */
-export type Ambience = "traffic" | "birds" | "radio";
+export type Ambience = "game" | "traffic" | "birds" | "radio";
 const amount = (key: string) => {
   const kept = Number(localStorage.getItem(`frontz-${key}`) ?? 1);
   return kept >= 0 && kept <= 2 ? kept : 1;
 };
 const mix: Record<Ambience, number> = {
+  game: amount("game"),
   traffic: amount("traffic"),
   birds: amount("birds"),
   radio: amount("radio"),
@@ -75,6 +80,7 @@ export const mixOf = (what: Ambience) => mix[what];
 
 /** Which are switched on. Each keeps its level while it is off. */
 const on: Record<Ambience, boolean> = {
+  game: localStorage.getItem("frontz-game-on") !== "0",
   traffic: localStorage.getItem("frontz-traffic-on") !== "0",
   birds: localStorage.getItem("frontz-birds-on") !== "0",
   // Off until asked for: tuning in tells the station the player's address.
@@ -128,8 +134,10 @@ const traffic = () => heard("traffic") * (isDay() ? 0.45 : 1);
 
 /** Call when day and night change over. */
 export function setLight() {
-  if (ctx !== undefined)
-    hush.gain.setTargetAtTime(traffic(), ctx.currentTime, 0.4);
+  if (ctx === undefined) return;
+  hush.gain.setTargetAtTime(traffic(), ctx.currentTime, 0.4);
+  for (const g of [game.dry, game.wet])
+    g.gain.setTargetAtTime(heard("game"), ctx.currentTime, 0.03);
 }
 
 /** Browsers only allow sound after a click or key, so the first one builds it. */
@@ -154,6 +162,10 @@ function open() {
   const wet = c.createGain();
   wet.gain.value = 0.55;
   room.connect(wet).connect(out);
+  game = { dry: c.createGain(), wet: c.createGain() };
+  game.dry.gain.value = game.wet.gain.value = heard("game");
+  game.dry.connect(out);
+  game.wet.connect(room);
 
   // The city at rest: far traffic below, open air above, both slowly breathing.
   air = c.createGain();
@@ -177,7 +189,7 @@ function open() {
   }
   // Low and without echo: it can go on for minutes, and higher up it is static.
   front = loop(c, "bandpass", 500).g;
-  front.connect(out);
+  front.connect(game.dry);
   setTimeout(passing, 4000);
   setTimeout(birds, 1000);
 }
@@ -221,8 +233,8 @@ function shape(source: AudioNode, secs: number, level: number, s: Shape) {
   dry.gain.value = 1 - wet;
   const send = c.createGain();
   send.gain.value = wet;
-  p.connect(dry).connect(out);
-  p.connect(send).connect(room);
+  p.connect(dry).connect(cueing ? game.dry : out);
+  p.connect(send).connect(cueing ? game.wet : room);
   return t;
 }
 
@@ -455,14 +467,16 @@ export type Cue = keyof typeof CUES;
 
 /** Plays a cue. The same one twice at once would only be louder, so it waits. */
 export function play(cue: Cue, pan = 0) {
-  if (ctx?.state !== "running" || muted) return;
+  if (ctx?.state !== "running" || muted || heard("game") === 0) return;
   const now = performance.now();
   // The board's tiles land closer together than the rest ever comes.
   const gap =
     cue === "alarm" ? 1500 : cue === "flip" || cue === "land" ? 30 : 70;
   if (now - (lastAt.get(cue) ?? -1e9) < gap) return;
   lastAt.set(cue, now);
+  cueing = true;
   CUES[cue](Math.max(-0.8, Math.min(0.8, pan)));
+  cueing = false;
 }
 
 /** The rush of taking ground: as loud as the blocks taken this tick. */

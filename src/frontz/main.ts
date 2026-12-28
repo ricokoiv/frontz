@@ -1807,9 +1807,15 @@ const radioLine = () => {
 for (const type of ["play", "waiting", "playing", "error", "emptied"])
   sound.radio.addEventListener(type, () => paint());
 
-const SOUNDS = ["traffic", "birds", "radio"] as const;
+const SOUNDS = ["game", "traffic", "birds", "radio"] as const;
 
-/** How much traffic, birdsong and radio there is. Halfway is as the game was made, without radio. Muted, there is only the way back. */
+/** Lets the player hear what they just set. */
+function sample(what: sound.Ambience) {
+  if (what === "birds") sound.sing();
+  if (what === "game") sound.play("attack");
+}
+
+/** How much of the game, traffic, birdsong and radio there is. Halfway is as the game was made, without radio. Muted, there is only the way back. */
 const soundPanel = () =>
   html`<section
     id="mix"
@@ -1838,7 +1844,7 @@ const soundPanel = () =>
             .checked=${sound.isOn(what)}
             @change=${(e: Event) => {
               sound.setOn(what, (e.target as HTMLInputElement).checked);
-              if (what === "birds") sound.sing();
+              sample(what);
               paint();
             }}
           />${name}
@@ -1858,9 +1864,7 @@ const soundPanel = () =>
                     sound.setMix(what, to / 50);
                     paint();
                   }}
-                  @change=${() => {
-                    if (what === "birds") sound.sing();
-                  }}
+                  @change=${() => sample(what)}
                 />`
             : ""
         }
