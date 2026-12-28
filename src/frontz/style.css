@@ -2160,6 +2160,13 @@ flap-board .lower {
   .lobby {
     width: auto;
   }
+  .menu header {
+    gap: 10px;
+  }
+  .menu .howto {
+    padding: 0 6px;
+    white-space: nowrap;
+  }
   .city {
     --end: 42px;
     --more: 24px;

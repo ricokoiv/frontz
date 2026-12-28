@@ -183,12 +183,17 @@ const saved = JSON.parse(localStorage.getItem("frontz") ?? "{}") as Partial<{
   rules: unknown;
   urlas: boolean;
 }>;
+/** The city a shared link is for. */
+function cityInHash() {
+  const key = /^#city=(.+)$/.exec(location.hash)?.[1];
+  return CITIES.find((c) => c.key === key);
+}
 const inUrlas = saved.urlas ?? saved.city === "skrunda";
 const pick = {
   name: gangName(saved.name ?? "", homeGang(inUrlas)),
   color: COLORS[saved.color ?? 0] === undefined ? 0 : (saved.color ?? 0),
   level: LEVELS[saved.level ?? 1] === undefined ? 1 : (saved.level ?? 1),
-  city: CITIES.find((c) => c.key === saved.city) ?? CITIES[0],
+  city: cityInHash() ?? CITIES.find((c) => c.key === saved.city) ?? CITIES[0],
   /** How to play with friends. The host's counts. */
   mode: saved.mode !== undefined && saved.mode in MODES ? saved.mode : "ffa",
   /** The house rules, alone and with friends. There the host's count. */
@@ -675,10 +680,23 @@ function quitLobby() {
 const inviteLink = () =>
   `${location.origin}${location.pathname}#join=${lobby!.invite}`;
 
-async function copyInvite() {
+function copyInvite() {
   // The lobby may have been open for a while.
   void checkVersion();
-  const link = inviteLink();
+  return copyLink(inviteLink(), translateText("frontz.lobby_copy"));
+}
+
+/** Sends a link to the city on the board: a phone's own share sheet, or a copy. */
+async function shareCity() {
+  const { key, name } = pick.city;
+  const url = `${location.origin}${location.pathname}#city=${key}`;
+  if (!touch.matches || navigator.share === undefined)
+    return copyLink(url, translateText("frontz.menu_share", { city: name }));
+  // Closing the sheet without sending counts as an error.
+  await navigator.share({ title: `Frontz: ${name}`, url }).catch(() => {});
+}
+
+async function copyLink(link: string, label: string) {
   try {
     await navigator.clipboard.writeText(link);
     copied = true;
@@ -689,13 +707,16 @@ async function copyInvite() {
     }, 2000);
   } catch {
     // The browser said no: show the link, to copy by hand.
-    prompt(translateText("frontz.lobby_copy"), link);
+    prompt(label, link);
   }
 }
 
 const linkInHash = () => /^#join=(.+)$/.exec(location.hash)?.[1];
 addEventListener("hashchange", () => {
   if (linkInHash() !== undefined) location.reload();
+  const city = cityInHash();
+  if (city !== undefined && match === null && !starting && lobby === null)
+    goTo(city);
 });
 
 const remindMe = () =>
@@ -1829,6 +1850,20 @@ const dayButton = () =>
     switchDay,
   );
 
+/** A lobby has its own link, which brings friends to its city. */
+const shareButton = () =>
+  lobby !== null || linkInHash() !== undefined
+    ? nothing
+    : iconButton(
+        copied
+          ? translateText("frontz.lobby_copied")
+          : translateText("frontz.menu_share", { city: pick.city.name }),
+        copied
+          ? "M5 12.500l4.500 4.500L19 7.500"
+          : "M12 15V3.500M7.500 8L12 3.500 16.500 8M5 12.500V20h14v-7.500",
+        () => void shareCity(),
+      );
+
 /** The match stood still for the guide, and goes on when it closes. */
 let reading = false;
 function readGuide() {
@@ -1934,6 +1969,9 @@ function goTo(c: CityDef) {
       paint();
     }, 320);
   }
+  // The address led to another city, and a reload would go back there.
+  if (cityInHash() !== undefined && cityInHash() !== c)
+    history.replaceState(null, "", location.pathname + location.search);
   pick.city = c;
   problem = "";
   paint();
@@ -2508,7 +2546,7 @@ const menu = () =>
           <button type="button" class="howto" @click=${readGuide}>
             ${translateText("frontz.guide_title")}
           </button>
-          ${dayButton()}${soundButton()}
+          ${shareButton()}${dayButton()}${soundButton()}
         </div>
       </header>
       <form class=${leaving === null ? "" : "away"} novalidate @submit=${start}>
