@@ -18,7 +18,7 @@ import {
 } from "@openfront/engine/GameRunner";
 import fs from "fs";
 import { gunzipSync, gzipSync } from "zlib";
-import { load, save } from "../src/frontz/saves";
+import { load, loadWin, save, saveWin } from "../src/frontz/saves";
 import { scriptedGameStart } from "./util/ScriptedGame";
 
 const DIR = "tests/saves";
@@ -144,4 +144,12 @@ test("a save keeps count of the clicks", async () => {
   const old = JSON.parse(fs.readFileSync(`${DIR}/${kept[0]}`, "utf8"));
   await save("match", { ...old, clicks: 42, snapshot: new Uint8Array() });
   expect((await load("match"))?.clicks).toBe(42);
+});
+
+test("the card of the last win comes back as the same file", async () => {
+  expect(await loadWin()).toBeNull();
+  await saveWin(new File(["card"], "frontz-parnu.png", { type: "image/png" }));
+  const card = (await loadWin())!;
+  expect([card.name, card.type]).toEqual(["frontz-parnu.png", "image/png"]);
+  expect(await card.text()).toBe("card");
 });

@@ -86,6 +86,21 @@ export async function load(slot: Slot): Promise<Save | null> {
   return { ...meta, snapshot: new Uint8Array(await r.arrayBuffer()) };
 }
 
+const CARD = "/frontz-saved-card";
+
+/** The card of the last win, as the picture it's shared as: one opens in any build. */
+export async function saveWin(card: File) {
+  const cache = await caches.open("frontz");
+  await cache.put(CARD, new Response(card, { headers: { name: card.name } }));
+}
+
+export async function loadWin(): Promise<File | null> {
+  const r = await (await caches.open("frontz")).match(CARD);
+  if (r === undefined) return null;
+  const name = r.headers.get("name")!;
+  return new File([await r.blob()], name, { type: "image/png" });
+}
+
 export async function drop(slot: Slot) {
   await (await caches.open("frontz")).delete(at(slot));
 }

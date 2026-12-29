@@ -487,12 +487,8 @@ export function story({
 }
 
 /** To the photos on a phone, by way of its share sheet; elsewhere a download. */
-export async function saveCard(canvas: HTMLCanvasElement, name: string) {
-  const blob = await new Promise<Blob | null>((done) =>
-    canvas.toBlob(done, "image/png"),
-  );
-  if (blob === null) return;
-  const files = [new File([blob], name, { type: "image/png" })];
+export async function saveCard(card: File) {
+  const files = [card];
   if (
     matchMedia("(hover: none)").matches &&
     navigator.canShare?.({ files }) === true
@@ -506,8 +502,8 @@ export async function saveCard(canvas: HTMLCanvasElement, name: string) {
     }
   }
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
+  a.href = URL.createObjectURL(card);
+  a.download = card.name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }

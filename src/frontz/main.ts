@@ -68,7 +68,7 @@ import {
 import { cutAtNames } from "./names";
 import { flight } from "./raids";
 import { CityRenderer, type Rgb } from "./render";
-import { drop, load, save } from "./saves";
+import { drop, load, loadWin, save, saveWin } from "./saves";
 import * as sound from "./sound";
 import "./style.css";
 import {
@@ -3054,6 +3054,21 @@ const menu = () =>
           <span class="alpha">${translateText("frontz.menu_alpha")}</span>
         </div>
         <div class="tools">
+          ${
+            win === null
+              ? nothing
+              : html`<button
+                  type="button"
+                  class="howto"
+                  data-tip=${translateText("frontz.menu_last_win")}
+                  data-about=${translateText("frontz.menu_last_win_does")}
+                  aria-label=${translateText("frontz.menu_last_win")}
+                  @click=${shareWin}
+                >
+                  <span>${translateText("frontz.menu_last_win")}</span
+                  >${glyph("save")}
+                </button>`
+          }
           <button
             type="button"
             class="howto"
@@ -4101,7 +4116,36 @@ function trophyOf(m: Match, r: NonNullable<Match["result"]>) {
     card,
     back,
   };
+  keepWin(story(trophy), `frontz-${pick.city.key}.png`);
   return trophy;
+}
+
+/** The card of the last win, ready to share: a phone only lets a fresh tap do it. */
+let win: File | null = null;
+
+function keepWin(canvas: HTMLCanvasElement, name: string) {
+  win = null;
+  canvas.toBlob((blob) => {
+    if (blob === null) return;
+    win = new File([blob], name, { type: "image/png" });
+    paint();
+    // Private windows and full disks: it's only here until the page closes.
+    saveWin(win).catch((e) => console.warn("Couldn't keep the card:", e));
+  }, "image/png");
+}
+
+loadWin().then(
+  (found) => {
+    win ??= found;
+    paint();
+  },
+  (e) => console.warn("Couldn't find the last card:", e),
+);
+
+function shareWin() {
+  if (win === null) return;
+  feature("save card");
+  void saveCard(win);
 }
 
 /** The card leans towards the pointer, and its foil catches the light. */
@@ -4147,13 +4191,8 @@ function endScreen(m: Match) {
             </div>
             <button
               class="secondary"
-              @click=${() => {
-                feature("save card");
-                void saveCard(
-                  story(trophyOf(m, r)),
-                  `frontz-${pick.city.key}.png`,
-                );
-              }}
+              ?disabled=${win === null}
+              @click=${shareWin}
             >
               ${glyph("save")} ${translateText("frontz.trophy_save")}
             </button>

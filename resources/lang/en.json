@@ -130,6 +130,8 @@
     "menu_continue_newer": "Your saved match is from a newer version of the game. Reload this page to go on with it.",
     "menu_done": "Done",
     "menu_gang": "Your gang",
+    "menu_last_win": "Last win",
+    "menu_last_win_does": "Save the card of the last city you took",
     "menu_level": "Rivals",
     "menu_licences": "Licences",
     "menu_name": "Name",
