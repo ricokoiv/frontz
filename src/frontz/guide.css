@@ -38,6 +38,17 @@
   color: var(--soft);
   text-wrap: pretty;
 }
+.guide .learn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 20px;
+}
+.guide .learn p {
+  margin: 0;
+  font-size: 14px;
+}
 /* Stays in reach however far the page is scrolled. */
 .guide .shut {
   position: sticky;

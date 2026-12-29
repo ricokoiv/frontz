@@ -65,13 +65,17 @@ const list = (items: Item[]) =>
   </ul>`;
 
 const KEYS = [
+  ["W A S D", "move"],
+  ["Q E", "zoom"],
   ["1 – 0", "pick"],
   ["− =", "share"],
+  ["Esc", "cancel"],
   ["Space", "terrain"],
   ["T", "terrain_stay"],
   ["C", "home"],
   ["P", "pause"],
   ["V F", "speed"],
+  ["R", "emoji"],
   ["U", "style"],
   ["N", "day"],
   ["M", "mute"],
@@ -91,6 +95,8 @@ export const guide = (o: {
   goal: number;
   touch: boolean;
   closed: () => void;
+  /** Starts the tutorial, where that's possible. */
+  learn?: () => void;
 }) =>
   html`<dialog
     id="guide"
@@ -110,6 +116,23 @@ export const guide = (o: {
       <header>
         <h2 id="guide-title">${t("title")}</h2>
         <p>${t("goal", { goal: String(o.goal) })}</p>
+        ${
+          o.learn === undefined
+            ? ""
+            : html`<div class="learn">
+                <button
+                  type="button"
+                  class="primary"
+                  @click=${() => {
+                    find().close();
+                    o.learn!();
+                  }}
+                >
+                  ${translateText("frontz.learn")}
+                </button>
+                <p>${translateText("frontz.learn_does")}</p>
+              </div>`
+        }
       </header>
       <div class="pair">
         ${shot("land")}${shot("ring", o.touch ? "ring_touch" : "ring")}

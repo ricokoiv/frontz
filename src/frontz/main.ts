@@ -40,6 +40,7 @@ import {
   type Place,
   type Reach,
 } from "./labels";
+import { Course, deedOf, LESSON_SHARE, LESSONS } from "./lessons";
 import {
   gangName,
   joinLobby,
@@ -202,6 +203,8 @@ const saved = JSON.parse(localStorage.getItem("frontz") ?? "{}") as Partial<{
   urlas: boolean;
   tutor: boolean;
 }>;
+/** Nobody has started a match here yet: the start screen offers the tutorial. */
+const newcomer = localStorage.getItem("frontz") === null;
 /** The city a shared link is for. */
 function cityInHash() {
   const key = /^#city=(.+)$/.exec(location.hash)?.[1];
@@ -774,7 +777,7 @@ function setStyle(urlas: boolean) {
 type Stage = Parameters<typeof Match.start>[3];
 
 /** Starts a match. Returns what went wrong, if anything did. */
-async function begin(stage?: Stage, shared?: Shared) {
+async function begin(stage?: Stage, shared?: Shared, learning = false) {
   if (starting) return;
   let failure: unknown;
   remindMe();
@@ -799,10 +802,11 @@ async function begin(stage?: Stage, shared?: Shared) {
       {
         city: pick.city,
         gangName: myName(),
-        difficulty: LEVELS[pick.level][0],
-        // A staged moment comes with its own.
-        rules: stage === undefined ? pick.rules : undefined,
+        difficulty: learning ? Difficulty.Easy : LEVELS[pick.level][0],
+        // A staged moment comes with its own, and the tutorial needs every move.
+        rules: stage === undefined && !learning ? pick.rules : undefined,
         shared,
+        learning,
       },
       onTick,
       (message) => {
@@ -818,7 +822,11 @@ async function begin(stage?: Stage, shared?: Shared) {
     const about = new MatchLog(
       {
         city: pick.city.key,
-        mode: shared === undefined ? "alone" : (lobby?.mode ?? pick.mode),
+        mode: learning
+          ? "tutorial"
+          : shared === undefined
+            ? "alone"
+            : (lobby?.mode ?? pick.mode),
         players: `${players.length}`,
         level: LEVELS.find(([d]) => d === config.difficulty)![1],
         rules:
@@ -835,7 +843,10 @@ async function begin(stage?: Stage, shared?: Shared) {
       stage !== undefined,
     );
     log = about;
-    match.onSend = (intent) =>
+    course = learning ? new Course() : null;
+    match.onSend = (intent) => {
+      const deed = deedOf(intent);
+      if (deed !== null) course?.did(deed);
       about.move(
         intent,
         intent.type === "build_unit" || intent.type === "upgrade_structure"
@@ -844,6 +855,7 @@ async function begin(stage?: Stage, shared?: Shared) {
             ? intent.move
             : undefined,
       );
+    };
     savedAt = -Infinity;
     tutor = new Tutor();
     fought = null;
@@ -910,6 +922,8 @@ function store(job: () => Promise<unknown>, city: string | null) {
 /** A match played alone, once it's under way. */
 const savable = (m: Match) =>
   m.shared === undefined &&
+  // The tutorial must not take the place of a match to go on with.
+  course === null &&
   // Dev only: a scenario's rival follows a script.
   m.info.scenario === undefined &&
   m.result === null &&
@@ -1003,7 +1017,7 @@ function leave(tellLobby = true) {
   log = null;
   const handOver = match?.neededByFriends;
   match?.stop();
-  match = null;
+  match = course = null;
   if (tellLobby) lobby?.leaveMatch(handOver);
   building = asked = ghost = steer = card = tip = glide = null;
   labels.fronts.clear();
@@ -1240,6 +1254,11 @@ let raidsAtMe = 0;
 function watch(m: Match, me: PlayerView) {
   const v = m.view;
   if (v.inSpawnPhase() || m.result !== null || !me.isAlive()) return;
+  // One teacher at a time: the tutorial starts you rich, which looks like a mistake.
+  if (course !== null) {
+    raidsAtMe = 0;
+    return;
+  }
   // The small crews are what you're supposed to pick on.
   const gang = (id: number) => {
     const p = v.playerBySmallID(id);
@@ -1303,6 +1322,84 @@ function review() {
   </section>`;
 }
 
+// ── Tutorial ─────────────────────────────────────────────────────────────
+
+/** The lessons, while the match is the tutorial. */
+let course: Course | null = null;
+
+/** Starts the tutorial in the picked city. */
+function learn() {
+  feature("tutorial");
+  void begin(undefined, undefined, true);
+}
+
+/** The match goes on without lessons, like any other. */
+function endCourse(how: "finish" | "quit") {
+  feature(`${how} tutorial`);
+  course = null;
+  paint();
+}
+
+/** A class for what the lesson is about, so it lights up. */
+const lights = (what: string) =>
+  course?.lesson?.lights?.includes(what) === true ? "lit" : "";
+
+/** The lesson to do or read now. */
+function lessonPanel(m: Match) {
+  const lesson = course?.lesson;
+  if (!lesson || m.result !== null) return nothing;
+  const c = course!;
+  const words = {
+    ...Object.fromEntries(TOOLS.map((t) => [t.text, nameOf(t)])),
+    goal: String(WIN_TENTHS / 10),
+    Click: touch.matches ? "Tap" : "Click",
+    click: touch.matches ? "tap" : "click",
+  };
+  const key = `lesson_${lesson.key}`;
+  const text =
+    touch.matches && `${key}_touch` in strings ? `${key}_touch` : key;
+  const last = c.number === LESSONS.length;
+  return html`<section
+    class="lesson"
+    aria-label=${translateText("frontz.learn_label")}
+  >
+    <header>
+      <span class="num"
+        >${translateText("frontz.learn_label")}
+        ${translateText("frontz.learn_progress", { n: c.number, all: LESSONS.length })}</span
+      >
+      <button
+        type="button"
+        data-tip=${translateText("frontz.learn_quit")}
+        aria-label=${translateText("frontz.learn_quit")}
+        @click=${() => endCourse("quit")}
+      >
+        ${glyph("x")}
+      </button>
+    </header>
+    <div role="status">
+      <h2>${translateText(`frontz.${key}_title`, words)}</h2>
+      <p>${translateText(`frontz.${text}`, words)}</p>
+    </div>
+    ${
+      // The war waits for a corner, so there's no skipping that.
+      lesson.key === "corner"
+        ? nothing
+        : html`<button
+            type="button"
+            class=${c.ready ? "primary" : "secondary"}
+            @click=${() => {
+              if (last) return endCourse("finish");
+              c.next();
+              paint();
+            }}
+          >
+            ${translateText(`frontz.learn_${last ? "done" : c.ready ? "next" : "skip"}`)}
+          </button>`
+    }
+  </section>`;
+}
+
 let costsAt = -100;
 function onTick(changed: number[]) {
   // The first ticks can arrive before start() has the match in hand.
@@ -1319,6 +1416,7 @@ function onTick(changed: number[]) {
   );
   if (me !== null && !hasSpawned && !v.inSpawnPhase() && me.hasSpawned()) {
     hasSpawned = true;
+    course?.did("corner");
     const at = me.nameLocation();
     if (at !== undefined)
       glide = { x: at.x, y: at.y, scale: Math.max(5, renderer.minScale()) };
@@ -1964,6 +2062,7 @@ input.addEventListener(
 
 function setRatio(to: number) {
   ratio = Math.min(1, Math.max(0.01, to));
+  if (ratio >= LESSON_SHARE) course?.did("share");
   paint();
 }
 
@@ -2326,6 +2425,7 @@ const guideDialog = () => {
     goal: WIN_TENTHS / 10,
     touch: touch.matches,
     closed: goOn,
+    learn: canLearn() ? learn : undefined,
   });
 };
 
@@ -2943,6 +3043,27 @@ const continueButton = () => {
       </button>`;
 };
 
+/** Alone, from the start screen. */
+const canLearn = () =>
+  match === null &&
+  !starting &&
+  !connecting &&
+  lobby === null &&
+  linkInHash() === undefined;
+
+/** For newcomers only; later it's in How to play. Laid out like the button it stands in for. */
+const learnButton = () =>
+  newcomer && kept === null && lobby === null && linkInHash() === undefined
+    ? html`<button
+        type="button"
+        class="invite resume"
+        ?disabled=${!canLearn()}
+        @click=${learn}
+      >
+        ${translateText("frontz.learn")}
+      </button>`
+    : nothing;
+
 /** The city that many steps along, round the ends. */
 const cityBy = (step: number) =>
   CITIES[(CITIES.indexOf(pick.city) + step + CITIES.length) % CITIES.length];
@@ -3090,7 +3211,7 @@ const menu = () =>
         <div class="top">
           ${cityBoard()}
           <div class="pitch">
-            ${continueButton()}
+            ${continueButton()}${learnButton()}
             ${
               lobby !== null || linkInHash() !== undefined
                 ? nothing
@@ -3376,7 +3497,7 @@ function slot(t: Tool, me: PlayerView) {
   // aria-disabled, not disabled: the keyboard can still reach what it says.
   return html`<button
     type="button"
-    class=${building === t || asked === t ? "told" : ""}
+    class="${building === t || asked === t ? "told" : ""} ${lights(t.key)}"
     style="--saved:${short ? (Number(me.gold()) / Number(cost)) * 100 : 100}%"
     aria-label=${[about, cost === undefined ? "" : cash(cost), needs].filter(Boolean).join(". ")}
     aria-pressed=${building === t}
@@ -3415,7 +3536,7 @@ function dock(m: Match, me: PlayerView) {
     class="dock"
     aria-label=${translateText("frontz.menu_gang")}
   >
-    <div class="stat crew">
+    <div class="stat crew ${lights("crew")}">
       <span class="cap"
         ><span>${translateText("frontz.crew")}</span
         ><span
@@ -3454,7 +3575,7 @@ function dock(m: Match, me: PlayerView) {
       </div>
     </div>
     <label
-      class="stat send"
+      class="stat send ${lights("send")}"
       data-tip=${translateText("frontz.per_attack")}
       data-about=${translateText("frontz.send_does")}
       data-keys="− ="
@@ -3817,6 +3938,8 @@ function hint(m: Match) {
   // Coming back to a match: where it stands is known in a moment.
   if (m.shared?.resume !== undefined && v.ticks() === 0) return nothing;
   if (v.inSpawnPhase()) {
+    // The first lesson says it.
+    if (course !== null) return nothing;
     const left = Math.max(
       0,
       Math.ceil((v.config().numSpawnPhaseTurns() - v.ticks()) / 10),
@@ -3972,7 +4095,7 @@ function hud(m: Match) {
         toggleTerrain,
         "T Space",
         surveyOn,
-        "",
+        lights("terrain"),
         translateText("frontz.terrain_does"),
       )}
       ${styleMenu()} ${dayButton()}${soundButton()}${tauntButton(m)}
@@ -3988,6 +4111,7 @@ function hud(m: Match) {
     </div>
     ${hint(m)}
     <div class="news">
+      ${lessonPanel(m)}
       <div class="events">
         ${alive ? attacks(m, me) : nothing}
         <div class="feed" role="log">

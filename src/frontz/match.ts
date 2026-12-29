@@ -34,6 +34,7 @@ import { translateText } from "../client/Translate";
 import { GameView, type PlayerView } from "../client/view";
 import { WorkerClient } from "../client/WorkerClient";
 import type { CityDef } from "./cities";
+import { LESSON_CASH } from "./lessons";
 import {
   type Check,
   fromText,
@@ -55,6 +56,8 @@ export interface MatchOptions {
   rules?: Rules;
   /** Played with friends. */
   shared?: Shared;
+  /** The tutorial: the player starts with cash to try everything. */
+  learning?: boolean;
 }
 
 /** Dev only: a match that starts in the middle (stage.ts). */
@@ -104,7 +107,7 @@ function disabled({ banned }: Rules) {
 }
 
 export function newGame(
-  o: Pick<MatchOptions, "city" | "difficulty">,
+  o: Pick<MatchOptions, "city" | "difficulty" | "learning">,
   players: Player[],
   /** Played with friends. */
   mode?: Mode,
@@ -143,6 +146,8 @@ export function newGame(
       startingGold: import.meta.env.DEV
         ? Number(new URLSearchParams(location.search).get("cash") ?? rules.cash)
         : rules.cash,
+      hostCheats:
+        o.learning === true ? { startingGold: LESSON_CASH } : undefined,
     },
     players,
   };
