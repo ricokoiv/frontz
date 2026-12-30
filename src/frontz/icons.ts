@@ -2,7 +2,7 @@
  * The interface's icons: Keyline Icons, stroke, with sharp corners
  * (https://keylineicons.com, MIT, see LICENSE.keyline-icons). Take new ones from
  * the same set. The gangs' tools on the dock and the map are our own, in
- * labels.ts, except the handshake.
+ * labels.ts, except the handshake. The QR code here is our own too.
  */
 import { html, nothing, svg } from "lit";
 
@@ -17,6 +17,9 @@ const DRAWINGS = {
   },
   style: {
     line: "M2 2L18 2L18 9L2 9L2 2ZM11 16L15 16L15 22L11 22L11 16ZM18 5.5L22 5.5L22 13L13 13L13 16",
+  },
+  qr: {
+    line: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v2M14 20h2M18 18h2v2",
   },
   moon: {
     line: "M21 12C21 16.9706 16.9706 21 12 21C7.0294 21 3 16.9706 3 12C3 7.0294 7.0294 3 12 3C9.9618 5.5477 10.1652 9.2206 12.4723 11.5277C14.7794 13.8348 18.4523 14.0382 21 12Z",

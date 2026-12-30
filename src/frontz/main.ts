@@ -731,6 +731,12 @@ function quitLobby() {
   paint();
 }
 
+/** With others there, a slip would cost you your place. */
+function askToQuit() {
+  const others = lobby !== null && !lobby.lost && lobby.seats.length > 1;
+  if (!others || confirm(translateText("frontz.lobby_leave_sure"))) quitLobby();
+}
+
 const inviteLink = () =>
   `${location.origin}${location.pathname}#join=${lobby!.invite}`;
 
@@ -2639,9 +2645,8 @@ const choices = <T>(
   chosen: T,
   text: (o: T) => unknown,
   choose: (o: T) => void,
-  off = false,
 ) =>
-  html`<fieldset class=${name} ?disabled=${off}>
+  html`<fieldset class=${name}>
     <legend>${legend}</legend>
     ${options.map(
       (o) =>
@@ -2719,18 +2724,6 @@ const gangSheet = () =>
       },
     )}
     <p>${translateText("frontz.tutor_does")}</p>
-    ${choices(
-      "levels",
-      translateText("frontz.menu_level"),
-      LEVELS,
-      LEVELS[pick.level],
-      ([, name]) => name,
-      (l) => {
-        pick.level = LEVELS.indexOf(l);
-        paint();
-      },
-      lobby?.host === false,
-    )}
     ${
       lobby === null
         ? html`<h3>${translateText("frontz.rules")}</h3>
@@ -2738,7 +2731,6 @@ const gangSheet = () =>
         : nothing
     }
     <p>${translateText("frontz.menu_about")}</p>
-    <p>${translateText("frontz.lobby_about")}</p>
     ${doneButton("gang")}
   </section>`;
 
@@ -2868,9 +2860,14 @@ function matchFacts(m: Match) {
     .join("\n");
 }
 
-/** The house rules: the host changes them, the others read them. */
+/** The rivals and house rules: the host changes them, the others read them. */
 const rulesLine = () => {
-  const words = rulesText(lobby!.rules);
+  const { level, rules } = lobby!;
+  const changed = rulesText(rules);
+  const words = [
+    translateText("frontz.rules_rivals", { level: LEVELS[level]?.[1] ?? "" }),
+    ...(changed === translateText("frontz.rules_standard") ? [] : [changed]),
+  ].join(" · ");
   return html`<h4 id="rules-label">${translateText("frontz.rules")}</h4>
     ${
       lobby!.host
@@ -2926,6 +2923,17 @@ const tribesSlider = () => {
 };
 
 const rulesFields = () => html`
+  ${choices(
+    "levels",
+    translateText("frontz.menu_level"),
+    LEVELS,
+    LEVELS[pick.level],
+    ([, name]) => name,
+    (l) => {
+      pick.level = LEVELS.indexOf(l);
+      paint();
+    },
+  )}
   ${tribesSlider()}
   <p>${translateText("frontz.rules_tribes_does")}</p>
   ${choices(
@@ -2973,6 +2981,20 @@ const rulesSheet = () =>
   html`<section class="sheet" id="rules" popover aria-labelledby="rules-title">
     <h2 id="rules-title">${translateText("frontz.rules")}</h2>
     ${rulesFields()} ${doneButton("rules")}
+  </section>`;
+
+/** What it means to host or to join. */
+const aboutSheet = () =>
+  html`<section class="sheet" id="about" popover aria-labelledby="about-title">
+    <h2 id="about-title">${translateText("frontz.lobby_how")}</h2>
+    ${[lobby!.host ? "you_host" : "they_host", "leaves", "back", "address"].map(
+      (part) =>
+        html`<h3>${translateText(`frontz.lobby_how_${part}`)}</h3>
+          <p>
+            ${translateText(`frontz.lobby_how_${part}_does`, { max: MAX_PLAYERS })}
+          </p>`,
+    )}
+    ${doneButton("about")}
   </section>`;
 
 /** The invite, for a phone's camera. Always black on white, or some can't read it. */
@@ -3104,76 +3126,114 @@ const lobbyList = () =>
               ? translateText("frontz.lobby_title")
               : translateText("frontz.lobby_connecting")
           }
+          <button
+            type="button"
+            class="info"
+            popovertarget="about"
+            data-tip=${translateText("frontz.lobby_how")}
+            aria-label=${translateText("frontz.lobby_how")}
+          >
+            ${glyph("help")}
+          </button>
         </h3>
-        ${
-          lobby.seats.length > 0
-            ? html`<h4>
-                ${translateText("frontz.lobby_players")}
-                <span
-                  >${translateText("frontz.lobby_count", {
-                    n: lobby.seats.length,
-                    max: MAX_PLAYERS,
-                  })}</span
-                >
-              </h4>`
-            : nothing
-        }
-        <ul>
-          ${lobby.seats.map(
-            (s, i) =>
-              html`<li>
-                <i style="--c:${css(seatColor(s))}"></i>
-                <b>${s.name}</b>
-                ${
-                  s.ready && s.peer !== lobby!.hostPeer
-                    ? html`<span
-                        class="ready"
-                        role="img"
-                        data-tip=${translateText("frontz.lobby_ready")}
-                        aria-label=${translateText("frontz.lobby_ready")}
-                        >${glyph("check")}</span
-                      >`
-                    : nothing
-                }
-                ${
-                  s.wins > 0
-                    ? html`<em
-                        >${translateText("frontz.lobby_wins", { n: s.wins })}</em
-                      >`
-                    : nothing
-                }
-                ${sideButton(s)}
-                <span
-                  >${
-                    s.peer === lobby!.me
-                      ? translateText("frontz.lobby_you")
-                      : i === 0
-                        ? translateText("frontz.lobby_host")
-                        : nothing
-                  }</span
-                >
-                ${pingBars(s)} ${kickButton(s)}
-              </li>`,
-          )}
-        </ul>
-        ${lobby.seats.length === 0 || lobby.lost ? reaching() : nothing}
-        ${problemText()}
-        ${lobby.seats.length > 0 ? html`${modeSelect()}${rulesLine()}` : nothing}
-        ${lobby.host ? versionNote() : nothing}
-        ${
-          lobby.host
-            ? html`<h4>${translateText("frontz.lobby_invite")}</h4>
-                <button type="button" class="primary" @click=${copyInvite}>
-                  ${translateText(copied ? "frontz.lobby_copied" : "frontz.lobby_copy")}
-                </button>
-                <button type="button" class="show-qr" popovertarget="qr">
-                  ${translateText("frontz.qr_show")}
-                </button>`
-            : nothing
-        }
-        <button type="button" class="quit" @click=${quitLobby}>
+        <button type="button" class="quit" @click=${askToQuit}>
           ${translateText("frontz.lobby_leave")}
         </button>
+        <div>
+          ${
+            lobby.seats.length > 0
+              ? html`<h4>
+                  ${translateText("frontz.lobby_players")}
+                  <span
+                    >${translateText("frontz.lobby_count", {
+                      n: lobby.seats.length,
+                      max: MAX_PLAYERS,
+                    })}</span
+                  >
+                </h4>`
+              : nothing
+          }
+          <ul>
+            ${lobby.seats.map(
+              (s, i) =>
+                html`<li>
+                  ${
+                    s.peer === lobby!.me
+                      ? setting(
+                          "name",
+                          translateText("frontz.menu_gang"),
+                          s.name,
+                          html`<i style="--c:${css(seatColor(s))}"></i>`,
+                        )
+                      : html`<i style="--c:${css(seatColor(s))}"></i>
+                          <b>${s.name}</b>`
+                  }
+                  ${
+                    s.ready && s.peer !== lobby!.hostPeer
+                      ? html`<span
+                          class="ready"
+                          role="img"
+                          data-tip=${translateText("frontz.lobby_ready")}
+                          aria-label=${translateText("frontz.lobby_ready")}
+                          >${glyph("check")}</span
+                        >`
+                      : nothing
+                  }
+                  ${
+                    s.wins > 0
+                      ? html`<em
+                          >${translateText("frontz.lobby_wins", { n: s.wins })}</em
+                        >`
+                      : nothing
+                  }
+                  ${sideButton(s)}
+                  <span
+                    >${
+                      s.peer === lobby!.me
+                        ? translateText("frontz.lobby_you")
+                        : i === 0
+                          ? translateText("frontz.lobby_host")
+                          : nothing
+                    }</span
+                  >
+                  ${pingBars(s)} ${kickButton(s)}
+                </li>`,
+            )}
+          </ul>
+          ${lobby.seats.length === 0 || lobby.lost ? reaching() : nothing}
+          ${problemText()}
+        </div>
+        ${
+          lobby.seats.length > 0
+            ? html`<div>
+                ${modeSelect()}${rulesLine()}
+                ${lobby.host ? versionNote() : nothing}
+                ${
+                  lobby.host
+                    ? html`<h4>${translateText("frontz.lobby_invite")}</h4>
+                        <div class="invites">
+                          <button
+                            type="button"
+                            class="primary"
+                            @click=${copyInvite}
+                          >
+                            ${translateText(copied ? "frontz.lobby_copied" : "frontz.lobby_copy")}
+                          </button>
+                          <button
+                            type="button"
+                            class="show-qr"
+                            popovertarget="qr"
+                            data-tip=${translateText("frontz.qr_show")}
+                            aria-label=${translateText("frontz.qr_show")}
+                          >
+                            ${glyph("qr")}
+                          </button>
+                        </div>`
+                    : nothing
+                }
+              </div>`
+            : nothing
+        }
       </section>`;
 
 /** The one thing to do next. Friends wait for the host to do it. */
@@ -3218,11 +3278,12 @@ const continueButton = () => {
     ? nothing
     : html`<button
         type="button"
-        class="invite resume"
+        class="resume"
         ?disabled=${starting || connecting}
         @click=${resume}
       >
         ${translateText("frontz.menu_continue", { city: city.name })}
+        ${glyph("right")}
       </button>`;
 };
 
@@ -3234,12 +3295,12 @@ const canLearn = () =>
   lobby === null &&
   linkInHash() === undefined;
 
-/** For newcomers only; later it's in How to play. Laid out like the button it stands in for. */
+/** For newcomers only; later it's in How to play. */
 const learnButton = () =>
   newcomer && kept === null && lobby === null && linkInHash() === undefined
     ? html`<button
         type="button"
-        class="invite resume"
+        class="invite"
         ?disabled=${!canLearn()}
         @click=${learn}
       >
@@ -3350,6 +3411,53 @@ const cityBoard = () =>
 /** This build, by when it was made, in UTC: the same for everyone who has it. */
 const BUILD = `v${new Date(__VERSION__).toISOString().slice(0, 16).replace(/[-T]/g, ".").replace(":", "")}`;
 
+/** Something about the match, as it's set now. It opens the settings right there. */
+const setting = (at: string, label: string, value: string, dot?: unknown) =>
+  html`<button
+    type="button"
+    class="setting"
+    popovertarget="gang"
+    aria-label="${label}: ${value}"
+    @click=${() =>
+      // The sheet opens after this, and only then it can scroll.
+      requestAnimationFrame(() => {
+        const sheet = $("#gang");
+        const part = sheet.querySelector<HTMLElement>(`.${at}`)!;
+        sheet.scrollTop = part.offsetTop - 80;
+        part
+          .querySelector<HTMLElement>("input:checked, input")
+          ?.focus({ preventScroll: true });
+      })}
+  >
+    ${dot ?? html`<span>${label}</span>`} <b>${value}</b>
+  </button>`;
+
+/** How the match will be. A lobby's panel has all of it, once you're in. */
+const setupRow = () =>
+  html`<div class="setup">
+    ${setting(
+      "name",
+      translateText("frontz.menu_gang"),
+      myName(),
+      html`<i style="--c:${css(COLORS[pick.color])}"></i>`,
+    )}
+    ${
+      lobby !== null || linkInHash() !== undefined
+        ? nothing
+        : html`${setting("levels", translateText("frontz.menu_level"), LEVELS[pick.level][1])}
+          ${setting(
+            "tribes",
+            translateText("frontz.rules_tribes"),
+            String(pick.rules.tribes),
+          )}
+          ${setting(
+            "minutes",
+            translateText("frontz.rules"),
+            rulesText({ ...pick.rules, tribes: STANDARD.tribes }),
+          )}`
+    }
+  </div>`;
+
 const menu = () =>
   html`<main class="menu">
       <header>
@@ -3387,46 +3495,30 @@ const menu = () =>
         </div>
       </header>
       <form class=${leaving === null ? "" : "away"} novalidate @submit=${start}>
-        <div class="over">
-          <p class="blurb">${(leaving ?? pick.city).blurb}</p>
-          ${lobbyList()}
+        ${lobbyList()}
+        <p class="blurb">${(leaving ?? pick.city).blurb}</p>
+        ${cityBoard()}
+        ${lobby !== null && lobby.seats.length > 0 ? nothing : setupRow()}
+        <div class="pitch">
+          ${mainButton()}${learnButton()}
+          ${
+            lobby !== null || linkInHash() !== undefined
+              ? nothing
+              : html`<button
+                  type="button"
+                  class="invite"
+                  ?disabled=${connecting || starting}
+                  @click=${() => enterLobby()}
+                >
+                  ${translateText(
+                    connecting
+                      ? "frontz.lobby_connecting"
+                      : "frontz.lobby_open",
+                  )}
+                </button>`
+          }
         </div>
-        <div class="top">
-          ${cityBoard()}
-          <div class="pitch">
-            ${continueButton()}${learnButton()}
-            ${
-              lobby !== null || linkInHash() !== undefined
-                ? nothing
-                : html`<button
-                    type="button"
-                    class="invite"
-                    ?disabled=${connecting || starting}
-                    @click=${() => enterLobby()}
-                  >
-                    ${translateText(
-                      connecting
-                        ? "frontz.lobby_connecting"
-                        : "frontz.lobby_open",
-                    )}
-                  </button>`
-            }
-            <button
-              type="button"
-              class="gang"
-              popovertarget="gang"
-              data-tip=${translateText("frontz.menu_setup")}
-              data-about=${translateText("frontz.menu_setup_does")}
-            >
-              <i style="--c:${css(COLORS[pick.color])}"></i>
-              <b>${myName()}</b>
-              <span
-                >${translateText("frontz.menu_rivals", { level: LEVELS[pick.level][1].toLowerCase() })}${lobby === null && rulesText(pick.rules) !== translateText("frontz.rules_standard") ? ` · ${rulesText(pick.rules)}` : ""}</span
-              >
-            </button>
-            ${mainButton()}
-          </div>
-        </div>
+        ${continueButton()}
         <div class="foot">
           <p class="credits">
             <a
@@ -3467,7 +3559,7 @@ const menu = () =>
         </div>
       </form>
     </main>
-    ${citySheet()}${gangSheet()}${lobby?.host === true ? html`${rulesSheet()}${qrSheet()}` : nothing}${soundPanel()}${guideDialog()}${notice()}`;
+    ${citySheet()}${gangSheet()}${lobby === null ? nothing : aboutSheet()}${lobby?.host === true ? html`${rulesSheet()}${qrSheet()}` : nothing}${soundPanel()}${guideDialog()}${notice()}`;
 
 /** The arrow keys go through the cities, wherever the focus is. */
 addEventListener("keydown", (e) => {

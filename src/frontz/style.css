@@ -125,7 +125,8 @@ ol {
 
 /* The start screen: the city, its name, one thing to do. */
 .menu {
-  --pad: max(clamp(18px, 3vw, 56px), var(--side));
+  /* On very wide screens it stays 1600px, in the middle; the map fills the rest. */
+  --pad: max(clamp(18px, 3vw, 56px), var(--side), (100vw - 1600px) / 2);
   position: absolute;
   inset: 0;
   pointer-events: auto;
@@ -187,6 +188,14 @@ ol {
 .menu form {
   margin-top: auto;
   padding-top: 40px;
+  /* As wide as the city's board, which all of it lines up with. */
+  display: grid;
+  width: fit-content;
+  max-width: 100%;
+}
+/* Above the board, so a longer text moves nothing below it. */
+.menu .blurb {
+  margin-bottom: 16px;
 }
 /* The city's name, on a departure board: one row of tiles, the arrows too. */
 .city {
@@ -199,8 +208,7 @@ ol {
   flex: none;
   display: flex;
   gap: 2px;
-  /* The board takes 11 letters' width, the buttons beside it 640px. */
-  font-size: clamp(44px, (100vw - 2 * var(--pad) - 640px) / 11.2, 60px);
+  font-size: min(60px, (100vw - 2 * var(--pad) - 140px) / 9);
 }
 /* Whole pixels, or the tiles end up at different heights. */
 @supports (width: round(1px, 1px)) {
@@ -289,35 +297,79 @@ flap-board .lower {
   line-height: 0;
   transform-origin: top;
 }
-/* Above the board, so a longer text moves nothing below it. */
-.over {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 20px 32px;
-  margin-bottom: 16px;
+/* Too narrow for two sides, all of it stands at the left: only that is faded. */
+@media (min-width: 761px) and (max-width: 1239px) {
+  .menu {
+    background: radial-gradient(
+      1150px 78% at 0 100%,
+      var(--black) 0,
+      color-mix(in srgb, var(--black) 88%, transparent) 45%,
+      transparent 100%
+    );
+  }
 }
-/* The city, and what to do there. */
-.top {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px 32px;
+/* The city at the left, the match in it at the right. */
+@media (min-width: 1240px) {
+  .menu form {
+    grid-template-columns: auto minmax(0, 480px);
+    grid-template-areas: "about match" "city go" "foot saved";
+    justify-content: space-between;
+    align-items: end;
+    column-gap: 32px;
+    width: 100%;
+  }
+  .menu .blurb {
+    grid-area: about;
+  }
+  .menu .city {
+    grid-area: city;
+  }
+  .menu .foot {
+    grid-area: foot;
+  }
+  .menu :is(.lobby, .setup) {
+    grid-area: match;
+  }
+  .menu .setup {
+    margin: 0 0 12px;
+  }
+  .menu .pitch {
+    grid-area: go;
+    align-self: stretch;
+    margin: 0;
+  }
+  .menu .resume {
+    grid-area: saved;
+    align-self: start;
+  }
 }
-/* The open lobby, over the buttons. */
+/* The open lobby, over the city: who plays, and beside it what they play. */
 .lobby {
-  flex: none;
-  width: 300px;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 32px;
+  width: 0;
+  min-width: 100%;
+  margin-bottom: 20px;
   padding: 16px;
   background: var(--glass);
   border-top: 3px solid var(--live);
   font-size: 14px;
   line-height: 20px;
 }
+.lobby > div {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.lobby > :is(h3, p) {
+  flex: 1 0 100%;
+}
 .lobby h3 {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 14px;
   font-size: 17px;
   font-weight: 700;
 }
@@ -338,7 +390,7 @@ flap-board .lower {
   line-height: 16px;
   color: var(--soft);
 }
-.lobby h4:not(h3 + h4) {
+.lobby h4:not(:first-child) {
   margin-top: 14px;
 }
 .lobby h4 span {
@@ -366,6 +418,12 @@ flap-board .lower {
   text-overflow: ellipsis;
   font-weight: 700;
   white-space: nowrap;
+}
+.lobby li .setting {
+  min-width: 0;
+  gap: 10px;
+  height: 28px;
+  font-size: inherit;
 }
 .lobby li em {
   font-size: 13px;
@@ -542,13 +600,21 @@ flap-board .lower {
   padding: 0;
   color: var(--soft);
 }
+.lobby .invites {
+  display: flex;
+  gap: 6px;
+}
 .lobby .show-qr {
-  width: 100%;
-  height: 42px;
-  margin-top: 6px;
-  font-size: 14px;
-  font-weight: 700;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  padding: 0;
   background: var(--tile);
+}
+.lobby .show-qr svg {
+  width: 20px;
+  height: 20px;
 }
 @media (hover: hover) {
   .lobby .kick:hover {
@@ -574,17 +640,37 @@ flap-board .lower {
 .lobby .primary {
   width: 100%;
 }
-.lobby .quit {
-  display: block;
-  margin: 8px auto -6px;
-  padding: 4px 8px;
-  font-size: 13px;
+.lobby .info {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: -5px 0 -5px -6px;
+  padding: 0;
   color: var(--soft);
+}
+.lobby .info svg {
+  width: 18px;
+  height: 18px;
+}
+@media (hover: hover) {
+  .lobby .info:hover {
+    color: var(--white);
+  }
+}
+.lobby .quit {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--tile);
 }
 @media (hover: hover) {
   .lobby .quit:hover {
-    color: var(--white);
-    text-decoration: underline;
+    background: var(--tile-lit);
   }
 }
 /* A message with no lobby to show it in. */
@@ -634,12 +720,77 @@ flap-board .lower {
     background: var(--tile-lit);
   }
 }
-/* As tall as the board beside them. */
+/* What the match will be like. It takes the board's width, never more. */
+.setup {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  width: 0;
+  min-width: 100%;
+}
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.setting span {
+  flex: none;
+  color: var(--soft);
+}
+.setting b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+  text-decoration: underline var(--soft) 1px;
+  text-underline-offset: 4px;
+}
+.setting i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: var(--c);
+}
+@media (hover: hover) {
+  .setting:hover b {
+    text-decoration-color: currentColor;
+    text-decoration-thickness: 2px;
+  }
+}
 .pitch {
+  margin-top: 12px;
   display: flex;
   gap: 12px;
-  min-width: 0;
-  min-height: 56px;
+  width: 0;
+  min-width: 100%;
+  min-height: 60px;
+}
+/* The saved match: not one more way to start, but the way back into one. */
+.resume {
+  margin-top: 12px;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.resume svg {
+  width: 18px;
+  height: 18px;
+}
+@media (hover: hover) {
+  .resume:enabled:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 .blurb {
   max-width: 46ch;
@@ -648,68 +799,11 @@ flap-board .lower {
   text-wrap: pretty;
 }
 .pitch .primary {
-  flex: none;
+  flex: 1;
   height: auto;
-  min-width: 220px;
   padding: 0 32px;
   font-size: 17px;
   font-stretch: 112%;
-}
-.gang {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 12px minmax(0, auto);
-  max-width: 280px;
-  align-content: center;
-  align-items: center;
-  column-gap: 10px;
-  padding: 0 20px 0 16px;
-  text-align: left;
-  font-size: 14px;
-  line-height: 19px;
-  background: var(--tile);
-}
-@media (hover: hover) {
-  .gang:hover {
-    background: var(--tile-lit);
-  }
-}
-.gang i {
-  width: 12px;
-  height: 12px;
-  background: var(--c);
-}
-.gang b {
-  font-weight: 700;
-}
-.gang span {
-  grid-column: 2;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--soft);
-  font-size: 13px;
-}
-/* No room for both: the buttons go under the board. */
-@media (max-width: 1240px) {
-  .top {
-    flex-direction: column;
-  }
-  .city {
-    font-size: min(60px, (100vw - 2 * var(--pad) - 140px) / 9);
-  }
-}
-/* A match to go on with is one button more. */
-@media (max-width: 1800px) {
-  .top:has(.resume) {
-    flex-direction: column;
-  }
-}
-.pitch:has(.resume) {
-  flex-wrap: wrap;
-}
-.pitch:has(.resume) > button {
-  min-height: 56px;
 }
 .foot {
   margin-top: 12px;
@@ -798,10 +892,6 @@ flap-board .lower {
       translate: 0 -4px;
     }
   }
-}
-.sheet fieldset:disabled {
-  opacity: 0.5;
-  pointer-events: none;
 }
 .credits {
   display: flex;
@@ -1028,6 +1118,9 @@ flap-board .lower {
   margin-top: auto;
   flex: none;
   height: 52px;
+  font-size: 15px;
+}
+#about p {
   font-size: 15px;
 }
 .sheet > p {
@@ -2716,12 +2809,14 @@ flap-board .lower {
   }
 }
 @media (max-width: 760px) {
-  .over {
-    flex-direction: column-reverse;
-    align-items: stretch;
+  .menu form {
+    width: 100%;
   }
-  .lobby {
-    width: auto;
+  .lobby > div {
+    flex-basis: 100%;
+  }
+  .lobby > div + div {
+    margin-top: 14px;
   }
   .menu header {
     gap: 10px;
@@ -2759,6 +2854,23 @@ flap-board .lower {
   .menu .howto svg {
     display: block;
   }
+  /* One row that scrolls, from edge to edge. */
+  .setup {
+    flex-wrap: nowrap;
+    width: auto;
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .setup .setting {
+    flex: none;
+    max-width: none;
+    height: 40px;
+  }
+  .resume {
+    height: 40px;
+  }
   .city {
     --end: 42px;
     --more: 24px;
@@ -2768,8 +2880,10 @@ flap-board .lower {
   .city button {
     flex: 1;
   }
+  /* The main one lies lowest, by the thumb. */
   .pitch {
-    flex-wrap: wrap;
+    flex-wrap: wrap-reverse;
+    gap: 8px;
   }
   .foot {
     margin-top: 22px;
@@ -2779,23 +2893,10 @@ flap-board .lower {
     height: 46px;
     font-size: 14px;
   }
-  .pitch:has(.resume) > button {
-    min-height: 46px;
-  }
-  .invite {
+  .pitch .invite {
+    flex: 1 0 auto;
     padding: 0 14px;
   }
-  .resume,
-  .resume + .invite {
-    flex: 1 0 auto;
-  }
-  .gang {
-    flex: 1 1 0;
-    max-width: none;
-    padding: 0 12px;
-  }
-  /* Beside two buttons there's no room left for it. */
-  .resume ~ .gang,
   .pitch .primary {
     flex: 1 0 100%;
   }
