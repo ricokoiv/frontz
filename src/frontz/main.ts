@@ -377,6 +377,14 @@ const cash = (g: number | bigint) => {
 };
 const clock = (secs: number) =>
   `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+/** What a match has left, or how long it has gone on. */
+const matchClock = (m: Match) =>
+  clock(
+    Math.ceil(
+      m.timeLeft ??
+        Math.floor(m.view.inSpawnPhase() ? 0 : m.view.elapsedGameSeconds()),
+    ),
+  );
 const percent = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
 
 /** In a lobby two players can't share a colour, so yours may not be your pick. */
@@ -4170,7 +4178,6 @@ function hud(m: Match) {
   const me = m.me;
   const v = m.view;
   const alive = me !== null && me.isAlive() && !v.inSpawnPhase();
-  const secs = Math.floor(v.inSpawnPhase() ? 0 : v.elapsedGameSeconds());
   const notes = m.notes.filter((n) => v.ticks() - n.tick < 120);
   return html` ${v.inSpawnPhase() ? nothing : html`${control(m)}${standings(m)}`}
     <div class="clock">
@@ -4187,7 +4194,7 @@ function hud(m: Match) {
       <time
         class="num"
         data-tip=${m.timeLeft === null ? nothing : translateText("frontz.time_left")}
-        >${clock(Math.ceil(m.timeLeft ?? secs))}</time
+        >${matchClock(m)}</time
       >
       ${
         leads(m)
@@ -4492,8 +4499,18 @@ function dress() {
   setIcons(worn ? URLAS_ICONS : {});
 }
 
+/** The tab says when a match is on, for whoever is in another one. */
+function nameTab() {
+  const title =
+    match === null || match.result !== null
+      ? "Frontz"
+      : `${match.paused ? "❚❚" : "▶"} ${matchClock(match)} ${pick.city.name} · Frontz`;
+  if (document.title !== title) document.title = title;
+}
+
 function paint() {
   dress();
+  nameTab();
   // In the menu, whatever was just picked goes to the friends too.
   if (match === null)
     lobby?.set({
