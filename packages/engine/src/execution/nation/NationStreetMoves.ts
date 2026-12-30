@@ -19,11 +19,11 @@ const ODDS: Record<Difficulty, number | null> = {
 };
 /** No moves against a player this many gangs are fighting already. */
 const ENOUGH_ATTACKERS = 2;
-/** Sleepers go in with at least this share of the target's troops. */
-const MIN_SLEEPER_RATIO = 0.1;
+/** The crew goes in with at least this share of the target's troops. */
+const MIN_VISIT_RATIO = 0.1;
 
 /**
- * Frontz: nations play street moves too, against whoever they would raid,
+ * Frontz: nations pay surprise visits too, to whoever they would raid,
  * but don't pile on.
  */
 export function maybeStreetMove(
@@ -53,12 +53,12 @@ export function maybeStreetMove(
     target.type() === PlayerType.Bot ||
     !player.canAttackPlayer(target) ||
     !attacks.shouldAttack(target) ||
-    attackersOf(target) >= ENOUGH_ATTACKERS
+    attackersOf(mg, target) >= ENOUGH_ATTACKERS
   ) {
     return;
   }
   const troops = attacks.strikeTroops(target);
-  if (troops < target.troops() * MIN_SLEEPER_RATIO) return;
+  if (troops < target.troops() * MIN_VISIT_RATIO) return;
   // The building is the prize, and a lookout would keep it safe.
   const open = target
     .units(Structures.types)
@@ -82,12 +82,11 @@ export function maybeStreetMove(
     );
 }
 
-/** How many gangs are fighting a player now; tribes don't count. */
-function attackersOf(target: Player): number {
-  return new Set(
-    target
-      .incomingAttacks()
-      .map((a) => a.attacker())
-      .filter((p) => p.type() !== PlayerType.Bot),
-  ).size;
+/** How many gangs are fighting a player now, or on their way through the sewers; tribes don't count. */
+function attackersOf(mg: Game, target: Player): number {
+  const gangs = target.incomingAttacks().map((a) => a.attacker());
+  for (const e of mg.executions())
+    if (e instanceof StreetMoveExecution && e.visiting() === target)
+      gangs.push(e.owner());
+  return new Set(gangs.filter((p) => p.type() !== PlayerType.Bot)).size;
 }

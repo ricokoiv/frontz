@@ -178,17 +178,22 @@ export class Config {
 
   /** Each use of a move adds its first price again; `used` is per StreetMoves. */
   streetMoveCost(move: StreetMove, used: readonly number[]): bigint {
-    return 100_000n * BigInt((used[StreetMoves.indexOf(move)] ?? 0) + 1);
+    return 500_000n * BigInt((used[StreetMoves.indexOf(move)] ?? 0) + 1);
   }
 
-  /** Radius of the ground a sleeper pocket takes at once: at most 1% of the turf. */
-  sleeperPocket(targetTiles: number): number {
-    return Math.min(16, Math.floor(Math.sqrt((targetTiles * 0.01) / 3.15)));
+  /** Radius of the ground a surprise visit takes at once: at most 3% of the turf. */
+  visitPocket(targetTiles: number): number {
+    return Math.min(28, Math.floor(Math.sqrt((targetTiles * 0.03) / 3.15)));
   }
 
-  /** How far from the picked tile a sleeper pocket may surface, per axis. */
-  sleeperSpread(): number {
-    return 40;
+  /** How long the crew is in the sewers: 5 to 30 seconds, by the length of the way. */
+  visitTicks(distance: number): Tick {
+    return Math.min(300, 50 + distance);
+  }
+
+  /** Radius of the area the rival is warned about. The crew comes up inside it. */
+  visitWarning(): number {
+    return 45;
   }
 
   defensePostRange(): number {

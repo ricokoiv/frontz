@@ -10,6 +10,7 @@ import {
   flattenedEmojiTable,
   StreetMoves,
 } from "@openfront/engine-api/Schemas";
+import { sewer } from "@openfront/engine-lib/game/Sewers";
 import { SnapshotError } from "@openfront/engine-lib/snapshot/SnapshotType";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, nothing, render, svg } from "lit";
@@ -59,6 +60,7 @@ import {
   upToDate,
 } from "./lobby";
 import {
+  digOf,
   Difficulty,
   Match,
   newGame,
@@ -1050,6 +1052,15 @@ const ring = (x: number, y: number, c: Rgb, size: number) => {
   if (!calm) labels.pulse(x, y, c, size);
 };
 
+/** How each turn of a surprise visit looks and sounds to whoever hears of it. */
+const VISIT_NEWS = {
+  left: ["plain", "rattle"],
+  out: ["good", "attack"],
+  back: ["plain", "click"],
+  coming: ["bad", "rattle"],
+  in: ["bad", "betrayed"],
+} as const;
+
 /** Turns what this tick changed into sound and motion. */
 function react(m: Match, changed: number[]) {
   const v = m.view;
@@ -1080,11 +1091,30 @@ function react(m: Match, changed: number[]) {
     }
   }
 
-  for (const { move, by, tile } of m.hits.splice(0))
-    m.note(say(`${move}_in`, { name: by }), "bad", "betrayed", {
-      x: v.x(tile),
-      y: v.y(tile),
-    });
+  for (const n of m.news.splice(0)) {
+    const at =
+      n.stage === "coming"
+        ? { x: n.x, y: n.y }
+        : n.stage === "back"
+          ? undefined
+          : { x: v.x(n.tile), y: v.y(n.tile) };
+    const [tone, cue] = VISIT_NEWS[n.stage];
+    m.note(
+      say(`visit_${n.stage === "in" && n.seen === 1 ? "seen" : n.stage}`, {
+        name: "name" in n ? n.name : "",
+      }),
+      tone,
+      cue,
+      at,
+    );
+  }
+  // Covers rattle all over the area, so the spot doesn't give itself away.
+  for (const w of m.visits) {
+    if (w.stage !== "coming" || v.ticks() % 5 !== 0) continue;
+    const r = v.config().visitWarning() * Math.sqrt(Math.random());
+    const turn = Math.random() * Math.PI * 2;
+    ring(w.x + r * Math.cos(turn), w.y + r * Math.sin(turn), NO, 16);
+  }
   for (const { what, name, gold } of m.boats.splice(0)) {
     const text = say(what, { name, cash: cash(gold) });
     // A busy speedboat takes one after another; once at a time is enough.
@@ -1198,7 +1228,7 @@ function sendOff(me: PlayerView, x: number, y: number) {
     );
 }
 
-/** Crew away from home: fighting, on their way back, or on a boat. */
+/** Crew away from home: fighting, on their way back, on a boat or in the sewers. */
 const crewOut = (me: PlayerView) =>
   [
     ...me.outgoingAttacks().map((a) => a.troops),
@@ -1206,6 +1236,7 @@ const crewOut = (me: PlayerView) =>
       .units(UnitType.TransportShip)
       .filter((u) => u.isActive())
       .map((u) => u.troops()),
+    ...(match?.visits ?? []).map((o) => (o.stage === "left" ? o.troops : 0)),
   ].reduce((sum, n) => sum + n, 0);
 
 let askingFronts = false;
@@ -1480,18 +1511,17 @@ async function act(sx: number, sy: number) {
     if (tool.key === "sleepers") {
       const o = v.owner(tile);
       if (!o.isPlayer() || o.isMe() || me.isFriendly(o)) return;
+      if (sewer(v, tile, (t) => v.ownerID(t) === me.smallID()) === null) {
+        match.note(say("visit_wet"), "bad", "click");
+        paint();
+        return;
+      }
       match.send({
         type: "street_move",
         move: tool.key,
         tile,
         troops: Math.floor(me.troops() * ratio),
       });
-      match.note(
-        say("sleepers_out", { name: o.displayName() }),
-        "good",
-        "attack",
-        { x: at[0], y: at[1] },
-      );
       building = ghost = null;
       paint();
       return;
@@ -1671,6 +1701,17 @@ async function hover(sx: number, sy: number) {
       match.me?.isFriendly(target) === false;
     let routes: number[][] = [];
     let way: Ghost["flight"];
+    let time: number | undefined;
+    let dig: Ghost["dig"];
+    const me = match.me;
+    if (tool.key === "sleepers" && ok && me !== null) {
+      const way = sewer(v, tile, (t) => v.ownerID(t) === me.smallID());
+      ok = way !== null;
+      if (way !== null) {
+        dig = digOf(v, way);
+        time = v.config().visitTicks(way.length - 1);
+      }
+    }
     if (unit !== null) {
       // Picked up just now: show it at once with a guess, the worker's answer follows.
       if (ghost === null) {
@@ -1715,7 +1756,16 @@ async function hover(sx: number, sy: number) {
     // Put down, swapped or off the map while the worker was thinking.
     if (building !== tool || mouse === null) return;
     if (way !== undefined && way.stop !== -1) ok = false;
-    ghost = { icon: tool.key, x: at[0], y: at[1], ok, routes, flight: way };
+    ghost = {
+      icon: tool.key,
+      x: at[0],
+      y: at[1],
+      ok,
+      routes,
+      flight: way,
+      dig,
+      time,
+    };
     tip = null;
     // The words at the top say when a lawyer is in the way.
     paint();
@@ -1795,6 +1845,19 @@ const rivalLawyers = (m: Match) =>
     .units(UnitType.SAMLauncher)
     .filter((u) => !u.owner().isMe() && m.me?.isFriendly(u.owner()) !== true);
 
+/** The ground a surprise visit to a tile would take, where no lookout stands. */
+function visited(v: Match["view"], tile: number): Reach {
+  const o = v.owner(tile);
+  const r = v.config().visitPocket(o.isPlayer() ? o.numTilesOwned() : 0);
+  return {
+    x: v.x(tile),
+    y: v.y(tile),
+    r,
+    color: [255, 255, 255],
+    threat: true,
+  };
+}
+
 /** The circles worth seeing right now: cover under the pointer, or all of it. */
 function reaches(m: Match): Reach[] {
   const v = m.view;
@@ -1841,6 +1904,16 @@ function reaches(m: Match): Reach[] {
       against.has(u) && !u.isUnderConstruction() && !u.isInCooldown();
     out.push({ x: v.x(u.tile()), y: v.y(u.tile()), r, color, barred });
   }
+  for (const w of m.visits)
+    if (w.stage === "coming")
+      out.push({
+        x: w.x,
+        y: w.y,
+        r: cfg.visitWarning(),
+        color: NO,
+        threat: true,
+      });
+    else out.push(visited(v, w.tile));
   if (ghost !== null && (building !== null || steer !== null)) {
     const r = {
       speedboat: cfg.warshipTargettingRange(),
@@ -1848,7 +1921,7 @@ function reaches(m: Match): Reach[] {
       [UnitType.SAMLauncher as string]: cfg.samRange(1),
       raid: blast(UnitType.AtomBomb),
       sweep: blast(UnitType.HydrogenBomb),
-      sleepers: cfg.sleeperSpread(),
+      sleepers: visited(v, v.ref(ghost.x, ghost.y)).r,
     }[building?.key ?? "speedboat"];
     if (r !== undefined)
       out.push({
@@ -4440,6 +4513,7 @@ function frame(now: number) {
     (want - renderer.survey) * (calm ? 1 : Math.min(1, dt * 16));
   if (Math.abs(want - renderer.survey) < 0.01) renderer.survey = want;
   labels.steered = steer?.id ?? 0;
+  labels.trips = match?.trips ?? [];
   const spot = renderer.spot;
   if (pointed !== 0) spot.id = pointed;
   spot.on = calm

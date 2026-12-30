@@ -60,6 +60,35 @@ export function straighten(
   return line.reverse();
 }
 
+/** A way over land, tile by tile, with only the corners it needs to stay dry. */
+export function corners(
+  tiles: Point[],
+  isLand: (x: number, y: number) => boolean,
+): Point[] {
+  const dry = (a: Point, b: Point) => {
+    const steps = Math.ceil(apart(a, b) * 2);
+    for (let k = 1; k < steps; k++)
+      if (
+        !isLand(
+          a.x + ((b.x - a.x) * k) / steps,
+          a.y + ((b.y - a.y) * k) / steps,
+        )
+      )
+        return false;
+    return true;
+  };
+  const line = tiles.slice(0, 1);
+  for (let i = 0; i < tiles.length - 1;) {
+    // A far tile in one go, halfway there if it can't. The next one is always
+    // in reach. Trying every tile would take seconds on a winding coast.
+    let j = tiles.length - 1;
+    while (!dry(tiles[i], tiles[j])) j = i + Math.ceil((j - i) / 2);
+    line.push(tiles[j]);
+    i = j;
+  }
+  return line;
+}
+
 /** The closest spot on any of the lines, if one is near. */
 function nearest(p: Point, lines: Iterable<Point[]>) {
   let best: { at: Point; line: Point[] } | null = null;

@@ -33,8 +33,9 @@ export const ICONS: Partial<Record<string, string>> = {
   // The raid's siren, with a shield around it.
   sweep:
     "M12 2.500l8.500 3v6c0 5-3.500 8.500-8.500 10.500-5-2-8.500-5.500-8.500-10.500v-6zM8.500 15.500v-3a3.500 3.500 0 0 1 7 0v3M7 15.500h10M12 7V6",
+  // Two eyes looking out of a manhole, with the cover on their head.
   sleepers:
-    "M12 9.500a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6.500 14a5.500 5.500 0 0 1 11 0M3 18h18M6 21h12",
+    "M4.500 6a7.500 2.800 0 1 0 15 0a7.500 2.800 0 1 0-15 0M7.500 8.500v7M16.500 8.500v7M10.500 11.800v1.400M13.500 11.800v1.400M7.500 14.300c-3 .500-5 1.600-5 3 0 2.200 4.200 3.700 9.500 3.700s9.500-1.500 9.500-3.700c0-1.400-2-2.500-5-3",
   // Bow up, with its wake. Not under UnitType.Warship: those are drawn as buildings.
   speedboat:
     "M2.500 12.500 21.500 9l-4 7.500H5zM8 11.500l2-4.500h4l1.500 3M2.500 20c2 0 2-1.200 4-1.200s2 1.200 4 1.200 2-1.200 4-1.200 2 1.200 4 1.200",
@@ -117,6 +118,16 @@ export interface Ghost {
   routes: number[][];
   /** A raid's way there, and the step where a lawyer stops it, or -1. */
   flight?: { way: number[]; stop: number };
+  /** Your crew's way through the sewers. */
+  dig?: Point[];
+  /** Ticks it would take to get there. */
+  time?: number;
+}
+/** Your crew in the sewers. */
+export interface Trip {
+  way: Point[];
+  ticks: number;
+  until: number;
 }
 /** A circle of ground something covers, in tiles. */
 export interface Reach {
@@ -157,6 +168,7 @@ export interface Front {
 export class Labels {
   /** By attack id. */
   fronts = new Map<string, Front>();
+  trips: Trip[] = [];
   /** The speedboat about to get its orders, or 0. */
   steered = 0;
   /** Where each front's tags are drawn, on their way to its spots. */
@@ -301,6 +313,47 @@ export class Labels {
     c.lineWidth = 3;
     c.strokeStyle = css(NO);
     c.stroke();
+  }
+
+  private drawDig(way: Point[]) {
+    const line = new Path2D();
+    for (const [i, p] of way.entries())
+      if (i === 0) line.moveTo(p.x, p.y);
+      else line.lineTo(p.x, p.y);
+    this.drawRoute(line, INK, true);
+  }
+
+  /** The way underground, the crew on it, and how long until they come up. */
+  private drawTrip(view: GameView, t: Trip) {
+    const c = this.ctx;
+    const left = Math.max(0, t.until - view.ticks());
+    const done = 1 - left / t.ticks;
+    this.drawDig(t.way);
+    const end = t.way[t.way.length - 1];
+    const legs = t.way.slice(1).map((b, i) => {
+      const a = t.way[i];
+      return { a, b, long: Math.hypot(b.x - a.x, b.y - a.y) };
+    });
+    let gone = done * legs.reduce((sum, l) => sum + l.long, 0);
+    let at = end;
+    for (const { a, b, long } of legs) {
+      if (gone <= long) {
+        const k = gone / long;
+        at = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+        break;
+      }
+      gone -= long;
+    }
+    const [x, y] = this.r.toScreen(at.x, at.y);
+    c.beginPath();
+    c.arc(x, y, 5, 0, Math.PI * 2);
+    c.fillStyle = css(INK);
+    c.fill();
+    c.lineWidth = 2;
+    c.strokeStyle = css(PAPER);
+    c.stroke();
+    this.plate(paths.get("sleepers")!, end.x, end.y, INK, 1, false);
+    this.countdown(end.x, end.y, INK, { left, total: t.ticks });
   }
 
   /** Faint: always there, so it stays behind the buildings and the vans. */
@@ -749,7 +802,9 @@ export class Labels {
 
     if (only === 0) this.drawFronts(now);
 
+    if (only === 0) for (const t of this.trips) this.drawTrip(view, t);
     if (ghost?.flight !== undefined) this.drawFlight(view, ghost.flight);
+    if (ghost?.dig !== undefined) this.drawDig(ghost.dig);
     if (ghost !== null) {
       this.plate(
         paths.get(ghost.icon)!,
@@ -759,6 +814,11 @@ export class Labels {
         1,
         !ghost.ok,
       );
+      if (ghost.time !== undefined)
+        this.countdown(ghost.x + 0.5, ghost.y + 0.5, INK, {
+          left: ghost.time,
+          total: 0,
+        });
     }
   }
 

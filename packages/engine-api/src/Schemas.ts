@@ -281,6 +281,7 @@ export const ScenarioVersionSchema = z.object({
 
 export const MAX_BOTS = 1000;
 
+// "sleepers" is the surprise visit: saves and house rules know it by its first name.
 export const StreetMoves = ["sleepers"] as const;
 export type StreetMove = (typeof StreetMoves)[number];
 
@@ -736,8 +737,28 @@ export const CrowdControlIntentSchema = z.object({
     .optional(),
 });
 
-/** The DisplayEvent a street move's target gets: { move, by, tile }. */
+/** The DisplayEvents of a street move. Their params are a StreetMoveNews. */
 export const STREET_MOVE_MESSAGE = "street_move";
+/**
+ * How a surprise visit goes, by who hears of it. `ticks` is how long it takes.
+ * The rival is told of an area while the crew is on its way, not of the spot
+ * or the gang.
+ */
+export type StreetMoveNews =
+  // To the gang that sent it.
+  | {
+      stage: "left";
+      name: string;
+      from: number;
+      tile: number;
+      troops: number;
+      ticks: number;
+    }
+  | { stage: "out"; name: string; tile: number }
+  | { stage: "back" }
+  // To the rival. `seen` is 1 when a lookout was there.
+  | { stage: "coming"; x: number; y: number; ticks: number }
+  | { stage: "in"; name: string; tile: number; seen: number };
 
 // Only for games with gameConfig.streetMoves (StreetMoveExecution).
 export const StreetMoveIntentSchema = z.object({
@@ -745,7 +766,7 @@ export const StreetMoveIntentSchema = z.object({
   move: z.enum(StreetMoves),
   // Any tile of the rival it is aimed at.
   tile: zb.uint(),
-  // Sent in as sleepers.
+  // Sent through the sewers.
   troops: zb.float({ min: 0 }),
 });
 

@@ -348,11 +348,6 @@ export class EngineConfig extends Config {
     return info;
   }
 
-  /** Street-move games last minutes, so raids must be within reach early. */
-  private streetPrices(): boolean {
-    return this._gameConfig.streetMoves === true;
-  }
-
   private unitCost(type: UnitType): EngineUnitInfo["cost"] {
     switch (type) {
       case UnitType.Warship:
@@ -367,22 +362,9 @@ export class EngineConfig extends Config {
           UnitType.Factory,
         );
       case UnitType.AtomBomb:
-        return this.costWrapper(
-          () => (this.streetPrices() ? 150_000 : 750_000),
-          UnitType.AtomBomb,
-        );
-      case UnitType.HydrogenBomb: {
-        const first = this.costWrapper(() =>
-          this.streetPrices() ? 1_000_000 : 5_000_000,
-        );
-        // By launches, not units owned: a bomb is gone once it lands.
-        return (game: Game, player: Player, extraUnits: number = 0) => {
-          const price = first(game, player);
-          if (!this.streetPrices() || price === 0n) return price;
-          const used = player.unitsConstructed(type) + extraUnits;
-          return price + BigInt(used) * 500_000n;
-        };
-      }
+        return this.costWrapper(() => 750_000, UnitType.AtomBomb);
+      case UnitType.HydrogenBomb:
+        return this.costWrapper(() => 5_000_000, UnitType.HydrogenBomb);
       case UnitType.MIRV:
         return (game: Game, player: Player) => {
           if (
@@ -394,10 +376,7 @@ export class EngineConfig extends Config {
           return MIRV_BASE_COST + BigInt(game.mirvsLaunched()) * 15_000_000n;
         };
       case UnitType.MissileSilo:
-        return this.costWrapper(
-          () => (this.streetPrices() ? 250_000 : 1_000_000),
-          UnitType.MissileSilo,
-        );
+        return this.costWrapper(() => 1_000_000, UnitType.MissileSilo);
       case UnitType.DefensePost:
         return this.costWrapper(
           (numUnits: number) => Math.min(250_000, (numUnits + 1) * 50_000),
@@ -405,10 +384,7 @@ export class EngineConfig extends Config {
         );
       case UnitType.SAMLauncher:
         return this.costWrapper(
-          (numUnits: number) =>
-            this.streetPrices()
-              ? (numUnits + 1) * 300_000
-              : Math.min(3_000_000, (numUnits + 1) * 1_500_000),
+          (numUnits: number) => Math.min(3_000_000, (numUnits + 1) * 1_500_000),
           UnitType.SAMLauncher,
         );
       case UnitType.City:

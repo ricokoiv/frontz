@@ -13,6 +13,7 @@ import {
   createGameRunnerFromSnapshot,
 } from "@openfront/engine/GameRunner";
 import fs from "fs";
+import { WIN_TENTHS } from "../src/frontz/match";
 import { configOf, gangID, layOut, SCENARIOS } from "../src/frontz/scenarios";
 import { scriptedGameStart } from "./util/ScriptedGame";
 
@@ -54,7 +55,7 @@ async function open(key: string, city: (typeof CITIES)[number]) {
     difficulty: Difficulty.Medium,
     ...configOf(s),
     infiniteGold: false,
-    winThresholdTenths: 650,
+    winThresholdTenths: WIN_TENTHS,
     streetMoves: true,
     disabledUnits: [UnitType.MIRV],
   });
@@ -167,9 +168,9 @@ describe.each(CITIES)("Frontz test states in %s", (...city) => {
       ]);
       expect(game.stats().stats()[FOE]?.bombs).toBeDefined();
       expect(game.hasFallout(home)).toBe(lands);
-      // The next sweep costs more, landed or not. Raids stay as they are.
+      // The next one costs the same, landed or not.
       expect(game.unitInfo(unit).cost(game, game.player(gangID(1)))).toBe(
-        unit === UnitType.HydrogenBomb ? 1_500_000n : 150_000n,
+        unit === UnitType.HydrogenBomb ? 5_000_000n : 750_000n,
       );
     }
   });

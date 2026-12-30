@@ -24,16 +24,18 @@ import {
   type Player,
   type StampedIntent,
   STREET_MOVE_MESSAGE,
-  type StreetMove,
+  type StreetMoveNews,
   type Turn,
 } from "@openfront/engine-api/Schemas";
 import { Config } from "@openfront/engine-lib/configuration/Config";
+import { sewer } from "@openfront/engine-lib/game/Sewers";
 import { generateID } from "@openfront/shared/SharedUtil";
 import { loadCachedTerrainMap } from "../client/TerrainMapFileLoader";
 import { translateText } from "../client/Translate";
 import { GameView, type PlayerView } from "../client/view";
 import { WorkerClient } from "../client/WorkerClient";
 import type { CityDef } from "./cities";
+import type { Trip } from "./labels";
 import { LESSON_CASH } from "./lessons";
 import {
   type Check,
@@ -44,9 +46,17 @@ import {
   type Shared,
   STANDARD,
 } from "./lobby";
+import { corners } from "./routes";
 import type { Cue } from "./sound";
 
 export { Difficulty };
+
+/** The way through the sewers as it's drawn. */
+export const digOf = (view: GameView, way: number[]) =>
+  corners(
+    way.map((t) => ({ x: view.x(t) + 0.5, y: view.y(t) + 0.5 })),
+    (x, y) => view.isLand(view.ref(Math.floor(x), Math.floor(y))),
+  );
 
 export interface MatchOptions {
   city: CityDef;
@@ -90,8 +100,8 @@ const HOLD_AT = 40;
 /** The least time between two copies of the game for returning players. */
 const COPY_MS = 3000;
 
-/** Share of the city that wins, in tenths of a percent. OpenFront's 80% drags. */
-export const WIN_TENTHS = 650;
+/** Share of the city that wins, in tenths of a percent. The same as OpenFront's. */
+export const WIN_TENTHS = 800;
 
 /** Police raids, sweeps and speedboats are the atom bomb, hydrogen bomb and warship in new clothes. */
 function disabled({ banned }: Rules) {
@@ -208,8 +218,18 @@ const BOAT_NEWS: Partial<Record<string, Match["boats"][number]["what"]>> = {
 
 export class Match {
   notes: Note[] = [];
-  /** Street moves that just landed on the player, for the page to announce. */
-  hits: { move: StreetMove; by: string; tile: number }[] = [];
+  /** What just happened to surprise visits, for the page to announce. */
+  news: StreetMoveNews[] = [];
+  /**
+   * The visits on their way: the player's own, and those they're warned of.
+   * ponytail: a match opened from a save misses the ones already on their way,
+   * for 30 seconds at most. Put them in the player's updates if that matters.
+   */
+  visits: (Extract<StreetMoveNews, { stage: "left" | "coming" }> & {
+    until: number;
+  })[] = [];
+  /** The way of each of the player's own, to draw. */
+  trips: Trip[] = [];
   /** What speedboats just did to the player's boats, or won them. */
   boats: {
     what: "speedboat_sunk" | "crew_sunk" | "cargo_lost" | "cargo_taken";
@@ -549,8 +569,20 @@ export class Match {
         );
     }
     for (const e of u[GameUpdateType.DisplayEvent]) {
-      if (e.message === STREET_MOVE_MESSAGE && e.playerID === mine)
-        this.hits.push(e.params as unknown as (typeof this.hits)[number]);
+      if (e.message === STREET_MOVE_MESSAGE && e.playerID === mine) {
+        const news = e.params as StreetMoveNews;
+        this.news.push(news);
+        if (news.stage === "left") {
+          const way = sewer(this.view, news.tile, (t) => t === news.from);
+          this.trips.push({
+            way: digOf(this.view, way ?? [news.from, news.tile]),
+            ticks: news.ticks,
+            until: this.view.ticks() + news.ticks,
+          });
+        }
+        if (news.stage === "left" || news.stage === "coming")
+          this.visits.push({ ...news, until: this.view.ticks() + news.ticks });
+      }
       const what =
         BOAT_NEWS[e.message] ?? BOAT_NEWS[`${e.message} ${e.params?.unit}`];
       if (what !== undefined && e.playerID === mine)
@@ -560,6 +592,8 @@ export class Match {
           gold: e.goldAmount ?? 0n,
         });
     }
+    this.visits = this.visits.filter((o) => o.until > this.view.ticks());
+    this.trips = this.trips.filter((o) => o.until > this.view.ticks());
     for (const r of u[GameUpdateType.AllianceRequest]) {
       if (r.recipientID === mine) this.offers.set(r.requestorID, r.createdAt);
     }
