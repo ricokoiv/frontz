@@ -40,9 +40,10 @@ export const ICONS: Partial<Record<string, string>> = {
   // Two eyes looking out of a manhole, with the cover on their head.
   sleepers:
     "M4.500 6a7.500 2.800 0 1 0 15 0a7.500 2.800 0 1 0-15 0M7.500 8.500v7M16.500 8.500v7M10.500 11.800v1.400M13.500 11.800v1.400M7.500 14.300c-3 .500-5 1.600-5 3 0 2.200 4.200 3.700 9.500 3.700s9.500-1.500 9.500-3.700c0-1.400-2-2.500-5-3",
-  // Bow up, with its wake. Not under UnitType.Warship: those are drawn as buildings.
+  // From the side, on one long wave: more of them blur at the dock's size.
+  // Not under UnitType.Warship: those are drawn as buildings.
   speedboat:
-    "M2.500 12.500 21.500 9l-4 7.500H5zM8 11.500l2-4.500h4l1.500 3M2.500 20c2 0 2-1.200 4-1.200s2 1.200 4 1.200 2-1.200 4-1.200 2 1.200 4 1.200",
+    "M2.500 9.500h19c-.700 3.700-3 6-7 6H4.500zM7 9.500V4.500h4.500l4.500 5M2.500 20c3.200 0 3.200-1.500 6.300-1.500s3.200 1.500 6.400 1.500 3.200-1.500 6.300-1.500",
   // The ring around a rival: over the border, by water, crew to a friend.
   attack: "M3.500 12h11M10.500 7.500l4.500 4.500-4.500 4.500M19.500 4v16",
   boat: "M3.500 15h17l-2.500 4.500H6zM11.500 15V4l6 7.500h-6",
