@@ -133,8 +133,8 @@ const LEVELS: [Difficulty, string][] = [
 /** The house rules to pick from. */
 const MINUTES = [0, 10, 20, 30];
 const CASH = [0, 250_000, 1_000_000, 5_000_000];
-/** The last is what OpenFront starts with. */
-const TRIBES = [20, 100, 200, 400];
+/** The slider's stops: the standard, and every 50 up to what OpenFront starts with. */
+const TRIBES = [0, 20, 50, 100, 150, 200, 250, 300, 350, 400];
 /** Buildings first, then the moves aimed at a rival. Keys 1 to 9 and 0, in order. */
 const TOOLS = [
   { key: UnitType.City, text: "safehouse" },
@@ -2901,15 +2901,32 @@ const doneButton = (sheet: string) =>
     ${translateText("frontz.menu_done")}
   </button>`;
 
+/** It moves by stop, as the standard isn't one of the fifties. */
+const tribesSlider = () => {
+  const { tribes } = pick.rules;
+  const last = TRIBES.length - 1;
+  const at = Math.max(0, TRIBES.indexOf(tribes));
+  return html`<label class="tribes">
+    <span>${translateText("frontz.rules_tribes")}</span>
+    <b class="num">${tribes}</b>
+    <input
+      type="range"
+      min="0"
+      max=${last}
+      .value=${String(at)}
+      style="--v:${(at / last) * 100}%"
+      aria-label=${translateText("frontz.rules_tribes")}
+      aria-valuetext=${tribes}
+      @input=${(e: InputEvent) =>
+        setRules({
+          tribes: TRIBES[Number((e.target as HTMLInputElement).value)],
+        })}
+    />
+  </label>`;
+};
+
 const rulesFields = () => html`
-  ${choices(
-    "tribes",
-    translateText("frontz.rules_tribes"),
-    TRIBES,
-    pick.rules.tribes,
-    String,
-    (tribes) => setRules({ tribes }),
-  )}
+  ${tribesSlider()}
   <p>${translateText("frontz.rules_tribes_does")}</p>
   ${choices(
     "minutes",

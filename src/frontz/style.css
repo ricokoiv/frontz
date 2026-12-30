@@ -916,8 +916,22 @@ flap-board .lower {
 .sheet .moves label {
   flex-basis: 40%;
 }
+.tribes {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+}
+.tribes span {
+  font-size: 13px;
+  color: var(--soft);
+}
+.sheet .tribes input[type="range"] {
+  grid-column: 1 / -1;
+  /* On touch too, so the focus ring stays off the text. */
+  margin: -5px 0;
+}
 /* What goes with the choice above it. */
-.sheet fieldset + p {
+.sheet :is(fieldset, .tribes) + p {
   margin-top: -20px;
 }
 .sheet .qr {
@@ -1564,7 +1578,7 @@ flap-board .lower {
   opacity: 0.45;
 }
 /* Taller than its line, so it is easy to grab. */
-:is(.send, .mix) input[type="range"] {
+:is(.send, .mix, .tribes) input[type="range"] {
   appearance: none;
   width: 100%;
   height: 24px;
@@ -1577,14 +1591,14 @@ flap-board .lower {
     )
     center / 100% 4px no-repeat;
 }
-:is(.send, .mix) input[type="range"]::-webkit-slider-thumb {
+:is(.send, .mix, .tribes) input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   width: 10px;
   height: 14px;
   background: var(--white);
   box-shadow: 0 0 0 2px var(--black);
 }
-:is(.send, .mix) input[type="range"]::-moz-range-thumb {
+:is(.send, .mix, .tribes) input[type="range"]::-moz-range-thumb {
   width: 10px;
   height: 14px;
   border: 0;
@@ -3017,11 +3031,11 @@ flap-board .lower {
     height: 36px;
     padding: 0 14px;
   }
-  :is(.send, .mix) input[type="range"] {
+  :is(.send, .mix, .tribes) input[type="range"] {
     height: 36px;
     margin: -11px 0;
   }
-  :is(.send, .mix) input[type="range"]::-webkit-slider-thumb {
+  :is(.send, .mix, .tribes) input[type="range"]::-webkit-slider-thumb {
     width: 14px;
     height: 16px;
   }
