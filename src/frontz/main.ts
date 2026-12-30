@@ -1123,6 +1123,13 @@ function react(m: Match, changed: number[]) {
     if (what === "cargo_taken") m.note(text, "good", "truce");
     else m.note(text, "bad", "betrayed");
   }
+  // Two boats in the same docks at once would print over each other.
+  const paid = new Map<number, number>();
+  for (const b of v.frameData().events.bonusEvents)
+    if (b.smallID === me.smallID())
+      paid.set(b.tile, (paid.get(b.tile) ?? 0) + b.gold);
+  for (const [t, gold] of paid)
+    labels.paid(v.x(t) + 0.5, v.y(t) + 0.5, `+${cash(gold)}`);
   if (steer !== null && steered(me) === undefined) steer = ghost = null;
 
   const units = me.units().filter(isOwned);
@@ -4537,6 +4544,7 @@ function frame(now: number) {
       places,
       now,
       pointed,
+      calm,
     );
   else labels.places([]);
   requestAnimationFrame(frame);

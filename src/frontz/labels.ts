@@ -203,6 +203,8 @@ export class Labels {
     from?: { x: number; y: number };
   }[] = [];
 
+  private payments: { x: number; y: number; text: string; at: number }[] = [];
+
   constructor(
     private canvas: HTMLCanvasElement,
     private r: CityRenderer,
@@ -522,6 +524,29 @@ export class Labels {
     }
   }
 
+  /** Cash that just came in at a building. */
+  paid(x: number, y: number, text: string) {
+    this.payments.push({ x, y, text, at: performance.now() });
+  }
+
+  /** Each floats up from its building and fades. `calm`: it only fades. */
+  private drawPayments(now: number, calm: boolean) {
+    this.payments = this.payments.filter((p) => now - p.at < 1500);
+    const c = this.ctx;
+    c.save();
+    c.font = `700 14px "Satoshi", "Mona Sans Variable", sans-serif`;
+    c.lineWidth = 4;
+    c.strokeStyle = css(PAPER, 0.6);
+    for (const p of this.payments) {
+      const t = Math.max(0, (now - p.at) / 1500);
+      const [x, y] = this.r.toScreen(p.x, p.y);
+      const up = calm ? 0 : 26 * (1 - (1 - t) ** 3);
+      c.globalAlpha = Math.min(1, (1 - t) * 2.5);
+      this.number(p.text, x, y - this.plateSize() / 2 - 6 - up, css(INK));
+    }
+    c.restore();
+  }
+
   private drawPlaces(places: Place[]) {
     const c = this.ctx;
     c.font = `600 14px "Satoshi", "Mona Sans Variable", sans-serif`;
@@ -550,6 +575,7 @@ export class Labels {
     now: number,
     /** The one gang to show, or 0 for all of them. */
     only = 0,
+    calm = false,
   ) {
     this.begin();
     if (view.inSpawnPhase()) this.drawPlaces(places);
@@ -801,6 +827,7 @@ export class Labels {
     }
 
     if (only === 0) this.drawFronts(now);
+    if (only === 0) this.drawPayments(now, calm);
 
     if (only === 0) for (const t of this.trips) this.drawTrip(view, t);
     if (ghost?.flight !== undefined) this.drawFlight(view, ghost.flight);
