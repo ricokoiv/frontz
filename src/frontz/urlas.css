@@ -75,13 +75,13 @@
 [data-urlas] .dock :is(.big, small) {
   white-space: nowrap;
 }
-@media (max-width: 1799.98px) {
+@media (max-width: 1899.98px) {
   /* These names are longer: keep them in the tooltip a while longer. */
   [data-urlas] .builds b {
     display: none;
   }
 }
-@media (min-width: 1800px) {
+@media (min-width: 1900px) {
   [data-urlas] .builds button {
     width: 117px;
   }

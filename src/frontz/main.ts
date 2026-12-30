@@ -3688,31 +3688,34 @@ function dock(m: Match, me: PlayerView) {
     class="dock"
     aria-label=${translateText("frontz.menu_gang")}
   >
-    <div class="stat crew ${lights("crew")}">
-      <span class="cap"
-        ><span>${translateText("frontz.crew")}</span
-        ><span
-          class="num ${rising ? "rising" : "slowing"}"
-          data-tip=${translateText(rising ? "frontz.crew_rising" : "frontz.crew_slowing")}
-          data-about=${translateText(rising ? "frontz.crew_rising_why" : "frontz.crew_slowing_why")}
-          >+${crew(gain)}/s</span
-        ></span
-      >
-      <span class="big num"
-        ><span
-          >${crew(me.troops())} <small class="max">/ ${crew(max)}</small></span
-        >${out > 0 ? html`<small>${translateText("frontz.crew_out", { crew: crew(out) })}</small>` : nothing}</span
-      >
-      <div class="bar">
-        <i style="width:${Math.min(100, (me.troops() / max) * 100)}%"></i
-        ><i class="out" style="width:${(out / max) * 100}%"></i>
+    <div class="have">
+      <div class="stat crew ${lights("crew")}">
+        <span class="cap"
+          ><span>${translateText("frontz.crew")}</span
+          ><span
+            class="num ${rising ? "rising" : "slowing"}"
+            data-tip=${translateText(rising ? "frontz.crew_rising" : "frontz.crew_slowing")}
+            data-about=${translateText(rising ? "frontz.crew_rising_why" : "frontz.crew_slowing_why")}
+            >+${crew(gain)}/s</span
+          ></span
+        >
+        <span class="big num"
+          ><span
+            >${crew(me.troops())}
+            <small class="max">/ ${crew(max)}</small></span
+          >${out > 0 ? html`<small>${translateText("frontz.crew_out", { crew: crew(out) })}</small>` : nothing}</span
+        >
+        <div class="bar">
+          <i style="width:${Math.min(100, (me.troops() / max) * 100)}%"></i
+          ><i class="out" style="width:${(out / max) * 100}%"></i>
+        </div>
       </div>
-    </div>
-    <div class="stat money">
-      <span class="cap">${say("cash_owned")}</span>
-      <span class="big num"
-        >${pick.urlas ? html`<svg class="beer" viewBox="0 0 9 21" aria-hidden="true">${svg`<path d=${BOTTLE} />`}</svg>` : nothing}${cash(me.gold())}</span
-      >
+      <div class="stat money">
+        <span class="cap">${say("cash_owned")}</span>
+        <span class="big num"
+          >${pick.urlas ? html`<svg class="beer" viewBox="0 0 9 21" aria-hidden="true">${svg`<path d=${BOTTLE} />`}</svg>` : nothing}${cash(me.gold())}</span
+        >
+      </div>
     </div>
     <div class="builds">
       <div role="group" aria-label=${translateText("frontz.tools_build")}>

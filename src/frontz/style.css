@@ -1494,6 +1494,10 @@ flap-board .lower {
   background: var(--black);
   border-top: 1px solid var(--faint);
 }
+/* Crew and cash: one panel when the bar is in three, else two cells of the bar. */
+.have {
+  display: contents;
+}
 /* A label, the number, and a line under it: the same rows in every block. */
 .stat {
   display: grid;
@@ -1646,20 +1650,23 @@ flap-board .lower {
   inset-block: var(--inset);
   left: calc((var(--gap) * 3 + 1px) / -2);
 }
-/* How far your cash gets you towards the price: full and dark once it's yours to use. */
+/* How far your cash gets you towards the price, gone once it's enough. Out of the
+   flow, so nothing moves when it goes. */
 .builds button::after {
   content: "";
+  position: absolute;
+  bottom: 5px;
+  left: calc(50% - 14px);
   width: 28px;
   height: 2px;
-  margin-top: 3px;
   background: linear-gradient(
     90deg,
     var(--soft) var(--saved),
     var(--faint) var(--saved)
   );
 }
-.builds button[aria-disabled="false"]::after {
-  background: currentColor;
+.builds button[style*="--saved:100%"]::after {
+  visibility: hidden;
 }
 .builds button[aria-disabled="false"] > kbd {
   color: inherit;
@@ -2536,21 +2543,59 @@ flap-board .lower {
   .dock {
     inset: auto var(--side) calc(var(--edge) + env(safe-area-inset-bottom));
     height: 76px;
-    max-width: 1800px;
-    margin-inline: auto;
     padding: 0 14px;
     background: var(--glass);
     backdrop-filter: var(--blur);
     border: 0;
   }
 }
-@media (max-width: 1500px) {
+/* Wide enough for the tools' names, it comes in three: what you have in the left
+   corner, the tools in the middle, what you send in the right, under what needs you. */
+@media (min-width: 1640px) {
+  .dock {
+    grid-template-columns: 1fr auto 1fr;
+    column-gap: 10px;
+    padding: 0;
+    background: none;
+    backdrop-filter: none;
+    /* The map shows between the three, and takes the clicks there. */
+    pointer-events: none;
+  }
+  .dock > * {
+    height: 100%;
+    background: var(--glass);
+    backdrop-filter: var(--blur);
+    pointer-events: auto;
+  }
+  .have {
+    justify-self: start;
+    display: grid;
+    grid-template-columns: 196px auto;
+    column-gap: 16px;
+    align-items: center;
+    padding: 0 14px;
+  }
+  .send {
+    justify-self: end;
+    width: min(340px, 100%);
+    align-content: center;
+    padding: 0 14px;
+  }
+  /* As wide as .send under it: room for a truce that's ending. */
+  .fights {
+    min-width: 340px;
+  }
+}
+@media (max-width: 1639.98px) {
   /* Ten tools: the icon and price stay, the name moves to the tooltip. */
   .builds b {
     display: none;
   }
   .builds button {
     width: 60px;
+  }
+  .builds button > svg {
+    margin-bottom: 5px;
   }
 }
 /* A phone lying down: one low row, so the map keeps the height. */
@@ -2594,6 +2639,12 @@ flap-board .lower {
     align-self: center;
     height: 52px;
     --inset: 0px;
+  }
+  .builds button > svg {
+    margin-bottom: 3px;
+  }
+  .builds button::after {
+    bottom: 1px;
   }
   .builds [role="group"] {
     flex: 6;
@@ -2867,10 +2918,6 @@ flap-board .lower {
   .builds button[aria-disabled="false"] > small {
     color: inherit;
     font-weight: 600;
-  }
-  /* Only while you're still saving up. */
-  .builds button[style*="--saved:100%"]::after {
-    visibility: hidden;
   }
   /* Tapped, not typed: the keys would only crowd the icons. */
   .builds button > kbd {
