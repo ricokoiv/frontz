@@ -3439,7 +3439,7 @@ const menu = () =>
               href="https://www.openstreetmap.org/copyright"
               target="_blank"
               rel="noopener"
-              >© OpenStreetMap contributors</a
+              >Map data from OpenStreetMap</a
             >
             <a
               href="https://github.com/ricokoiv/frontz"

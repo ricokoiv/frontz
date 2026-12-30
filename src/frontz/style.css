@@ -808,7 +808,6 @@ flap-board .lower {
 .credits {
   display: flex;
   flex-wrap: wrap;
-  justify-content: end;
   gap: 2px 16px;
   padding: 8px 0;
   font-size: 11px;
@@ -2807,7 +2806,6 @@ flap-board .lower {
     flex: 1 0 100%;
   }
   .credits {
-    justify-content: start;
     padding: 0;
   }
   /* Under the city line: the menu, then the gangs in a row that scrolls. */
