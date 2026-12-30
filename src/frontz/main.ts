@@ -209,9 +209,10 @@ const saved = JSON.parse(localStorage.getItem("frontz") ?? "{}") as Partial<{
   rules: unknown;
   urlas: boolean;
   tutor: boolean;
+  newcomer: boolean;
 }>;
 /** Nobody has started a match here yet: the start screen offers the tutorial. */
-const newcomer = localStorage.getItem("frontz") === null;
+let newcomer = saved.newcomer ?? localStorage.getItem("frontz") === null;
 /** The city a shared link is for. */
 function cityInHash() {
   const key = /^#city=(.+)$/.exec(location.hash)?.[1];
@@ -784,8 +785,10 @@ addEventListener("hashchange", () => {
 const remindMe = () =>
   localStorage.setItem(
     "frontz",
-    JSON.stringify({ ...pick, city: pick.city.key }),
+    JSON.stringify({ ...pick, city: pick.city.key, newcomer }),
   );
+// Every setting is an input or a select, and says so when it has changed.
+ui.addEventListener("change", remindMe);
 
 function setStyle(urlas: boolean) {
   feature("switch style");
@@ -801,6 +804,7 @@ type Stage = Parameters<typeof Match.start>[3];
 async function begin(stage?: Stage, shared?: Shared, learning = false) {
   if (starting) return;
   let failure: unknown;
+  newcomer = false;
   remindMe();
   starting = true;
   problem = "";
@@ -2610,7 +2614,9 @@ async function jump(state: string) {
 
 function pickCity(c: CityDef) {
   // In a lobby the host picks.
-  if (lobby?.host !== false) goTo(c);
+  if (lobby?.host === false) return;
+  goTo(c);
+  remindMe();
 }
 
 /** The city whose pitch is fading out. The next one's waits until it has. */
@@ -2719,7 +2725,6 @@ const gangSheet = () =>
       (on) => translateText(on ? "frontz.tutor_on" : "frontz.tutor_off"),
       (on) => {
         pick.tutor = on;
-        remindMe();
         paint();
       },
     )}
