@@ -1480,6 +1480,10 @@ function onTick(changed: number[]) {
   if (me !== null && v.ticks() % 10 === 0) watch(match, me);
   if (match.result !== null) forget();
   else if (performance.now() - savedAt >= SAVE_MS) void keep();
+  // Under a still mouse the turf and its numbers change too. Not while it drags
+  // the map, and a tool in hand would ask the worker every time.
+  if (mouse !== null && pointers.size === 0 && building === null)
+    void hover(mouse.x, mouse.y);
   paint();
 }
 
