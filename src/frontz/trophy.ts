@@ -166,6 +166,13 @@ const BURNT = [
   "#ffffff",
   "#7d848c",
 ];
+/** The same two for the logo, without the dark parts: it's small. */
+const LOGO = [
+  undefined,
+  undefined,
+  ["#c9cdd1", "#ffffff", "#a9afb5", "#eef0f2", "#ffffff", "#b9bec3"],
+  ["#e9ecef", "#d3b08a", "#b98bb8", "#7c93ea", "#7cc3e6", "#f4f8fb", "#d3b08a"],
+];
 
 export interface Trophy {
   /** Which of the `TIERS`. */
@@ -371,6 +378,9 @@ function draw(canvas: HTMLCanvasElement, t: Trophy) {
   const left = 68;
   const room = W - 2 * left;
   const soft = "rgb(255 255 255 / 0.7)";
+  /** Large letters bring their own space along: this puts their ink on the edge. */
+  const flush = (s: string, y: number) =>
+    c.fillText(s, left + c.measureText(s).actualBoundingBoxLeft, y);
   c.fillStyle = "#fff";
   font(`600 26px ${TEXT}`);
   c.fillText(t.site, left, 90);
@@ -380,7 +390,7 @@ function draw(canvas: HTMLCanvasElement, t: Trophy) {
 
   c.fillStyle = mix(t.color, WHITE, 0.25);
   fit("700", 40, TEXT, t.who, room);
-  c.fillText(t.who, left, 832);
+  flush(t.who, 820);
   if (best) {
     // The same fire, across the name alone.
     const fire = c.createLinearGradient(left, 0, left + 620, 160);
@@ -390,55 +400,87 @@ function draw(canvas: HTMLCanvasElement, t: Trophy) {
     c.fillStyle = fire;
   } else c.fillStyle = "#fff";
   fit("700", 138, NAME, t.city, room);
-  c.fillText(t.city, left - 6, 946);
+  flush(t.city, 946);
 
-  t.stats.forEach(({ label, value }, i) => {
-    const x = left + (i * room) / t.stats.length;
+  const small = `500 27px ${TEXT}`;
+  const quote = `italic 500 30px ${TEXT}`;
+  font(small);
+  const beaten = balance(t.beaten, room, 2, width);
+  font(quote);
+  const flavor = balance(t.flavor, room, 2, width);
+  // There's room for two lines of each. What they leave goes between the parts,
+  // but for 24 under the quote. With no line to spare the parts move closer.
+  const air = ((2 - beaten.length) * 35 + (2 - flavor.length) * 38 - 24) / 4;
+
+  // Each stat is as wide as its text. Smaller numbers if they don't all fit.
+  const between = 56;
+  let x = left;
+  font(`700 46px ${NAME}`);
+  const wide = t.stats.reduce((sum, { value }) => sum + width(value), 0);
+  const size = Math.floor(
+    46 * Math.min(1, (room - between * (t.stats.length - 1)) / wide),
+  );
+  for (const { label, value } of t.stats) {
     c.fillStyle = soft;
     font(`500 24px ${TEXT}`);
-    c.fillText(label, x, 1006);
+    c.fillText(label, x, 1006 + air);
+    const least = width(label);
     c.fillStyle = "#fff";
-    fit("700", 46, NAME, value, room / t.stats.length - 24);
-    c.fillText(value, x, 1054);
-  });
+    font(`700 ${size}px ${NAME}`);
+    c.fillText(value, x, 1054 + air);
+    x += Math.max(least, width(value)) + between;
+  }
 
-  let x = left;
+  x = left;
   font(`700 30px ${TEXT}`);
   for (const { icon, count } of t.built) {
     c.save();
-    c.translate(x, 1092);
+    c.translate(x, 1092 + 2 * air);
     c.scale(1.6, 1.6);
     c.lineWidth = 1.7;
     c.strokeStyle = mix(t.color, WHITE, 0.25);
     c.stroke(new Path2D(icon));
     c.restore();
-    c.fillText(String(count), x + 48, 1122);
+    c.fillText(String(count), x + 48, 1122 + 2 * air);
     x += 88 + width(String(count));
   }
 
-  let y = 1184;
+  let y = 1184 + 3 * air;
   c.fillStyle = soft;
-  font(`500 27px ${TEXT}`);
-  for (const line of balance(t.beaten, room, 2, width)) {
+  font(small);
+  for (const line of beaten) {
     c.fillText(line, left, y);
     y += 35;
   }
   c.fillStyle = "#fff";
-  font(`italic 500 30px ${TEXT}`);
-  y += 22;
-  for (const line of balance(t.flavor, room, 2, width)) {
+  font(quote);
+  y += 22 + air;
+  for (const line of flavor) {
     c.fillText(line, left, y);
     y += 38;
   }
-  // The logo, as on the start screen, in a gap in the line.
-  font(`700 48px ${NAME}`);
+  // The logo, as on the start screen, in a gap in the line and of its metal.
+  font(`700 38px ${NAME}`);
   c.textAlign = "center";
   if ("letterSpacing" in c) c.letterSpacing = "-1px";
-  const gap = width("Frontz") + 44;
+  const long = width("Frontz");
+  const tall = c.measureText("F").actualBoundingBoxAscent;
+  const gap = long + 44;
   c.fillStyle = "#000";
   c.fillRect((W - gap) / 2, H - EDGE - 6, gap, 12);
-  c.fillStyle = "#fff";
-  c.fillText("Frontz", W / 2, H - EDGE + 8);
+  const metal = LOGO[t.tier];
+  const [x0, y0] = [(W - long) / 2 - 10, H - EDGE - tall / 2 - 10];
+  const shine = c.createLinearGradient(
+    x0,
+    y0,
+    x0 + long + 20,
+    y0 + (tall + 20) * 1.5,
+  );
+  metal?.forEach((color, i) =>
+    shine.addColorStop(i / (metal.length - 1), color),
+  );
+  c.fillStyle = metal ? shine : "#fff";
+  c.fillText("Frontz", W / 2, H - EDGE + tall / 2);
   c.restore();
 }
 
