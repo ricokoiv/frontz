@@ -464,7 +464,8 @@ export function story({
   canvas.height = STORY.height;
   const c = canvas.getContext("2d")!;
   c.drawImage(back, 0, 0);
-  c.fillStyle = "rgb(0 0 0 / 0.82)";
+  // Grey, not black: the card is black, and its corners have to show.
+  c.fillStyle = "rgb(50 52 60 / 0.82)";
   c.fillRect(0, 0, canvas.width, canvas.height);
   // Instagram's own buttons cover some 250 pixels above and below.
   const width = 880;
