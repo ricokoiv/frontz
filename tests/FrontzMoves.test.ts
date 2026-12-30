@@ -14,7 +14,9 @@ import {
   type StampedIntent,
   STREET_MOVE_MESSAGE,
   type StreetMove,
+  type StreetMoveNews,
 } from "@openfront/engine-api/Schemas";
+import { sewer } from "@openfront/engine-lib/game/Sewers";
 import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
 import type { Player } from "@openfront/engine/game/Game";
 import {
@@ -115,15 +117,36 @@ async function open(
   const play = (move: StreetMove, tile: number) => {
     const before = me.gold();
     turn({ type: "street_move", move, tile, troops: 100_000, clientID: ME });
-    // The move happens on the next tick, its attacks on the one after.
-    turn();
+    // They leave on the next tick.
     turn();
     // Income comes in meanwhile; the prices are far apart.
     return Math.round(Number(before - me.gold()) / 50_000) * 50_000;
   };
+  /** Until the crew has come up and its attack has begun: 30 seconds at most. */
+  const arrive = () => {
+    for (let i = 0; i < 305 && news().slice(-1)[0]?.stage === "left"; i++)
+      turn();
+    turn();
+    return news().slice(-1)[0];
+  };
+  /** What the player heard of their own visits. */
+  const news = () =>
+    told
+      .filter((e) => e.playerID === me.smallID())
+      .map((e) => e.params as StreetMoveNews)
+      .filter((n) => n.stage !== "coming" && n.stage !== "in");
   // Nations can't be attacked in the first five seconds.
   for (let i = 0; i < 60; i++) turn();
-  return { gr, game, me, foe: game.player(gangID(1)), play, turn, told };
+  return {
+    gr,
+    game,
+    me,
+    foe: game.player(gangID(1)),
+    play,
+    turn,
+    told,
+    arrive,
+  };
 }
 
 const post = (p: Player) => p.units(UnitType.DefensePost)[0].tile();
@@ -133,8 +156,8 @@ test("a street move costs more every time", async () => {
   const tile = foe.units(UnitType.City)[0].tile();
   // Looked up every time: the last move may have taken the one before.
   const spot = () => [...foe.borderTiles()][0];
-  expect(play("sleepers", tile)).toBe(100_000);
-  expect(play("sleepers", spot())).toBe(200_000);
+  expect(play("sleepers", tile)).toBe(500_000);
+  expect(play("sleepers", spot())).toBe(1_000_000);
   expect(me.streetMovesUsed()).toEqual([2]);
   const again = await createGameRunnerFromSnapshot(
     scriptedGameStart(),
@@ -159,45 +182,144 @@ test("a move the house rules leave out does nothing", async () => {
   expect(me.streetMovesUsed()).toEqual([0]);
 });
 
-test("sleepers take the building they surface at, unless it has a lookout", async () => {
+test("a visit takes the building it comes up at, unless it has a lookout", async () => {
   const open_ = await open(false);
   const city = open_.foe.units(UnitType.City)[0];
-  const had = open_.me.numTilesOwned();
   open_.play("sleepers", city.tile());
   // Ids, not players: a failed check would print the whole game.
+  expect(city.owner().id()).toBe(open_.foe.id());
+  const had = open_.me.numTilesOwned();
+  expect(open_.arrive()?.stage).toBe("out");
   expect(city.owner().id()).toBe(open_.me.id());
-  const sent = open_.me.outgoingAttacks().length;
-  expect(sent).toBeGreaterThan(0);
+  expect(open_.me.outgoingAttacks().length).toBeGreaterThan(0);
   expect(open_.me.numTilesOwned() - had).toBeGreaterThan(500);
 
   const watched = await open(true);
   const at = post(watched.foe);
   watched.play("sleepers", at + 10);
+  watched.arrive();
   expect(watched.me.streetMovesUsed()).toEqual([1]);
   // Close enough for a pocket, too far for an attack that just began.
   expect(watched.game.owner(at).id()).toBe(watched.foe.id());
+  const heard = watched.told.map((e) => e.params as StreetMoveNews);
+  expect(heard.filter((n) => n.stage === "in").map((n) => n.seen)).toEqual([1]);
+});
+
+test("the further a visit goes, the longer it takes", async () => {
+  const { game, me, foe, play, told } = await open(false);
+  const cfg = game.config();
+  const away = (t: number) =>
+    sewer(game, t, (n) => game.owner(n) === me)!.length - 1;
+  // Some will do: each may take a look at the whole city.
+  const tiles = [...foe.tiles()]
+    .filter((_, i) => i % 4999 === 0)
+    .map((t) => ({ t, d: away(t) }))
+    .sort((a, b) => a.d - b.d)
+    .map(({ t }) => t);
+  const times = [tiles[0], tiles[tiles.length - 1]].map((tile) => {
+    const left = cfg.visitTicks(away(tile));
+    play("sleepers", tile);
+    const n = told
+      .map((e) => e.params as StreetMoveNews)
+      .filter((n) => n.stage === "left")
+      .slice(-1)[0];
+    expect([n.tile, n.ticks]).toEqual([tile, left]);
+    expect(game.owner(n.from).id()).toBe(me.id());
+    return n.ticks;
+  });
+  expect(times[0]).toBeGreaterThanOrEqual(50);
+  expect(times[1]).toBeGreaterThan(times[0]);
+  expect(cfg.visitTicks(10_000)).toBe(300);
+});
+
+test("the sewers go around water, and end where it's all around", async () => {
+  const map = ["a..~b", "~~.~.", "c....", "~~~~~", "d...."].join("");
+  const grid = {
+    width: () => 5,
+    height: () => 5,
+    isLand: (t: number) => map[t] !== "~",
+  };
+  const from = (letter: string, to: number) =>
+    sewer(grid, to, (t) => map[t] === letter);
+  expect(from("a", 4)).toEqual([0, 1, 2, 7, 12, 13, 14, 9, 4]);
+  expect(from("d", 4)).toBeNull();
+  expect(from("a", 3)).toBeNull();
+
+  // Hong Kong: nobody gets across the harbour, and it costs nothing to try.
+  const { game, me, play } = await open(false, Difficulty.Easy, HARBOUR);
+  const mine = (t: number) => game.owner(t) === me;
+  const across = game
+    .players()
+    .filter((p) => p !== me)
+    .flatMap((p) => [...p.tiles()].filter((_, i) => i % 499 === 0))
+    .find((t) => sewer(game, t, mine) === null)!;
+  expect(across).toBeDefined();
+  expect(play("sleepers", across)).toBeLessThanOrEqual(0);
+  expect(me.streetMovesUsed()).toEqual([0]);
+});
+
+test("a crew with nobody to visit any more comes home", async () => {
+  const { game, me, foe, play, turn, arrive } = await open(false);
+  const tile = foe.units(UnitType.City)[0].tile();
+  const before = me.troops();
+  play("sleepers", tile);
+  const without = me.troops();
+  expect(before - without).toBeGreaterThan(0);
+  // Yours by the time they get there. A single block inside a rival's turf
+  // doesn't last, so it is taken again and again.
+  for (let i = 0; i < 305; i++) {
+    if (game.owner(tile) !== me) me.conquer(tile);
+    turn();
+  }
+  expect(arrive()?.stage).toBe("back");
+  expect(me.troops()).toBeGreaterThan(without + (before - without) * 0.9);
+  expect(me.outgoingAttacks()).toHaveLength(0);
+});
+
+test("a visit on its way carries on from a save", async () => {
+  const { gr, game, me, foe, play } = await open(false);
+  const tile = foe.units(UnitType.City)[0].tile();
+  play("sleepers", tile);
+  const again = await createGameRunnerFromSnapshot(
+    scriptedGameStart(),
+    gr.snapshot(),
+    ME,
+    files(),
+    () => {},
+  );
+  expect(game.owner(tile).id()).toBe(foe.id());
+  for (let turnNumber = 0; turnNumber < 305; turnNumber++) {
+    again.addTurn({ turnNumber, intents: [] });
+    again.executeNextTick();
+  }
+  expect(again.game.player(me.id()).sleeperCells().has(tile)).toBe(true);
 });
 
 test.each(["left alone", "after another attack", "hit back at"])(
-  "a surrounded sleeper pocket stands: %s",
+  "a surrounded pocket stands: %s",
   async (then) => {
-    const { gr, game, me, foe, turn } = await open(false);
+    const { gr, game, me, foe, turn, arrive } = await open(false);
     const inland = [...foe.tiles()].filter(
       (t, i) =>
         i % 97 === 0 &&
         [...game.circleSearch(t, 40)].every((n) => game.owner(n) === foe),
     );
-    const tile = inland[Math.floor(inland.length / 2)];
-    const troops = 50_000;
+    // The closest, so that it's still the rival's when they come up.
+    const border = [...me.borderTiles()].filter((_, i) => i % 20 === 0);
+    const away = (t: number) =>
+      Math.min(...border.map((b) => game.manhattanDist(b, t)));
+    const tile = inland.reduce((a, b) => (away(b) < away(a) ? b : a));
     turn({
       type: "street_move",
       move: "sleepers",
       tile,
-      troops,
+      troops: 50_000,
       clientID: ME,
     });
+    turn();
+    arrive();
     for (let i = 0; i < 10; i++) turn();
-    expect(me.sleeperCells().size).toBe(3);
+    expect([...me.sleeperCells()]).toEqual([tile]);
     if (then === "after another attack")
       turn({ type: "attack", targetID: foe.id(), troops: 1000, clientID: ME });
     if (then === "hit back at")
@@ -216,24 +338,34 @@ test.each(["left alone", "after another attack", "hit back at"])(
     expect(again.game.player(me.id()).sleeperCells()).toEqual(
       me.sleeperCells(),
     );
-    // Pockets that grew together stand while one middle does; with all of them
-    // taken, the rest is surrounded like any other ground.
-    for (const t of [...me.sleeperCells()]) foe.conquer(t);
+    // With its middle taken, the rest is surrounded like any other ground.
+    foe.conquer(tile);
     expect(me.sleeperCells().size).toBe(0);
     for (let i = 0; i < 45; i++) turn();
     expect(game.owner(tile + 3).id()).toBe(foe.id());
   },
 );
 
-test("whoever a move is aimed at is told who and where", async () => {
-  const { me, foe, play, told } = await open(false);
+test("the rival hears roughly where, and who only once they're up", async () => {
+  const { game, me, foe, play, told, arrive } = await open(false);
   told.length = 0;
   const tile = foe.units(UnitType.City)[0].tile();
   play("sleepers", tile);
-  const mine = told.filter((e) => e.params?.by === me.displayName());
-  expect(mine.map((e) => [e.playerID, e.params?.move, e.params?.tile])).toEqual(
-    [[foe.smallID(), "sleepers", tile]],
-  );
+  arrive();
+  const heard = told
+    .filter((e) => e.playerID === foe.smallID())
+    .map((e) => e.params as StreetMoveNews);
+  const coming = heard.find((n) => n.stage === "coming")!;
+  expect(Object.keys(coming).sort()).toEqual(["stage", "ticks", "x", "y"]);
+  expect(
+    Math.hypot(coming.x - game.x(tile), coming.y - game.y(tile)),
+  ).toBeLessThan(game.config().visitWarning());
+  expect(heard).toContainEqual({
+    stage: "in",
+    name: me.displayName(),
+    tile,
+    seen: 0,
+  });
 });
 
 test.each([
@@ -241,12 +373,13 @@ test.each([
   [Difficulty.Impossible, true],
 ])("rivals on %s play street moves: %s", async (difficulty, plays) => {
   const { game, me, turn } = await open(false, difficulty);
-  for (let i = 0; i < 1200; i++) turn();
-  const used = game
-    .allPlayers()
-    .filter((p) => p !== me)
-    .flatMap((p) => p.streetMovesUsed());
-  expect(used.some((n) => n > 0)).toBe(plays);
+  const used = () =>
+    game
+      .allPlayers()
+      .some((p) => p !== me && p.streetMovesUsed().some((n) => n > 0));
+  // They buy other things first, so it takes them a few minutes.
+  for (let i = 0; i < 3000 && !used(); i++) turn();
+  expect(used()).toBe(plays);
 });
 
 test("aiming a raid tells whether a lawyer gets it called off", async () => {

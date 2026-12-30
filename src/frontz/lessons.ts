@@ -63,7 +63,7 @@ export const LESSONS: Lesson[] = [
 ];
 
 /** Only the player gets it: enough for every lesson's tool, and a mistake or two. */
-export const LESSON_CASH = 1_500_000;
+export const LESSON_CASH = 4_500_000;
 /** The share of the crew per attack that finishes the lesson about it. */
 export const LESSON_SHARE = 0.2;
 

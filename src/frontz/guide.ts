@@ -12,12 +12,12 @@ export const PRICES: Record<string, number> = {
   [UnitType.Factory]: 125_000,
   [UnitType.Port]: 125_000,
   [UnitType.DefensePost]: 50_000,
-  [UnitType.SAMLauncher]: 300_000,
-  [UnitType.MissileSilo]: 250_000,
-  raid: 150_000,
-  sleepers: 100_000,
+  [UnitType.SAMLauncher]: 1_500_000,
+  [UnitType.MissileSilo]: 1_000_000,
+  raid: 750_000,
+  sleepers: 500_000,
   speedboat: 250_000,
-  sweep: 1_000_000,
+  sweep: 5_000_000,
 };
 
 export interface Item {

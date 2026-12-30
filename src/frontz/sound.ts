@@ -434,6 +434,14 @@ const CUES = {
   siren() {
     siren(0.1);
   },
+  /** Manhole covers, not sitting still. */
+  rattle(pan: number) {
+    for (const at of [0, 0.07, 0.16, 0.42, 0.48]) {
+      tone(620, 0.16, 0.09, { at, to: 540, pan, wet: 0.5 }, "triangle");
+      tone(1430, 0.09, 0.05, { at, to: 1380, pan, wet: 0.5 });
+      hiss(2200, 0.04, 0.12, { at, pan });
+    }
+  },
   /** Doors go in. */
   raid(pan: number) {
     tone(95, 0.9, 0.6, { to: 34, pan, wet: 0.4 });

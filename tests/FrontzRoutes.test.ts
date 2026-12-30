@@ -1,4 +1,4 @@
-import { join, snap, straighten } from "../src/frontz/routes";
+import { corners, join, snap, straighten } from "../src/frontz/routes";
 
 const noRoad = () => false;
 
@@ -101,4 +101,39 @@ describe("a route next to a line", () => {
     expect(added[0][0]).toEqual({ x: 20, y: 0 });
     expect(added[0][added[0].length - 1]).toEqual({ x: 20, y: 6 });
   });
+});
+
+test("a way through the sewers stays dry, and is quick to work out", () => {
+  // A comb of inlets: up and down, 40 times over.
+  const isLand = (x: number, y: number) =>
+    Math.floor(x) % 4 !== 2 ||
+    Math.floor(y) === (Math.floor(x) % 8 === 2 ? 0 : 99);
+  const tiles: { x: number; y: number }[] = [];
+  let [x, y] = [0, 50];
+  const go = (tx: number, ty: number) => {
+    while (x !== tx || y !== ty) {
+      if (y !== ty) y += Math.sign(ty - y);
+      else x += Math.sign(tx - x);
+      tiles.push({ x: x + 0.5, y: y + 0.5 });
+    }
+  };
+  for (let i = 0; i < 40; i++) go(i * 4 + 3, i % 2 === 0 ? 0 : 99);
+  const from = performance.now();
+  const line = corners(tiles, isLand);
+  expect(performance.now() - from).toBeLessThan(1000);
+  expect([line[0], line[line.length - 1]]).toEqual([
+    tiles[0],
+    tiles[tiles.length - 1],
+  ]);
+  expect(line.length).toBeLessThan(tiles.length / 4);
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = [line[i - 1], line[i]];
+    for (let k = 0; k <= 200; k++) {
+      const x = a.x + ((b.x - a.x) * k) / 200;
+      const y = a.y + ((b.y - a.y) * k) / 200;
+      // It may clip the corner of a water tile, but never cross one.
+      const off = [-0.3, 0, 0.3];
+      expect(off.some((d) => isLand(x + d, y) || isLand(x, y + d))).toBe(true);
+    }
+  }
 });
