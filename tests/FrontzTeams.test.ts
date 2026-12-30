@@ -185,8 +185,8 @@ function idle(runner: Awaited<ReturnType<typeof open>>["runner"], n: number) {
   }
 }
 
-test("the house rules set the cash, the clock and the moves", async () => {
-  const { game, info } = await open(
+test("the house rules set the cash, the clock, the moves and the tribes", async () => {
+  const { game, info, runner, teams } = await open(
     "ffa",
     [undefined, undefined],
     {},
@@ -194,12 +194,18 @@ test("the house rules set the cash, the clock and the moves", async () => {
       minutes: 20,
       cash: 250_000,
       banned: ["raid", "sleepers"],
+      tribes: 200,
     },
   );
   const off = (u: UnitType) => game.config().isUnitDisabled(u);
   for (const p of game.allPlayers())
     if (p.type() !== PlayerType.Bot) expect(p.gold()).toBe(250_000n);
   expect(info.config.maxTimerValue).toBe(20);
+  runner.addTurn({ turnNumber: 0, intents: [] });
+  runner.executeNextTick();
+  runner.addTurn({ turnNumber: 1, intents: [] });
+  runner.executeNextTick();
+  expect(teams(PlayerType.Bot)).toHaveLength(200);
   expect(off(UnitType.AtomBomb)).toBe(true);
   expect([UnitType.HydrogenBomb, UnitType.MissileSilo].map(off)).toEqual([
     false,
@@ -213,6 +219,7 @@ test("the house rules set the cash, the clock and the moves", async () => {
       minutes: 0,
       cash: 0,
       banned: ["raid", "sweep"],
+      tribes: 20,
     },
   );
   expect(quiet.game.config().isUnitDisabled(UnitType.MissileSilo)).toBe(true);
@@ -237,7 +244,7 @@ test("alone the house rules count too, and time runs out for a gang", async () =
     undefined,
     [undefined],
     {},
-    { minutes: 1, cash: 250_000, banned: ["raid"] },
+    { minutes: 1, cash: 250_000, banned: ["raid"], tribes: 20 },
   );
   expect(info.config.gameType).toBe(GameType.Singleplayer);
   const [me] = game.allPlayers().filter((p) => p.type() === PlayerType.Human);

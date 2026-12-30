@@ -138,7 +138,7 @@ export function newGame(
       // The AI gangs even out the sides. Against the city they are all on one,
       // so there are only as many as players.
       nations: city ? players.length : "default",
-      bots: 20,
+      bots: rules.tribes,
       donateGold: true,
       donateTroops: true,
       infiniteGold: false,

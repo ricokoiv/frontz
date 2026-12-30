@@ -56,6 +56,7 @@ import {
   online,
   openLobby,
   type Rules,
+  STANDARD,
   savedRules,
   type Seat,
   type Shared,
@@ -132,6 +133,8 @@ const LEVELS: [Difficulty, string][] = [
 /** The house rules to pick from. */
 const MINUTES = [0, 10, 20, 30];
 const CASH = [0, 250_000, 1_000_000, 5_000_000];
+/** The last is what OpenFront starts with. */
+const TRIBES = [20, 100, 200, 400];
 /** Buildings first, then the moves aimed at a rival. Keys 1 to 9 and 0, in order. */
 const TOOLS = [
   { key: UnitType.City, text: "safehouse" },
@@ -844,6 +847,7 @@ async function begin(stage?: Stage, shared?: Shared, learning = false) {
         rules:
           config.maxTimerValue ||
           config.startingGold ||
+          config.bots !== STANDARD.tribes ||
           config.disabledUnits?.some((u) => u !== UnitType.MIRV) ||
           config.disabledStreetMoves?.length
             ? "custom"
@@ -2799,8 +2803,10 @@ const modeSelect = () => {
 const cashRule = (n: number) => cash(n).replace(".00", "");
 
 /** What the house rules change, in a line. */
-const rulesText = ({ minutes, cash, banned }: Rules) =>
+const rulesText = ({ minutes, cash, banned, tribes }: Rules) =>
   [
+    tribes !== STANDARD.tribes &&
+      translateText("frontz.rules_tribes_n", { n: tribes }),
     minutes > 0 && translateText("frontz.rules_minutes", { n: minutes }),
     cash > 0 &&
       translateText("frontz.rules_cash_from", { cash: cashRule(cash) }),
@@ -2850,6 +2856,10 @@ function matchFacts(m: Match) {
         : translateText("frontz.rules_no_limit"),
     ],
     ["rules_cash", start > 0 ? cashRule(start) : undefined],
+    [
+      "rules_tribes",
+      config.bots !== STANDARD.tribes ? `${config.bots}` : undefined,
+    ],
     ["info_banned", banned.map(nameOf).join(", ") || undefined],
   ];
   return facts
@@ -2892,6 +2902,15 @@ const doneButton = (sheet: string) =>
   </button>`;
 
 const rulesFields = () => html`
+  ${choices(
+    "tribes",
+    translateText("frontz.rules_tribes"),
+    TRIBES,
+    pick.rules.tribes,
+    String,
+    (tribes) => setRules({ tribes }),
+  )}
+  <p>${translateText("frontz.rules_tribes_does")}</p>
   ${choices(
     "minutes",
     translateText("frontz.rules_length"),

@@ -584,7 +584,12 @@ describe("Frontz lobby", () => {
     const t = table();
     const host = t.sit("host", "Host");
     const a = t.sit("a", "Alpha");
-    const rules = { minutes: 20, cash: 250_000, banned: ["raid" as const] };
+    const rules = {
+      minutes: 20,
+      cash: 250_000,
+      banned: ["raid" as const],
+      tribes: 200,
+    };
     host.lobby.set({
       name: "Host",
       color: 0,
@@ -598,6 +603,11 @@ describe("Frontz lobby", () => {
     expect(a.lobby.host).toBe(true);
     expect(a.lobby.rules).toEqual(rules);
     expect(savedRules({ ...rules, banned: ["tax"] })).toEqual(STANDARD);
+    // Saved before there was a choice of tribes.
+    expect(savedRules({ ...rules, tribes: undefined })).toEqual({
+      ...rules,
+      tribes: STANDARD.tribes,
+    });
   });
 
   it("passes on emojis", () => {
