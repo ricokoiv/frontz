@@ -628,7 +628,6 @@ flap-board .lower {
   font-size: 14px;
   font-weight: 700;
   background: var(--tile);
-  transition: background 0.12s;
 }
 @media (hover: hover) {
   .invite:hover {
@@ -669,7 +668,6 @@ flap-board .lower {
   font-size: 14px;
   line-height: 19px;
   background: var(--tile);
-  transition: background 0.12s;
 }
 @media (hover: hover) {
   .gang:hover {
@@ -900,7 +898,6 @@ flap-board .lower {
   white-space: nowrap;
   background: var(--faint);
   cursor: pointer;
-  transition: background 0.12s;
 }
 @media (hover: hover) {
   .sheet fieldset label:hover {
@@ -972,7 +969,6 @@ flap-board .lower {
   height: 100%;
   background: var(--soft);
   mask: var(--land) center / cover;
-  transition: background 0.12s;
 }
 #cities [aria-current="true"] i::before {
   background: var(--c);
@@ -1050,7 +1046,6 @@ flap-board .lower {
 .primary {
   background: var(--white);
   color: var(--black);
-  transition: background 0.12s;
 }
 @media (hover: hover) {
   .primary:hover {
@@ -1102,7 +1097,6 @@ flap-board .lower {
   width: 44px;
   height: 44px;
   background: var(--tile);
-  transition: background 0.12s;
 }
 .menu .icon svg {
   width: 20px;

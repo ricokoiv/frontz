@@ -200,7 +200,6 @@
   font-size: 14px;
   font-weight: 700;
   background: var(--tile);
-  transition: background 0.12s;
 }
 .menu .howto svg {
   display: none;
