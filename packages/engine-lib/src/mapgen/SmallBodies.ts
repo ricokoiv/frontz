@@ -1,10 +1,12 @@
 import {
   IMPASSABLE_BYTE,
+  isBridge,
   KIND,
   KIND_IMPASSABLE,
   KIND_LAND,
   KIND_WATER,
   LAND_BIT,
+  MAGNITUDE_MASK,
 } from "./TerrainBytes";
 
 /** A body of land or water removeSmallBodies replaced. */
@@ -155,4 +157,71 @@ export function removeSmallBodies(
     });
   }
   return removed;
+}
+
+/**
+ * Closes the half-size map `half` where it joins waters the w x h map
+ * `terrain` keeps apart, or boats would cross the thin land between them.
+ * Waters joined under a bridge are one. Returns the tiles that became land.
+ */
+export function keepWatersApart(
+  terrain: Uint8Array,
+  w: number,
+  h: number,
+  half: Uint8Array,
+): number[] {
+  const wet = terrain.map((b) => (isBridge(b) ? 0 : b));
+  const { label } = findBodies(wet, w, h, KIND_WATER);
+  const hw = w >> 1;
+  // Which water each half-size tile stands for, and how many of its tiles are.
+  const owner = new Int32Array(half.length).fill(-1);
+  const share = new Uint8Array(half.length);
+  const under = (t: number) => {
+    const s = 2 * Math.floor(t / hw) * w + 2 * (t % hw);
+    return [s, s + 1, s + w, s + w + 1];
+  };
+  const dry: number[] = [];
+  for (let t = 0; t < half.length; t++) {
+    if (KIND[half[t]] !== KIND_WATER) continue;
+    const ids = under(t).map((s) => label[s]);
+    for (const id of ids) {
+      const n = ids.filter((other) => other === id).length;
+      if (id !== -1 && n > share[t]) {
+        owner[t] = id;
+        share[t] = n;
+      }
+    }
+    if (owner[t] === -1) dry.push(t);
+  }
+  const around = (t: number) =>
+    [
+      t % hw > 0 ? t - 1 : -1,
+      t % hw < hw - 1 ? t + 1 : -1,
+      t - hw,
+      t + hw,
+    ].filter((n) => n >= 0 && n < half.length && KIND[half[n]] === KIND_WATER);
+  // Small islands taken off the half-size map go with a water beside them.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const t of dry) {
+      if (owner[t] !== -1) continue;
+      const beside = around(t).find((n) => owner[n] !== -1);
+      if (beside === undefined) continue;
+      owner[t] = owner[beside];
+      changed = true;
+    }
+  }
+  const closed: number[] = [];
+  for (let t = 0; t < half.length; t++) {
+    for (const n of around(t)) {
+      if (KIND[half[t]] !== KIND_WATER) break;
+      if (owner[n] === owner[t]) continue;
+      // The one with less water: it has land under it, or they would touch.
+      const shut = share[n] < share[t] ? n : t;
+      const land = under(shut).find((s) => KIND[wet[s]] !== KIND_WATER)!;
+      half[shut] = terrain[land] & (LAND_BIT | MAGNITUDE_MASK);
+      closed.push(shut);
+    }
+  }
+  return closed;
 }

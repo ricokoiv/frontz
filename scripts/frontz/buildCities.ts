@@ -383,6 +383,7 @@ for (const [key, city] of Object.entries(CITIES)) {
         display_name: city.name,
         categories: ["fictional"],
         description: city.blurb,
+        join_waters: city.joinWaters,
         custom_tribes: city.crews,
         nations: city.gangs.map((g) => ({
           name: g.name,

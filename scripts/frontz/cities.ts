@@ -20,6 +20,8 @@ export interface City {
   lowRise?: boolean;
   /** Leave breakwaters out: too thin for a tile, boats go right through them. */
   noBreakwaters?: boolean;
+  /** Let boats through thin land between two waters: the sea, cut by the map's edge. */
+  joinWaters?: boolean;
   blurb: string;
   gangs: { name: string; lat: number; lon: number }[];
   /** Names to show, where the map data has no quarters. */
@@ -177,6 +179,7 @@ export const CITIES: Record<string, City> = {
     country: "Estonia",
     lat: 59.439,
     lon: 24.7455,
+    joinWaters: true,
     blurb:
       "A walled old town in the middle of everything. Hard to take, harder to leave.",
     gangs: [

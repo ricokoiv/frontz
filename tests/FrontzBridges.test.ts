@@ -80,6 +80,63 @@ test.each([
   expect(crossed.size).toBeGreaterThan(0);
 });
 
+test.each([
+  ["frontztartu", GameMapType.FrontzTartu],
+  ["frontzfloripa", GameMapType.FrontzFloripa],
+  ["frontzpyongyang", GameMapType.FrontzPyongyang],
+  ["frontzistanbul", GameMapType.FrontzIstanbul],
+  ["frontzparnu", GameMapType.FrontzParnu],
+  ["frontznewyork", GameMapType.FrontzNewYork],
+  ["frontzhongkong", GameMapType.FrontzHongKong],
+  ["frontzmalta", GameMapType.FrontzMalta],
+  ["frontzrio", GameMapType.FrontzRio],
+  ["frontzseoul", GameMapType.FrontzSeoul],
+  ["frontzstockholm", GameMapType.FrontzStockholm],
+])("boats cross no land but bridges in %s", async (dir, map) => {
+  const { g, mini } = await load(dir, map);
+  type Map = typeof g;
+  const bodies = (m: Map, wet: (t: number) => boolean) => {
+    const body = new Int32Array(m.width() * m.height());
+    for (let t = 0, id = 0; t < body.length; t++) {
+      if (body[t] !== 0 || !wet(t)) continue;
+      body[t] = ++id;
+      const queue = [t];
+      for (let q = queue.pop(); q !== undefined; q = queue.pop())
+        for (const n of m.neighbors(q))
+          if (body[n] === 0 && wet(n)) {
+            body[n] = id;
+            queue.push(n);
+          }
+    }
+    return body;
+  };
+  const full = bodies(
+    g,
+    (t) => g.isWater(t) || g.magnitude(t) === BRIDGE_MAGNITUDE,
+  );
+  const half = bodies(mini, (t) => mini.isWater(t));
+  // Each water boats sail is one on the full map, and the other way round.
+  const waterOf = new Map<number, number>();
+  const partsOf = new Map<number, Set<number>>();
+  for (let y = 0; y < mini.height(); y++)
+    for (let x = 0; x < mini.width(); x++) {
+      const part = half[mini.ref(x, y)];
+      if (part === 0) continue;
+      const under = new Set(
+        [0, 1, 2, 3]
+          .map((i) => full[g.ref(2 * x + (i & 1), 2 * y + (i >> 1))])
+          .filter((id) => id !== 0),
+      );
+      // A tile over two waters belongs to one of them, told by its neighbours.
+      if (under.size !== 1) continue;
+      const [id] = under;
+      expect(waterOf.get(part) ?? id, `${2 * x}, ${2 * y}`).toBe(id);
+      waterOf.set(part, id);
+      partsOf.set(id, (partsOf.get(id) ?? new Set()).add(part));
+    }
+  expect([...partsOf.values()].filter((p) => p.size > 1)).toEqual([]);
+});
+
 test("boats go straight down a river", async () => {
   const { g, mini } = await load("frontzparnu", GameMapType.FrontzParnu);
   const boats = new MiniMapTransformer(

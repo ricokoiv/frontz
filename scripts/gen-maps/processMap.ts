@@ -67,7 +67,10 @@ export function processMap(log: Logger, name: string, isTest: boolean): string {
 
   let result: GeneratedMap;
   try {
-    result = generate(log, name, decodePNG(imageBuffer), !isTest);
+    result = generate(log, name, decodePNG(imageBuffer), {
+      removeSmall: !isTest,
+      joinWaters: manifest.join_waters === true,
+    });
   } catch (e) {
     throw new Error(
       `failed to generate map for ${name}: ${(e as Error).message}`,
@@ -162,7 +165,13 @@ export function processMap(log: Logger, name: string, isTest: boolean): string {
     );
   }
 
-  for (const key of ["$schema", "author", "description", "location"])
+  for (const key of [
+    "$schema",
+    "author",
+    "description",
+    "location",
+    "join_waters",
+  ])
     delete manifest[key];
   const mapDir = join(outputMapDir(isTest), name);
   mkdirSync(mapDir, { recursive: true });
@@ -177,7 +186,7 @@ function generate(
   log: Logger,
   name: string,
   image: ReturnType<typeof decodePNG>,
-  removeSmall: boolean,
+  options: { removeSmall: boolean; joinWaters: boolean },
 ): GeneratedMap {
   const width = image.width - (image.width % 4);
   const height = image.height - (image.height % 4);
@@ -190,9 +199,9 @@ function generate(
     );
   }
 
-  const result = generateMap(image, { removeSmall });
+  const result = generateMap(image, options);
 
-  if (removeSmall) {
+  if (options.removeSmall) {
     logRemoved(log, result.removed, KIND_LAND, "islands", MIN_ISLAND_SIZE);
     logRemoved(log, result.removed, KIND_WATER, "lakes", MIN_LAKE_SIZE);
     logRemoved(

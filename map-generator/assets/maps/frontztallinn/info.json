@@ -6,6 +6,7 @@
   "display_name": "Tallinn",
   "categories": ["fictional"],
   "description": "A walled old town in the middle of everything. Hard to take, harder to leave.",
+  "join_waters": true,
   "custom_tribes": [
     "Balti Jaam",
     "Kopli Trammid",

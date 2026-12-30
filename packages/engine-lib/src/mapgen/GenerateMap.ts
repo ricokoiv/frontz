@@ -1,5 +1,9 @@
 import { deriveTerrain } from "./DeriveTerrain";
-import { type RemovedBody, removeSmallBodies } from "./SmallBodies";
+import {
+  keepWatersApart,
+  type RemovedBody,
+  removeSmallBodies,
+} from "./SmallBodies";
 import {
   countLandTiles,
   downscaleTerrain,
@@ -46,11 +50,12 @@ export interface GeneratedMap {
  * The map generator: a map's terrain at full, 1/4 and 1/16 size and its
  * thumbnail from its image. The image is cropped to a multiple of 4 on
  * each side. With `removeSmall`, islands under 30 tiles (15 on map4x) and
- * lakes under 200 are removed.
+ * lakes under 200 are removed. Boats can't cross from one water to another
+ * unless `joinWaters`.
  */
 export function generateMap(
   image: MapImage,
-  options: { removeSmall: boolean },
+  options: { removeSmall: boolean; joinWaters?: boolean },
 ): GeneratedMap {
   const width = image.width - (image.width % 4);
   const height = image.height - (image.height % 4);
@@ -99,6 +104,7 @@ export function generateMap(
         elevation: elevation4x,
       })
     : [];
+  if (!options.joinWaters) keepWatersApart(terrain, width, height, terrain4x);
   deriveTerrain(terrain4x, w4, h4, { source: { terrain, width } });
 
   const w16 = w4 / 2;
