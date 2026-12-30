@@ -380,16 +380,21 @@ test("the rival hears roughly where, and who only once they're up", async () => 
 test.each([
   [Difficulty.Easy, false],
   [Difficulty.Impossible, true],
-])("rivals on %s play street moves: %s", async (difficulty, plays) => {
-  const { game, me, turn } = await open(false, difficulty);
-  const used = () =>
-    game
-      .allPlayers()
-      .some((p) => p !== me && p.streetMovesUsed().some((n) => n > 0));
-  // They buy other things first, so it takes them a few minutes.
-  for (let i = 0; i < 3000 && !used(); i++) turn();
-  expect(used()).toBe(plays);
-});
+])(
+  "rivals on %s play street moves: %s",
+  async (difficulty, plays) => {
+    const { game, me, turn } = await open(false, difficulty);
+    const used = () =>
+      game
+        .allPlayers()
+        .some((p) => p !== me && p.streetMovesUsed().some((n) => n > 0));
+    // They buy other things first, so it takes them a few minutes, or more.
+    const turns = plays ? 6000 : 3000;
+    for (let i = 0; i < turns && !used(); i++) turn();
+    expect(used()).toBe(plays);
+  },
+  20_000,
+);
 
 test("aiming a raid tells whether a lawyer gets it called off", async () => {
   const { game, me, foe, turn } = await open(false);

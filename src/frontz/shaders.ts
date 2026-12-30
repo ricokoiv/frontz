@@ -68,6 +68,15 @@ void main() {
     }
     c.b = d / 12.0;
   }
+  // A bridge, or a road along a quay, stands over the water: the same light.
+  if (kind == ${KIND.water})
+    for (int s = 1; s <= 7; s++) {
+      int n = int(texelFetch(uCity, max(p - ivec2(s, s / 2), ivec2(0)), 0).g * 255.0 + 0.5);
+      if (n == ${KIND.street} || n == ${KIND.avenue}) shade = 1.0;
+      // Straight down too, or one along the light would have none.
+      n = int(texelFetch(uCity, max(p - ivec2(0, (s + 1) / 2), ivec2(0)), 0).g * 255.0 + 0.5);
+      if (n == ${KIND.street} || n == ${KIND.avenue}) shade = 1.0;
+    }
   o = vec4(c.g, 0.0, c.b, shade);
 }`;
 
@@ -242,8 +251,9 @@ vec3 daylight(vec2 cp, vec4 b, int kind, vec3 gang, float owned, float mine, flo
   if (kind == ${KIND.water}) {
     float swell = noise(cp / 150.0 + uTime * 0.02) * 0.65 + noise(cp / 52.0 - uTime * 0.03) * 0.35;
     float ripple = smoothstep(0.62, 0.95, noise(vec2(cp.x * 0.10, cp.y * 0.55 + uTime * 0.5)));
-    return mix(vec3(0.70, 0.77, 0.82), vec3(0.74, 0.81, 0.85), swell)
+    vec3 water = mix(vec3(0.70, 0.77, 0.82), vec3(0.74, 0.81, 0.85), swell)
          + 0.05 * ripple * (1.0 - 0.7 * smoothstep(0.7, 1.8, D / uScale));
+    return water * (1.0 - 0.22 * b.a);
   }
   float tone;
   vec3 tint = vec3(1.0);
@@ -316,6 +326,7 @@ vec3 shade(vec2 cp) {
     col = mix(vec3(0.012, 0.024, 0.036), vec3(0.018, 0.034, 0.049), swell);
     col += vec3(0.016, 0.028, 0.036) * ripple;
     col += (near.rgb + wide.rgb) * 0.028 * (0.4 + 0.9 * ripple);
+    col *= 1.0 - 0.45 * b.a;
   } else if (kind == ${WALL}) {
     float up = floor(b.a * 255.0 + 0.5);
     // Floors are two pixels, bays three; whole floors stay lit in offices.

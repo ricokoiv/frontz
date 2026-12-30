@@ -26,17 +26,17 @@
   "id": "FrontzNewYork",
   "map": {
     "height": 900,
-    "num_land_tiles": 883629,
+    "num_land_tiles": 883190,
     "width": 1200
   },
   "map16x": {
     "height": 225,
-    "num_land_tiles": 53887,
+    "num_land_tiles": 53803,
     "width": 300
   },
   "map4x": {
     "height": 450,
-    "num_land_tiles": 218887,
+    "num_land_tiles": 218500,
     "width": 600
   },
   "name": "Frontz New York",

@@ -31,12 +31,12 @@
   },
   "map16x": {
     "height": 225,
-    "num_land_tiles": 65938,
+    "num_land_tiles": 65935,
     "width": 300
   },
   "map4x": {
     "height": 450,
-    "num_land_tiles": 264884,
+    "num_land_tiles": 264857,
     "width": 600
   },
   "name": "Frontz Tartu",

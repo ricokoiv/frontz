@@ -26,17 +26,17 @@
   "id": "FrontzStockholm",
   "map": {
     "height": 900,
-    "num_land_tiles": 874915,
+    "num_land_tiles": 874004,
     "width": 1200
   },
   "map16x": {
     "height": 225,
-    "num_land_tiles": 53274,
+    "num_land_tiles": 53079,
     "width": 300
   },
   "map4x": {
     "height": 450,
-    "num_land_tiles": 216765,
+    "num_land_tiles": 215979,
     "width": 600
   },
   "name": "Frontz Stockholm",

@@ -14,6 +14,19 @@ export const IMPASSABLE_MAGNITUDE = 31;
  * so it is taken as fast as the open ground beside it (magnitude 3).
  */
 export const ROAD_MAGNITUDE = 4;
+/**
+ * A road over water: land on the full map, so crews and vans cross it, and
+ * water on the smaller ones, where boats find their way, so they pass under.
+ */
+export const BRIDGE_MAGNITUDE = 5;
+/** The authored byte of a bridge. */
+export const BRIDGE_BYTE = LAND_BIT | BRIDGE_MAGNITUDE;
+/** Whether land of this magnitude is a road, bridges included. */
+export const isRoad = (magnitude: number) =>
+  magnitude === ROAD_MAGNITUDE || magnitude === BRIDGE_MAGNITUDE;
+/** Whether a terrain byte is a bridge's. */
+export const isBridge = (b: number) =>
+  (b & (LAND_BIT | MAGNITUDE_MASK)) === BRIDGE_BYTE;
 /** The authored byte of impassable terrain. */
 export const IMPASSABLE_BYTE = LAND_BIT | IMPASSABLE_MAGNITUDE;
 
@@ -35,8 +48,8 @@ export const KIND = Uint8Array.from({ length: 256 }, (_, b) => terrainKind(b));
 /**
  * The map generator's downscale (createMiniMap) of a map of width w: the
  * authored byte of the tile (mx, my) of the map half its size. Water if any
- * of its four tiles is, else impassable if any is, else land at the
- * elevation of the last, (1,1).
+ * of its four tiles is or is a bridge, else impassable if any is, else land at
+ * the elevation of the last, (1,1).
  */
 export function downscaledTile(
   terrain: Uint8Array,
@@ -45,10 +58,12 @@ export function downscaledTile(
   my: number,
 ): number {
   const s = 2 * my * w + 2 * mx;
-  const a = KIND[terrain[s]];
-  const b = KIND[terrain[s + w]];
-  const c = KIND[terrain[s + 1]];
-  const d = KIND[terrain[s + w + 1]];
+  const boats = (t: number) =>
+    isBridge(terrain[t]) ? KIND_WATER : KIND[terrain[t]];
+  const a = boats(s);
+  const b = boats(s + w);
+  const c = boats(s + 1);
+  const d = boats(s + w + 1);
   if (
     a === KIND_WATER ||
     b === KIND_WATER ||

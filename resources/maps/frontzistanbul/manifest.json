@@ -26,17 +26,17 @@
   "id": "FrontzIstanbul",
   "map": {
     "height": 900,
-    "num_land_tiles": 901035,
+    "num_land_tiles": 900336,
     "width": 1200
   },
   "map16x": {
     "height": 225,
-    "num_land_tiles": 55687,
+    "num_land_tiles": 55527,
     "width": 300
   },
   "map4x": {
     "height": 450,
-    "num_land_tiles": 224332,
+    "num_land_tiles": 223841,
     "width": 600
   },
   "name": "Frontz Istanbul",

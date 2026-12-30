@@ -1,4 +1,4 @@
-import { DETAIL } from "./cityLayer";
+import { DETAIL, KIND } from "./cityLayer";
 import type { Strip } from "./cityPixels";
 import { byLight, isDay } from "./day";
 import { BAKE, CARS, CITY, FULLSCREEN, GAP, RAID, TURF } from "./shaders";
@@ -35,6 +35,8 @@ export class CityRenderer {
   private raid!: WebGLProgram;
   private cars!: WebGLProgram;
   private city!: WebGLProgram;
+  /** A bit for each city pixel that is road. */
+  private roads = new Uint8Array();
   private uniforms = new Map<string, WebGLUniformLocation | null>();
   private tex!: Record<
     | "baked"
@@ -168,6 +170,7 @@ export class CityRenderer {
     const src = gl.createTexture();
     let width = 0;
     let height = 0;
+    let roads = new Uint8Array();
     this.loading++;
     try {
       for await (const s of strips) {
@@ -183,6 +186,12 @@ export class CityRenderer {
             );
           this.filter(gl.NEAREST, gl.NEAREST);
           gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+          roads = new Uint8Array(Math.ceil((width * height) / 8));
+        }
+        for (let i = 0, p = s.y * width; i < s.pix.length; i += 4, p++) {
+          const kind = s.pix[i + 1];
+          if (kind === KIND.street || kind === KIND.avenue)
+            roads[p >> 3] |= 1 << (p & 7);
         }
         gl.texSubImage2D(
           gl.TEXTURE_2D,
@@ -201,6 +210,7 @@ export class CityRenderer {
       await clear();
       if (!live()) return false;
       this.size(width, height);
+      this.roads = roads;
       const rows = Math.ceil(height / BAKES);
       for (let y = 0; y < height; y += rows) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -229,6 +239,12 @@ export class CityRenderer {
     this.setTerrain(new Uint8Array(this.w * this.h));
     this.setOwners(new Uint16Array(this.w * this.h));
     return true;
+  }
+
+  /** Whether a city pixel is road: DETAIL of them to a tile, on each axis. */
+  isRoad(px: number, py: number): boolean {
+    const p = py * this.w * DETAIL + px;
+    return (this.roads[p >> 3] & (1 << (p & 7))) !== 0;
   }
 
   /** Makes the textures that hold a city this large, in city pixels. */

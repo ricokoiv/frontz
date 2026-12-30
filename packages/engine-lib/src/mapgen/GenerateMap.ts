@@ -4,6 +4,7 @@ import {
   countLandTiles,
   downscaleTerrain,
   IMPASSABLE_BYTE,
+  isBridge,
   KIND,
   KIND_LAND,
   KIND_WATER,
@@ -66,12 +67,18 @@ export function generateMap(
       KIND_LAND,
       MIN_ISLAND_SIZE,
       { elevation },
-    ).concat(
-      removeSmallBodies(terrain, width, height, KIND_WATER, MIN_LAKE_SIZE, {
+    );
+    // A lake runs on under its bridges: a river's stretch between two of them
+    // is no small lake, and a pond's bridge goes with the pond.
+    const wet = terrain.map((b) => (isBridge(b) ? 0 : b));
+    removed = removed.concat(
+      removeSmallBodies(wet, width, height, KIND_WATER, MIN_LAKE_SIZE, {
         keepOcean: true,
         elevation,
       }),
     );
+    for (let t = 0; t < terrain.length; t++)
+      if (wet[t] !== 0) terrain[t] = wet[t];
   }
   deriveTerrain(terrain, width, height);
 

@@ -1,6 +1,6 @@
 import { GameMapSize, GameMapType } from "@openfront/engine-api/game/GameTypes";
 import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { ROAD_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
+import { isRoad as roadAt } from "@openfront/engine-lib/mapgen/TerrainBytes";
 import { AStarRail } from "@openfront/engine/pathfinding/algorithms/AStar.Rail";
 import fs from "fs";
 
@@ -33,8 +33,7 @@ test.each(CITIES)("vans keep to the roads of %s", async (dir, map) => {
     map4xBin: read("map4x.bin"),
   });
   const vans = new AStarRail(g);
-  const isRoad = (t: number) =>
-    g.isLand(t) && g.magnitude(t) === ROAD_MAGNITUDE;
+  const isRoad = (t: number) => g.isLand(t) && roadAt(g.magnitude(t));
   const homes: number[] = manifest.nations.map(
     (n: { coordinates: [number, number] }) => g.ref(...n.coordinates),
   );

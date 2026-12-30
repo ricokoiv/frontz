@@ -12,6 +12,7 @@ import {
   StreetMoves,
 } from "@openfront/engine-api/Schemas";
 import { sewer } from "@openfront/engine-lib/game/Sewers";
+import { BRIDGE_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
 import { SnapshotError } from "@openfront/engine-lib/snapshot/SnapshotType";
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, nothing, render, svg } from "lit";
@@ -1217,15 +1218,20 @@ function boatAt(me: PlayerView, sx: number, sy: number) {
   return found;
 }
 
-/** All the water you can get to from a tile without going ashore. */
+/**
+ * All the water you can get to from a tile without going ashore, as 1. The
+ * bridges on the way are 2: boats pass under them but can't stop there.
+ */
 function waterFrom(v: Match["view"], tile: number) {
   const water = new Uint8Array(v.width() * v.height());
   water[tile] = 1;
   const queue = [tile];
   for (let t = queue.pop(); t !== undefined; t = queue.pop())
     for (const n of v.neighbors(t)) {
-      if (water[n] === 1 || !v.isWater(n)) continue;
-      water[n] = 1;
+      if (water[n] !== 0) continue;
+      if (v.isWater(n)) water[n] = 1;
+      else if (v.magnitude(n) === BRIDGE_MAGNITUDE) water[n] = 2;
+      else continue;
       queue.push(n);
     }
   return water;

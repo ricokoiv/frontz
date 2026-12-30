@@ -1,4 +1,7 @@
-import { ROAD_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
+import {
+  BRIDGE_MAGNITUDE,
+  ROAD_MAGNITUDE,
+} from "@openfront/engine-lib/mapgen/TerrainBytes";
 /**
  * Turns OpenStreetMap data into Frontz cities:
  *  - map-generator/assets/maps/<id>/ : what `npm run gen-maps` makes the
@@ -23,6 +26,7 @@ import { encodePng, fillPolygon, type Pt, strokeLine } from "./raster";
 
 /** imageTerrain reads the blue of a tile as its magnitude, two steps each. */
 const ROAD_BLUE = 140 + ROAD_MAGNITUDE * 2;
+const BRIDGE_BLUE = 140 + BRIDGE_MAGNITUDE * 2;
 const W = TILES_W * DETAIL;
 const H = TILES_H * DETAIL;
 
@@ -234,6 +238,7 @@ function build(
   }
   // A region's widened roads run over the houses beside them, or those cut them.
   if (region) for (const r of roads) drawRoad(r, false);
+  const wet = kind.map((k) => +(k === KIND.water));
   for (const r of roads) if (r.bridge && !r.service) drawRoad(r, true);
   for (let i = 0; i < W * H; i++) if (kind[i] !== KIND.building) height[i] = 0;
 
@@ -244,6 +249,7 @@ function build(
   for (let ty = 0; ty < TILES_H; ty++)
     for (let tx = 0; tx < TILES_W; tx++) {
       let water = 0;
+      let under = 0;
       let built = 0;
       let road = 0;
       let tall = 0;
@@ -251,6 +257,7 @@ function build(
         for (let x = 0; x < DETAIL; x++) {
           const i = (ty * DETAIL + y) * W + tx * DETAIL + x;
           if (kind[i] === KIND.water) water++;
+          under += wet[i];
           if (kind[i] === KIND.building) built++;
           if (kind[i] === KIND.street || kind[i] === KIND.avenue) road++;
           tall = Math.max(tall, height[i]);
@@ -260,8 +267,16 @@ function build(
       land[t] = water * 2 > n ? 0 : 1;
       // A lane between two tiles covers half of each: that is still a road.
       const open = road * 3 >= n ? ROAD_BLUE : 146;
-      const blue =
-        land[t] === 0 ? 106 : built * 2 < n ? open : tall < towers ? 168 : 190;
+      const bridge = land[t] === 1 && under * 2 > n;
+      const blue = bridge
+        ? BRIDGE_BLUE
+        : land[t] === 0
+          ? 106
+          : built * 2 < n
+            ? open
+            : tall < towers
+              ? 168
+              : 190;
       terrain.fill(blue, t * 3, t * 3 + 3);
     }
 

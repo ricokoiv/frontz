@@ -26,17 +26,17 @@
   "id": "FrontzPyongyang",
   "map": {
     "height": 900,
-    "num_land_tiles": 958610,
+    "num_land_tiles": 956831,
     "width": 1200
   },
   "map16x": {
     "height": 225,
-    "num_land_tiles": 58350,
+    "num_land_tiles": 58036,
     "width": 300
   },
   "map4x": {
     "height": 450,
-    "num_land_tiles": 237476,
+    "num_land_tiles": 236491,
     "width": 600
   },
   "name": "Frontz Pyongyang",

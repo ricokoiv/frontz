@@ -1,5 +1,5 @@
 import { GameMap } from "@openfront/engine-api/game/GameMap";
-import { ROAD_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
+import { isRoad } from "@openfront/engine-lib/mapgen/TerrainBytes";
 import { DebugSpan } from "../../utilities/DebugSpan";
 import { PathFinder } from "../types";
 import { AStar, AStarAdapter } from "./AStar";
@@ -154,7 +154,7 @@ export class RailAdapter implements AStarAdapter {
 
   cost(from: number, to: number, prev?: number): number {
     let c = 1;
-    if (this.gameMap.magnitude(to) !== ROAD_MAGNITUDE) c += this.offRoadPenalty;
+    if (!isRoad(this.gameMap.magnitude(to))) c += this.offRoadPenalty;
 
     if (prev !== undefined) {
       const d1 = from - prev;

@@ -5,8 +5,12 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { maxHealthWithVeterancy } from "@openfront/engine-lib/game/Veterancy";
-import { ROAD_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
+import {
+  BRIDGE_MAGNITUDE,
+  isRoad as roadAt,
+} from "@openfront/engine-lib/mapgen/TerrainBytes";
 import type { GameView, PlayerView, UnitView } from "../client/view";
+import { DETAIL } from "./cityLayer";
 import { byLight } from "./day";
 import type { CityRenderer, Rgb } from "./render";
 import { join, type Point, snap, straighten } from "./routes";
@@ -95,7 +99,7 @@ function lay(view: GameView, tiles: number[], lines: Point[][]): Point[][] {
     laid.set(view, (known = new Map()));
   const isRoad = (x: number, y: number) => {
     const t = view.ref(Math.floor(x), Math.floor(y));
-    return view.isLand(t) && view.magnitude(t) === ROAD_MAGNITUDE;
+    return view.isLand(t) && roadAt(view.magnitude(t));
   };
   const route = tiles.map((t) => ({ x: view.x(t) + 0.5, y: view.y(t) + 0.5 }));
   return join(route, lines, isRoad, (part) => {
@@ -168,6 +172,9 @@ export interface Front {
   atMe: boolean;
   spots: { x: number; y: number }[];
 }
+
+/** Tiles to the side of a square of bridges. */
+const PATCH = 8;
 
 export class Labels {
   /** By attack id. */
@@ -716,7 +723,10 @@ export class Labels {
         const g = this.glide(u.id(), gx, gy, now);
         const [bx, by] = this.r.toScreen(g.x, g.y);
         const nose = Math.atan2(g.y - g.wy, g.x - g.wx);
-        this.speedboat(bx, by, nose, Math.max(12, s * 3), color);
+        const size = Math.max(12, s * 3);
+        this.underBridges(view, bx, by, size * 2.1, () =>
+          this.speedboat(bx, by, nose, size, color),
+        );
         if (u.id() === this.steered) {
           c.beginPath();
           c.arc(bx, by, Math.max(18, s * 4.5), 0, Math.PI * 2);
@@ -747,13 +757,10 @@ export class Labels {
         const raid = type === UnitType.TransportShip;
         const g = this.glide(u.id(), gx, gy, now);
         const [bx, by] = this.r.toScreen(g.x, g.y);
-        this.vehicle(
-          bx,
-          by,
-          Math.atan2(g.y - g.wy, g.x - g.wx),
-          Math.max(raid ? 9 : 6, s * (raid ? 2.6 : 1.8)),
-          color,
-          true,
+        const nose = Math.atan2(g.y - g.wy, g.x - g.wx);
+        const size = Math.max(raid ? 9 : 6, s * (raid ? 2.6 : 1.8));
+        this.underBridges(view, bx, by, size * 1.3, () =>
+          this.vehicle(bx, by, nose, size, color, true),
         );
         if (raid && s > 1.6) {
           c.font = `700 13px "Satoshi", "Mona Sans Variable", sans-serif`;
@@ -1006,6 +1013,107 @@ export class Labels {
     g.at = now;
     this.glides.set(id, g);
     return g;
+  }
+
+  /** The bridges' city pixels, in squares of PATCH tiles that have any. */
+  private bridges = new Map<number, HTMLCanvasElement>();
+  private bridgesOf: GameView | null = null;
+  /** Where a boat near a bridge is drawn first, to cut it. */
+  private scratch = document.createElement("canvas").getContext("2d")!;
+
+  /** Once a match: cutting along the pixels themselves is slow. */
+  private findBridges(view: GameView) {
+    this.bridgesOf = view;
+    this.bridges.clear();
+    const [w, h] = [view.width(), view.height()];
+    const over = new Set<number>();
+    for (let t = 0; t < w * h; t++) {
+      if (view.magnitude(t) !== BRIDGE_MAGNITUDE || !view.isLand(t)) continue;
+      const [x, y] = [view.x(t), view.y(t)];
+      // Its edge runs through the tiles beside it.
+      for (let ty = Math.max(0, y - 1); ty <= Math.min(h - 1, y + 1); ty++)
+        for (let tx = Math.max(0, x - 1); tx <= Math.min(w - 1, x + 1); tx++)
+          over.add(view.ref(tx, ty));
+    }
+    for (const t of over) {
+      const [x, y] = [view.x(t), view.y(t)];
+      const key = Math.floor(y / PATCH) * w + Math.floor(x / PATCH);
+      let patch = this.bridges.get(key);
+      if (patch === undefined) {
+        patch = document.createElement("canvas");
+        patch.width = patch.height = PATCH * DETAIL;
+        this.bridges.set(key, patch);
+      }
+      const c = patch.getContext("2d")!;
+      for (let i = 0; i < DETAIL * DETAIL; i++) {
+        const [px, py] = [i % DETAIL, Math.floor(i / DETAIL)];
+        if (this.r.isRoad(x * DETAIL + px, y * DETAIL + py))
+          c.fillRect(
+            (x % PATCH) * DETAIL + px,
+            (y % PATCH) * DETAIL + py,
+            1,
+            1,
+          );
+      }
+    }
+  }
+
+  /**
+   * Draws a boat, which reaches no further than `reach` pixels from its spot,
+   * faintly where a bridge covers it. The bridge is on the canvas below this
+   * one, so it shows where the boat is cut out.
+   */
+  private underBridges(
+    view: GameView,
+    x: number,
+    y: number,
+    reach: number,
+    draw: () => void,
+  ) {
+    if (this.bridgesOf !== view) this.findBridges(view);
+    const patchOf = (sx: number, sy: number) =>
+      this.r.toWorld(sx, sy).map((p) => Math.floor(p / PATCH));
+    const [x0, y0] = patchOf(x - reach, y - reach);
+    const [x1, y1] = patchOf(x + reach, y + reach);
+    const near: [number, number, HTMLCanvasElement][] = [];
+    for (let py = Math.max(0, y0); py <= y1; py++)
+      for (let px = Math.max(0, x0); px <= x1; px++) {
+        const patch = this.bridges.get(py * view.width() + px);
+        if (patch !== undefined) near.push([px, py, patch]);
+      }
+    const away =
+      x + reach < 0 ||
+      y + reach < 0 ||
+      x - reach > this.canvas.clientWidth ||
+      y - reach > this.canvas.clientHeight;
+    if (away || near.length === 0) return draw();
+    const main = this.ctx;
+    const s = this.scratch;
+    const dpr = main.getTransform().a;
+    const snapped = (p: number) => Math.round(p * dpr) / dpr;
+    const [left, top] = [snapped(x - reach), snapped(y - reach)];
+    const side = Math.ceil(reach * 2 * dpr);
+    if (s.canvas.width < side) s.canvas.width = s.canvas.height = side;
+    s.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr);
+    s.clearRect(left, top, side / dpr, side / dpr);
+    this.ctx = s;
+    draw();
+    this.ctx = main;
+    s.save();
+    s.globalCompositeOperation = "destination-out";
+    s.globalAlpha = 0.82;
+    s.imageSmoothingEnabled = false;
+    for (const [px, py, patch] of near) {
+      // On whole pixels, so no boat shows through between two.
+      const [l, t] = this.r.toScreen(px * PATCH, py * PATCH).map(snapped);
+      const [r, b] = this.r
+        .toScreen((px + 1) * PATCH, (py + 1) * PATCH)
+        .map(snapped);
+      s.drawImage(patch, l, t, r - l, b - t);
+    }
+    s.restore();
+    const on = side / dpr;
+    main.drawImage(s.canvas, 0, 0, side, side, left, top, on, on);
   }
 
   /** The police fly in. */
