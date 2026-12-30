@@ -183,14 +183,25 @@ int ownerOf(ivec2 t) {
   return int(texelFetch(uOwner, clamp(t, ivec2(0), textureSize(uOwner, 0) - 1), 0).r & 4095u);
 }
 
+float landAt(ivec2 t) {
+  return texelFetch(uTerrain, clamp(t, ivec2(0), textureSize(uTerrain, 0) - 1), 0).r > 0.0 ? 1.0 : 0.0;
+}
+
 // The gang holding a point, from the four nearest tiles by weight, so turf
 // edges run as curves and not as tile steps. lead is 0 on an edge, 1 inside.
+// Water has no say: a shore's or bridge's last pixels can lie in a water tile.
 int ownerAt(vec2 t, out float lead) {
   vec2 f = t - 0.5;
   ivec2 i = ivec2(floor(f));
   f = fract(f);
   ivec4 id = ivec4(ownerOf(i), ownerOf(i + ivec2(1, 0)), ownerOf(i + ivec2(0, 1)), ownerOf(i + 1));
+  lead = 1.0;
+  if (id == ivec4(id.x)) return id.x;
   vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+  vec4 dry = w * vec4(landAt(i), landAt(i + ivec2(1, 0)), landAt(i + ivec2(0, 1)), landAt(i + 1));
+  float all = dot(dry, vec4(1.0));
+  // The menu has turf before it has terrain.
+  if (all > 0.0) w = dry / all;
   int best = id.x;
   float most = -1.0;
   for (int k = 0; k < 4; k++) {
