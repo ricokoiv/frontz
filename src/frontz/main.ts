@@ -1761,7 +1761,7 @@ async function hover(sx: number, sy: number) {
           x: sx + 16,
           y: sy + 18,
           name: o.displayName(),
-          crew: `${crew(o.troops())} crew`,
+          crew: `${crew(o.troops())} / ${crew(v.config().maxTroops(o))} crew`,
           color: css(colorFor(o)),
         }
       : null;
@@ -1992,6 +1992,10 @@ input.addEventListener("pointermove", (e) => {
   clearTimeout(holdTimer);
   tip = null;
   glide = null;
+  if (card !== null) {
+    card = null;
+    paint();
+  }
   renderer.cam.x -= dx / renderer.cam.scale / pointers.size;
   renderer.cam.y -= dy / renderer.cam.scale / pointers.size;
 });
@@ -3339,8 +3343,8 @@ function hoverTip(m: Match) {
   if (tip === null || card !== null) return nothing;
   const p = tip.gang === undefined ? null : m.view.playerBySmallID(tip.gang);
   const list = p?.isPlayer() === true ? truceList(m, p) : nothing;
-  const rows = p?.isPlayer() === true ? p.allies().length + 1 : 3;
-  // What a building does can take three lines. Kept clear of the right edge and the dock.
+  const rows = p?.isPlayer() === true ? p.allies().length + 2 : 3;
+  // What a building does can take three lines, a long name and its crew two. Kept clear of the right edge and the dock.
   return html`<div
     class="tip"
     style="left:min(${tip.x}px, 100vw - 230px);top:min(${tip.y}px, 100vh - var(--dock) - ${36 + rows * 18}px);--c:${tip.color}"
@@ -3866,7 +3870,9 @@ function rivalCard(m: Match, me: PlayerView) {
         p.isPlayer()
           ? html`<dl>
                 <dt>Crew</dt>
-                <dd class="num">${crew(p.troops())}</dd>
+                <dd class="num">
+                  ${crew(p.troops())} / ${crew(m.view.config().maxTroops(p))}
+                </dd>
                 <dt>${say("cash_owned")}</dt>
                 <dd class="num">${cash(p.gold())}</dd>
                 <dt>City held</dt>
