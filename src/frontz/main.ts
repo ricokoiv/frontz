@@ -3899,7 +3899,7 @@ function sideOf(m: Match, id: number) {
   const p = m.view.playerBySmallID(id);
   return p.isPlayer()
     ? { name: findable(p), c: css(colorFor(p)) }
-    : { name: "open blocks", c: "#8a8a8a" };
+    : { name: "open areas", c: "#8a8a8a" };
 }
 
 /** Who is attacking you, for as long as they are. Nothing to press, so it's news. */
@@ -4152,7 +4152,7 @@ function rivalCard(m: Match, me: PlayerView) {
     });
   const title = p.isPlayer()
     ? p.displayName()
-    : translateText("frontz.open_blocks");
+    : translateText("frontz.open_areas");
   return html`<section
     class="card ${card.side} ${before === null ? "" : "aside"}"
     style="left:${card.x}px;top:${card.y}px;--c:${p.isPlayer() ? css(colorFor(p)) : "var(--soft)"}"
@@ -4271,7 +4271,7 @@ function hint(m: Match) {
       : html`<section class="hint">
           <h2>Pick your corner</h2>
           <p>
-            ${touch.matches ? "Tap" : "Click"} any block to start there.
+            ${touch.matches ? "Tap" : "Click"} any area to start there.
             ${
               m.shared === undefined
                 ? "The dots are your rivals."
