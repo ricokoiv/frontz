@@ -44,12 +44,13 @@ export const ICONS: Partial<Record<string, string>> = {
   boat: "M3.500 15h17l-2.500 4.500H6zM11.500 15V4l6 7.500h-6",
   help: "M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M3 19.500a6 6 0 0 1 12 0M18.500 8v6M15.500 11h6",
   cash: "M3 7h18v10H3zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5",
-  // Struck through.
-  betray: `${HANDSHAKE}M3 21 21 3`,
+  // The truce's heart, broken: a line across the handshake can't be read this small.
+  betray:
+    "M12 4.5C10.8426 3.5459 9.5 3 8 3C4.6862 3 2 5.5743 2 8.75C2 13.75 7.4376 17.1033 12 21C16.5624 17.1033 22 13.75 22 8.75C22 5.5743 19.3138 3 16 3C14.5 3 13.1574 3.5459 12 4.5L9.5 9l5 3.500-2.500 4",
   truce: HANDSHAKE,
-  // The cash, struck through.
+  // The cash, with a corner cut out for a cross.
   embargo:
-    "M3 7h18v10H3zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M3 21 21 3",
+    "M21 11V5H3v10h9.500M12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M16 14l5.500 5.500M21.500 14l-5.500 5.500",
 };
 const paths = new Map<string, Path2D>();
 /** What stands on the map: the plain icons, with a theme's own on top. */

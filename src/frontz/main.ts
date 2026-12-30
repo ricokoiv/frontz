@@ -1,5 +1,6 @@
 import {
   AllPlayers,
+  HumansVsNations,
   PlayerType,
   TerrainType,
   UnitType,
@@ -2807,6 +2808,50 @@ const rulesText = ({ minutes, cash, banned }: Rules) =>
     .filter(Boolean)
     .join(" · ") || translateText("frontz.rules_standard");
 
+/**
+ * What this match is, for data-facts. From the match: a saved one can differ
+ * from the picks. House rules are only there where they change something.
+ */
+function matchFacts(m: Match) {
+  const { config } = m.info;
+  const mode = (Object.keys(MODES) as Mode[]).find((k) =>
+    k === "city"
+      ? config.playerTeams === HumansVsNations
+      : MODES[k] === (config.playerTeams ?? 0),
+  );
+  const minutes = config.maxTimerValue ?? 0;
+  const start = config.startingGold ?? 0;
+  const banned = TOOLS.filter(
+    (t) => (MOVES as readonly string[]).includes(t.key) && !allowed(t, m),
+  );
+  const facts: [string, string | undefined][] = [
+    ["info_city", pick.city.name],
+    [
+      "info_mode",
+      m.shared && mode ? translateText(`frontz.mode_${mode}`) : undefined,
+    ],
+    ["menu_level", LEVELS.find(([l]) => l === config.difficulty)?.[1]],
+    [
+      "info_goal",
+      translateText("frontz.info_goal_is", {
+        goal: m.view.config().percentageTilesOwnedToWin(0),
+      }),
+    ],
+    [
+      "rules_length",
+      minutes > 0
+        ? translateText("frontz.rules_minutes", { n: minutes })
+        : translateText("frontz.rules_no_limit"),
+    ],
+    ["rules_cash", start > 0 ? cashRule(start) : undefined],
+    ["info_banned", banned.map(nameOf).join(", ") || undefined],
+  ];
+  return facts
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => `${translateText(`frontz.${key}`)}\t${value}`)
+    .join("\n");
+}
+
 /** The house rules: the host changes them, the others read them. */
 const rulesLine = () => {
   const words = rulesText(lobby!.rules);
@@ -3445,15 +3490,17 @@ function hoverTip(m: Match) {
   </div>`;
 }
 
-/** What a gang holds, or all gangs of a side: turf, cash, the crew it has room for and how full that is. */
+/** What a gang holds, or all gangs of a side: turf, cash, the crew it has room for, the crew it has and how full that is. */
 const holdings = (m: Match, gangs: PlayerView[]) => {
   const sum = (of: (p: PlayerView) => number) =>
     gangs.reduce((total, p) => total + of(p), 0);
   const max = sum((p) => m.view.config().maxTroops(p));
-  const full = Math.min(1, sum((p) => p.troops()) / Math.max(1, max));
+  const now = sum((p) => p.troops());
+  const full = Math.min(1, now / Math.max(1, max));
   return html`<span class="num held">${percent(sum((p) => m.share(p)))}</span>
     <span class="num more">${cash(sum((p) => Number(p.gold())))}</span>
     <span class="num more">${crew(max)}</span>
+    <span class="num more">${crew(now)}</span>
     <span
       class="num more full"
       data-tip=${translateText("frontz.crew")}
@@ -3502,6 +3549,7 @@ function standings(m: Match) {
       <span class="held">${translateText("frontz.standings_owned")}</span>
       <span class="more">${say("cash_owned")}</span>
       <span class="more">${translateText("frontz.standings_max_crew")}</span>
+      <span class="more">${translateText("frontz.crew")}</span>
       <button
         aria-expanded=${!folded}
         aria-label=${foldText}
@@ -3582,7 +3630,7 @@ function slot(t: Tool, me: PlayerView) {
   const short = cost !== undefined && me.gold() < cost;
   const needs =
     lacking !== null
-      ? say(`tool_needs_${lacking}`, { name: nameOf(t) })
+      ? say(`tool_needs_${lacking}`)
       : short
         ? translateText("frontz.tool_short", { cash: cash(cost - me.gold()) })
         : "";
@@ -3614,7 +3662,7 @@ function slot(t: Tool, me: PlayerView) {
     <span class="about" aria-hidden="true">
       <strong>${nameOf(t)}</strong><kbd>${keyOf(t)}</kbd>
       <span>${doesOf(t)}.</span>
-      ${needs === "" ? nothing : html`<em>${needs}.</em>`}
+      ${needs === "" ? nothing : html`<em class="needs">${needs}.</em>`}
       ${touch.matches && building === t ? html`<em>${translateText(`frontz.hint_${whereTo(t)}_touch`)}</em>` : nothing}
     </span>
   </button>`;
@@ -4193,7 +4241,8 @@ function hud(m: Match) {
       }
       <time
         class="num"
-        data-tip=${m.timeLeft === null ? nothing : translateText("frontz.time_left")}
+        data-tip=${translateText("frontz.info")}
+        data-facts=${matchFacts(m)}
         >${matchClock(m)}</time
       >
       ${

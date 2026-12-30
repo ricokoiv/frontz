@@ -1,6 +1,7 @@
 // Tooltips. Anything with data-tip="Text" gets one, on hover and on keyboard
 // focus; data-keys="T Space" adds the keys that do the same, and data-about="More"
-// a description under it. Fingers get none.
+// a description under it, and data-facts a table: a line each, "Label<tab>Value".
+// Fingers get none.
 // ponytail: interestfor and CSS anchors do this natively once Safari and Firefox have both.
 
 const GAP = 6;
@@ -40,6 +41,18 @@ function show(at: HTMLElement) {
     const about = document.createElement("p");
     about.textContent = at.dataset.about;
     el.append(about);
+  }
+  if (at.dataset.facts) {
+    const facts = document.createElement("dl");
+    for (const line of at.dataset.facts.split("\n")) {
+      const [label, value] = line.split("\t");
+      const dt = document.createElement("dt");
+      const dd = document.createElement("dd");
+      dt.textContent = label;
+      dd.textContent = value;
+      facts.append(dt, dd);
+    }
+    el.append(facts);
   }
   at.setAttribute("aria-describedby", el.id);
   el.showPopover();
