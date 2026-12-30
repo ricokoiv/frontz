@@ -74,10 +74,10 @@ export async function load(slot: Slot): Promise<Save | null> {
     decodeURIComponent(r.headers.get("meta")!),
   );
   const meta = readVersioned(META, { v, d });
-  // Hong Kong was redrawn before saves kept their map.
+  // Every city but Tallinn was redrawn since saves without their map.
   if (
     meta.map === undefined
-      ? meta.city === "hongkong"
+      ? meta.city !== "tallinn"
       : meta.map !== mapOf(meta.city)
   )
     throw new SnapshotError("The map has changed since this save");

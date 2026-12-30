@@ -25,7 +25,7 @@ export const CITIES: CityDef[] = [
       url: "https://cdn.treraadio.ee/parnu",
     },
     blurb:
-      "The whole town, beach to bog, split by one river. No bridges: cross by boat or hold your bank.",
+      "The whole town, beach to bog, split by one river. Hold the bridges, or cross by boat.",
   },
   {
     key: "tartu",

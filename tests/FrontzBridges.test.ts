@@ -22,6 +22,7 @@ async function load(dir: string, map: GameMapType) {
 
 test.each([
   ["frontznewyork", GameMapType.FrontzNewYork],
+  ["frontzparnu", GameMapType.FrontzParnu],
   ["frontztartu", GameMapType.FrontzTartu],
   ["frontzistanbul", GameMapType.FrontzIstanbul],
   ["frontzstockholm", GameMapType.FrontzStockholm],

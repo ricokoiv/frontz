@@ -202,8 +202,7 @@ function build(
         width,
         major: MAJOR.has(cls),
         service: cls === "service",
-        // Not a bridge: drawn like any road, so it stops at the water.
-        bridge: !city.noBridges && (tag(e, "bridge") ?? "no") !== "no",
+        bridge: (tag(e, "bridge") ?? "no") !== "no",
       };
     })
     .sort((a, b) => a.width - b.width);

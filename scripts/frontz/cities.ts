@@ -16,8 +16,6 @@ export interface City {
   metresPerTile?: number;
   /** A town of houses: apartment blocks from 14 m count as its towers. */
   lowRise?: boolean;
-  /** Leaves its bridges out: they are land, so no boat gets past one. */
-  noBridges?: boolean;
   blurb: string;
   gangs: { name: string; lat: number; lon: number }[];
   /** Names to show, where the map data has no quarters. */
@@ -219,9 +217,8 @@ export const CITIES: Record<string, City> = {
     lon: 24.5278,
     metresPerTile: 9.4,
     lowRise: true,
-    noBridges: true,
     blurb:
-      "The whole town, beach to bog, split by one river. No bridges: cross by boat or hold your bank.",
+      "The whole town, beach to bog, split by one river. Hold the bridges, or cross by boat.",
     gangs: [
       { name: "Kesklinna Klubi", lat: 58.3847, lon: 24.5012 },
       { name: "Rannarajooni Ring", lat: 58.3765, lon: 24.4993 },

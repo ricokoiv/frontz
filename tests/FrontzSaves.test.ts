@@ -134,9 +134,18 @@ test("a save from before its map was redrawn is refused", async () => {
   const old = JSON.parse(fs.readFileSync(`${DIR}/${kept[0]}`, "utf8"));
   put(JSON.stringify({ ...old, map: "/assets/old.bin" }), new Uint8Array());
   await expect(load("match")).rejects.toThrow("map has changed");
-  put(JSON.stringify({ ...old, city: "hongkong" }), new Uint8Array());
+  // The first saves didn't say which map they were on.
+  const first = { ...old };
+  delete first.map;
+  put(JSON.stringify(first), new Uint8Array());
   await expect(load("match")).rejects.toThrow("map has changed");
-  await save("match", { ...old, city: "hongkong", snapshot: new Uint8Array() });
+  put(JSON.stringify({ ...first, city: "tallinn" }), new Uint8Array());
+  expect((await load("match"))?.city).toBe("tallinn");
+  await save("match", {
+    ...first,
+    city: "hongkong",
+    snapshot: new Uint8Array(),
+  });
   expect((await load("match"))?.city).toBe("hongkong");
 });
 
