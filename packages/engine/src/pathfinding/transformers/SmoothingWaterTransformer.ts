@@ -10,6 +10,7 @@ const ENDPOINT_REFINEMENT_TILES = 50;
 const LOCAL_ASTAR_MAX_AREA = 100 * 100;
 const LOS_MIN_MAGNITUDE_PASS1 = 2;
 const LOS_MIN_MAGNITUDE_PASS2 = 3;
+const LOS_MIN_MAGNITUDE_PASS3 = 1;
 const MAGNITUDE_MASK = 0x1f;
 
 /**
@@ -17,6 +18,8 @@ const MAGNITUDE_MASK = 0x1f;
  * 1. Binary search LOS smoothing (avoids shallow water)
  * 2. Local A* refinement on endpoints (first/last N tiles)
  * 3. Binary search LOS smoothing again (farther from shore)
+ * 4. And once more, closer to it: most of a city's river is too near its
+ *    banks for the others, which left boats copying every bump in them
  */
 export class SmoothingWaterTransformer implements PathFinder<TileRef> {
   private readonly mapWidth: number;
@@ -61,6 +64,11 @@ export class SmoothingWaterTransformer implements PathFinder<TileRef> {
     // Pass 3: LOS smoothing again, farther from the shore
     smoothed = DebugSpan.wrap("smoother:los2", () =>
       this.losSmooth(smoothed, LOS_MIN_MAGNITUDE_PASS2),
+    );
+
+    // Pass 4: what is left of the wiggles, in narrow water
+    smoothed = DebugSpan.wrap("smoother:los3", () =>
+      this.losSmooth(smoothed, LOS_MIN_MAGNITUDE_PASS3),
     );
 
     return smoothed;

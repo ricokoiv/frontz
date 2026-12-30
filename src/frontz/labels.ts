@@ -755,7 +755,8 @@ export class Labels {
         type === UnitType.TradeShip
       ) {
         const raid = type === UnitType.TransportShip;
-        const g = this.glide(u.id(), gx, gy, now);
+        const on = this.onCourse(view, u);
+        const g = this.glide(u.id(), on?.x ?? gx, on?.y ?? gy, now);
         const [bx, by] = this.r.toScreen(g.x, g.y);
         const nose = Math.atan2(g.y - g.wy, g.x - g.wx);
         const size = Math.max(raid ? 9 : 6, s * (raid ? 2.6 : 1.8));
@@ -992,6 +993,32 @@ export class Labels {
       c.strokeStyle = css(PAPER);
       this.number(String(level), sx + size * 0.52, sy - size * 0.28, css(INK));
     }
+  }
+
+  /**
+   * Where a boat is on its route with the steps between tiles evened out: a
+   * line that is only a little slanted goes in long, low stairs, which the
+   * glide would follow. Null if it isn't on a route we know.
+   */
+  private onCourse(view: GameView, u: UnitView): Point | null {
+    const plan = view.motionPlans().get(u.id());
+    if (plan === undefined) return null;
+    const { path, startTick, ticksPerStep } = plan;
+    const at = Math.min(
+      path.length - 1,
+      Math.max(0, Math.floor((view.ticks() - startTick) / ticksPerStep)),
+    );
+    if (view.manhattanDist(path[at], u.tile()) > 3) return null;
+    // As far ahead as behind, so it leaves and lands where it should.
+    const reach = Math.min(10, at, path.length - 1 - at);
+    let x = 0;
+    let y = 0;
+    for (let i = at - reach; i <= at + reach; i++) {
+      x += view.x(path[i]);
+      y += view.y(path[i]);
+    }
+    const n = reach * 2 + 1;
+    return { x: x / n + 0.5, y: y / n + 0.5 };
   }
 
   /**

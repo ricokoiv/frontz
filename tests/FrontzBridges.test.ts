@@ -3,6 +3,7 @@ import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
 import { BRIDGE_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
 import { AStarWater } from "@openfront/engine/pathfinding/algorithms/AStar.Water";
 import { MiniMapTransformer } from "@openfront/engine/pathfinding/transformers/MiniMapTransformer";
+import { SmoothingWaterTransformer } from "@openfront/engine/pathfinding/transformers/SmoothingWaterTransformer";
 import fs from "fs";
 
 async function load(dir: string, map: GameMapType) {
@@ -77,4 +78,45 @@ test.each([
   expect(bridges).toBeGreaterThan(0);
   expect(shut).toBe(0);
   expect(crossed.size).toBeGreaterThan(0);
+});
+
+test("boats go straight down a river", async () => {
+  const { g, mini } = await load("frontzparnu", GameMapType.FrontzParnu);
+  const boats = new MiniMapTransformer(
+    new SmoothingWaterTransformer(new AStarWater(mini), mini),
+    g,
+    mini,
+  );
+  const river: number[] = [];
+  for (let x = 340; x < 700; x += 12)
+    for (let y = 420; y < 640; y += 6)
+      if (g.isWater(g.ref(x, y)) && mini.isWater(mini.ref(x >> 1, y >> 1)))
+        river.push(g.ref(x, y));
+  let turned = 0;
+  let gone = 0;
+  for (let i = 0; i < river.length; i++) {
+    const to = river[(i * 37 + (river.length >> 1)) % river.length];
+    if (g.manhattanDist(river[i], to) < 80) continue;
+    const path = boats.findPath(river[i], to)!;
+    gone += path.length;
+    // Averaged over a few tiles, as boats glide over the steps between them.
+    const at = (k: number) => {
+      const near = path.slice(Math.max(0, k - 6), k + 7);
+      const mean = (f: (t: number) => number) =>
+        near.reduce((sum, t) => sum + f(t), 0) / near.length;
+      return [mean((t) => g.x(t)), mean((t) => g.y(t))];
+    };
+    let last: number | null = null;
+    for (let k = 14; k < path.length; k += 14) {
+      const [a, b] = [at(k - 14), at(k)];
+      const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      const by = last === null ? 0 : heading - last;
+      turned += Math.abs(Math.atan2(Math.sin(by), Math.cos(by)));
+      last = heading;
+    }
+  }
+  const degrees = ((turned * 180) / Math.PI / gone) * 100;
+  expect(gone).toBeGreaterThan(1000);
+  // 36 before the last pass, 19 with it: the river bends too.
+  expect(degrees).toBeLessThan(27);
 });
