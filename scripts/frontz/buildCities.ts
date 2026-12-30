@@ -21,7 +21,7 @@ import {
   TILES_H,
   TILES_W,
 } from "./cities";
-import { bounds, loadCity, loadLand, type OsmElement } from "./fetchCity";
+import { frame, loadCity, loadLand, type OsmElement } from "./fetchCity";
 import { encodePng, fillPolygon, type Pt, strokeLine } from "./raster";
 
 /** imageTerrain reads the blue of a tile as its magnitude, two steps each. */
@@ -69,16 +69,23 @@ function build(
   cover: OsmElement[],
   sandy: boolean,
 ) {
-  const b = bounds(city);
+  const b = frame(city);
   const towers = city.lowRise ? 14 : 60;
   const PX_PER_M = DETAIL / scaleOf(city);
   const region = isRegion(city);
   // In a region a true-to-scale road would vanish: draw it most of a tile wide.
   const minRoad = region ? (0.75 * DETAIL) / PX_PER_M : 0;
-  const project = (lat: number, lon: number): Pt => [
-    ((lon - b.west) / (b.east - b.west)) * W,
-    ((b.north - lat) / (b.north - b.south)) * H,
-  ];
+  const turn = ((city.turn ?? 0) * Math.PI) / 180;
+  const project = (lat: number, lon: number): Pt => {
+    const x = ((lon - b.west) / (b.east - b.west)) * W;
+    const y = ((b.north - lat) / (b.north - b.south)) * H;
+    if (turn === 0) return [x, y];
+    const [dx, dy] = [x - W / 2, y - H / 2];
+    return [
+      W / 2 + dx * Math.cos(turn) + dy * Math.sin(turn),
+      H / 2 - dx * Math.sin(turn) + dy * Math.cos(turn),
+    ];
+  };
   const lines = (e: OsmElement): Pt[][] =>
     (e.type === "relation"
       ? (e.members ?? []).map((m) => m.geometry ?? [])
@@ -170,6 +177,28 @@ function build(
     ofKind((e) => tag(e, "natural") === "water"),
     KIND.water,
   );
+  if (city.noBreakwaters) {
+    // The coastline runs out and back round a breakwater. Along the coast, keep
+    // only land that a square of THIN pixels fits on.
+    const THIN = 7;
+    const wide = new Uint8Array(W * H);
+    for (let y = 0; y + THIN <= H; y++)
+      for (let x = 0, run = 0; x < W; x++) {
+        let dry = true;
+        for (let j = 0; dry && j < THIN; j++)
+          dry = kind[(y + j) * W + x] !== KIND.water;
+        run = dry ? run + 1 : 0;
+        if (run < THIN) continue;
+        for (let j = 0; j < THIN; j++) {
+          const end = (y + j) * W + x + 1;
+          wide.fill(1, end - THIN, end);
+        }
+      }
+    for (const l of coast)
+      strokeLine(l, THIN * 2, W, H, (i) => {
+        if (!wide[i]) kind[i] = KIND.water;
+      });
+  }
   const piers = ofKind((e) => tag(e, "man_made") === "pier");
   for (const e of piers) {
     const g = e.geometry ?? [];

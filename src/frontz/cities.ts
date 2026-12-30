@@ -19,7 +19,7 @@ export const CITIES: CityDef[] = [
     key: "parnu",
     mapId: "FrontzParnu",
     name: "Pärnu",
-    view: { x: 450, y: 390 },
+    view: { x: 390, y: 600 },
     radio: {
       name: "Tre Raadio Pärnu",
       url: "https://cdn.treraadio.ee/parnu",

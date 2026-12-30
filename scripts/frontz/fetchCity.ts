@@ -22,7 +22,8 @@ export interface OsmElement {
   }[];
 }
 
-export function bounds(city: City) {
+/** The map's four sides, before the city is turned. */
+export function frame(city: City) {
   const dLat = (TILES_H * scaleOf(city)) / 2 / 111_320;
   const dLon =
     (TILES_W * scaleOf(city)) /
@@ -33,6 +34,21 @@ export function bounds(city: City) {
     north: city.lat + dLat,
     west: city.lon - dLon,
     east: city.lon + dLon,
+  };
+}
+
+/** What to download: a turned map's corners reach past its frame. */
+function bounds(city: City) {
+  const { south, north, west, east } = frame(city);
+  const turn = ((city.turn ?? 0) * Math.PI) / 180;
+  const [cos, sin] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+  const tall = cos + (sin * TILES_W) / TILES_H;
+  const wide = cos + (sin * TILES_H) / TILES_W;
+  return {
+    south: city.lat - (city.lat - south) * tall,
+    north: city.lat + (north - city.lat) * tall,
+    west: city.lon - (city.lon - west) * wide,
+    east: city.lon + (east - city.lon) * wide,
   };
 }
 

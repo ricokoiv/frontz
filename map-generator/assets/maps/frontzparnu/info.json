@@ -31,35 +31,35 @@
   "nations": [
     {
       "name": "Kesklinna Klubi",
-      "coordinates": [435, 382]
+      "coordinates": [376, 628]
     },
     {
       "name": "Rannarajooni Ring",
-      "coordinates": [423, 480]
+      "coordinates": [437, 705]
     },
     {
       "name": "Vana-Pärnu Vennad",
-      "coordinates": [234, 373]
+      "coordinates": [227, 764]
     },
     {
       "name": "Ülejõe Grupp",
-      "coordinates": [333, 192]
+      "coordinates": [170, 566]
     },
     {
       "name": "Rääma Rahvas",
-      "coordinates": [600, 259]
+      "coordinates": [406, 425]
     },
     {
       "name": "Mai Kvartal",
-      "coordinates": [685, 541]
+      "coordinates": [665, 564]
     },
     {
       "name": "Raeküla Kutid",
-      "coordinates": [820, 712]
+      "coordinates": [881, 589]
     },
     {
       "name": "Tammiste Kompanii",
-      "coordinates": [824, 385]
+      "coordinates": [653, 355]
     }
   ]
 }

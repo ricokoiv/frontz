@@ -14,8 +14,12 @@ export interface City {
   lon: number;
   /** Ground covered by one tile. 4 unless the city needs more room. */
   metresPerTile?: number;
+  /** Degrees the map is turned to the left, where north up wastes room on sea. */
+  turn?: number;
   /** A town of houses: apartment blocks from 14 m count as its towers. */
   lowRise?: boolean;
+  /** Leave breakwaters out: too thin for a tile, boats go right through them. */
+  noBreakwaters?: boolean;
   blurb: string;
   gangs: { name: string; lat: number; lon: number }[];
   /** Names to show, where the map data has no quarters. */
@@ -212,11 +216,13 @@ export const CITIES: Record<string, City> = {
     id: "FrontzParnu",
     name: "Pärnu",
     country: "Estonia",
-    // The whole town, limit to limit: 8.9 by 8.3 km.
-    lat: 58.379,
-    lon: 24.5278,
+    // The whole town, limit to limit, turned so the coast runs along the bottom.
+    lat: 58.382,
+    lon: 24.547,
     metresPerTile: 9.4,
+    turn: 45,
     lowRise: true,
+    noBreakwaters: true,
     blurb:
       "The whole town, beach to bog, split by one river. Hold the bridges, or cross by boat.",
     gangs: [

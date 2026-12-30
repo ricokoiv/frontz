@@ -26,51 +26,51 @@
   "id": "FrontzParnu",
   "map": {
     "height": 900,
-    "num_land_tiles": 751038,
+    "num_land_tiles": 864160,
     "width": 1200
   },
   "map16x": {
     "height": 225,
-    "num_land_tiles": 46084,
+    "num_land_tiles": 53178,
     "width": 300
   },
   "map4x": {
     "height": 450,
-    "num_land_tiles": 186496,
+    "num_land_tiles": 214817,
     "width": 600
   },
   "name": "Frontz Parnu",
   "nations": [
     {
-      "coordinates": [435, 382],
+      "coordinates": [376, 628],
       "name": "Kesklinna Klubi"
     },
     {
-      "coordinates": [423, 480],
+      "coordinates": [437, 705],
       "name": "Rannarajooni Ring"
     },
     {
-      "coordinates": [234, 373],
+      "coordinates": [227, 764],
       "name": "Vana-Pärnu Vennad"
     },
     {
-      "coordinates": [333, 192],
+      "coordinates": [170, 566],
       "name": "Ülejõe Grupp"
     },
     {
-      "coordinates": [600, 259],
+      "coordinates": [406, 425],
       "name": "Rääma Rahvas"
     },
     {
-      "coordinates": [685, 541],
+      "coordinates": [665, 564],
       "name": "Mai Kvartal"
     },
     {
-      "coordinates": [820, 712],
+      "coordinates": [881, 589],
       "name": "Raeküla Kutid"
     },
     {
-      "coordinates": [824, 385],
+      "coordinates": [653, 355],
       "name": "Tammiste Kompanii"
     }
   ],
