@@ -518,3 +518,17 @@ test("rivals buy speedboats too", async () => {
   for (let i = 0; i < 3000 && !theirs(); i++) turn();
   expect(theirs()).toBe(true);
 });
+
+test("trade with a rival stops and starts again on your word", async () => {
+  const { me, foe, turn } = await open(true, Difficulty.Easy, HARBOUR);
+  const say = (action: "start" | "stop") => {
+    turn({ type: "embargo", targetID: foe.id(), action, clientID: ME });
+    turn();
+  };
+  expect(me.canTrade(foe)).toBe(true);
+  say("start");
+  expect(me.canTrade(foe)).toBe(false);
+  expect(foe.canTrade(me)).toBe(false);
+  say("stop");
+  expect(me.canTrade(foe)).toBe(true);
+});

@@ -11,9 +11,9 @@ import { byLight } from "./day";
 import type { CityRenderer, Rgb } from "./render";
 import { join, type Point, snap, straighten } from "./routes";
 
-// "handshake" from Lucide (lucide.dev), ISC, see LICENSE.lucide.
+// "heart-handshake-sharp" from Keyline Icons, like those in icons.ts.
 const HANDSHAKE =
-  "m11 17 2 2a1 1 0 1 0 3-3M14 14l2.5 2.5a1 1 0 1 0 3-3l-3.880-3.880a3 3 0 0 0-4.240 0l-.880.880a1 1 0 1 1-3-3l2.810-2.810a5.790 5.790 0 0 1 7.060-.870l.470.280a2 2 0 0 0 1.420.250L21 4M21 3l1 11h-2M3 3 2 14l6.500 6.500a1 1 0 1 0 3-3M3 4h8";
+  "M15.2071 13.2071L18 16M11.7064 15.707L14.7494 18.7441M12 4.5L9.3679 7.4611C8.5998 8.3253 8.6384 9.6384 9.4559 10.4559C10.3087 11.3087 11.6913 11.3087 12.5441 10.4559L13.6409 9.3591C14.4938 8.5062 15.7275 8.0622 16.857 8.4854C18.8195 9.2209 20.1118 10.559 20.5 12.5L20.5235 12.6177M12 4.5C10.8426 3.5459 9.5 3 8 3C4.6862 3 2 5.5743 2 8.75C2 13.75 7.4376 17.1033 12 21C16.5624 17.1033 22 13.75 22 8.75C22 5.5743 19.3138 3 16 3C14.5 3 13.1574 3.5459 12 4.5Z";
 
 export const ICONS: Partial<Record<string, string>> = {
   [UnitType.City]: "M4 12 12 5l8 7M6.5 10.5V19h11v-8.5M10.5 19v-4.5h3V19",
@@ -47,6 +47,9 @@ export const ICONS: Partial<Record<string, string>> = {
   // Struck through.
   betray: `${HANDSHAKE}M3 21 21 3`,
   truce: HANDSHAKE,
+  // The cash, struck through.
+  embargo:
+    "M3 7h18v10H3zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M3 21 21 3",
 };
 const paths = new Map<string, Path2D>();
 /** What stands on the map: the plain icons, with a theme's own on top. */
@@ -171,6 +174,8 @@ export class Labels {
   trips: Trip[] = [];
   /** The speedboat about to get its orders, or 0. */
   steered = 0;
+  /** What the tool under the pointer makes: while there are any, the rest fades. */
+  sought: UnitType | "sleepers" | null = null;
   /** Where each front's tags are drawn, on their way to its spots. */
   private tags = new Map<string, { x: number; y: number }[]>();
   private tagsAt = 0;
@@ -598,6 +603,13 @@ export class Labels {
     }
     c.setLineDash([]);
 
+    const { sought } = this;
+    const some =
+      sought === "sleepers"
+        ? this.trips.length > 0
+        : sought !== null && view.units(sought).length > 0;
+    const rest = some ? 0.2 : 1;
+    c.globalAlpha = rest;
     for (const [id, path] of this.routes)
       if (only === 0 || only === id)
         this.drawRoute(path, colors.get(id) ?? [200, 200, 200], false, true);
@@ -623,6 +635,7 @@ export class Labels {
       const y = view.y(tile) + 0.5;
       const color = colors.get(u.owner().smallID()) ?? [200, 200, 200];
       const type = u.type();
+      c.globalAlpha = type === sought ? 1 : rest;
       const icon = paths.get(type);
       if (icon !== undefined) {
         const wait = waitOf(u, view);
@@ -755,6 +768,7 @@ export class Labels {
         this.glides.delete(id);
       }
 
+    c.globalAlpha = rest;
     this.drawPulses(now);
     const linked = eyed === null ? new Set<number>() : this.truces(eyed);
     for (const p of view.playerViews()) {
@@ -810,11 +824,13 @@ export class Labels {
       c.lineWidth = Math.max(2, px * 0.12);
       c.font = `${p.type() === PlayerType.Bot ? 500 : 700} expanded ${px}px "Satoshi", "Mona Sans Variable", sans-serif`;
       this.text(p.displayName(), x, y, css(INK));
-      if (truce) {
-        const side = px * 1.25;
-        const left = x - c.measureText(p.displayName()).width / 2;
-        this.handshake(left - side * 0.7, y - px * 0.36, side);
-      }
+      const signs: string[] = [];
+      if (truce) signs.push("truce");
+      if (view.myPlayer()?.hasEmbargo(p) === true) signs.push("embargo");
+      const side = px * 1.25;
+      const left = x - c.measureText(p.displayName()).width / 2;
+      for (const [i, sign] of signs.entries())
+        this.sign(sign, left - side * (0.7 + i * 1.15), y - px * 0.36, side);
       if (emoji !== undefined) {
         c.font = `${Math.max(30, px * 1.6)}px sans-serif`;
         c.fillStyle = css(INK);
@@ -829,7 +845,9 @@ export class Labels {
     if (only === 0) this.drawFronts(now);
     if (only === 0) this.drawPayments(now, calm);
 
+    c.globalAlpha = sought === "sleepers" ? 1 : rest;
     if (only === 0) for (const t of this.trips) this.drawTrip(view, t);
+    c.globalAlpha = 1;
     if (ghost?.flight !== undefined) this.drawFlight(view, ghost.flight);
     if (ghost?.dig !== undefined) this.drawDig(ghost.dig);
     if (ghost !== null) {
@@ -876,14 +894,14 @@ export class Labels {
       c.arc(mx, my, 13, 0, Math.PI * 2);
       c.fillStyle = css(PAPER);
       c.fill();
-      this.handshake(mx, my, 16);
+      this.sign("truce", mx, my, 16);
     }
     return ids;
   }
 
-  private handshake(x: number, y: number, side: number) {
+  private sign(key: string, x: number, y: number, side: number) {
     const c = this.ctx;
-    const icon = paths.get("truce")!;
+    const icon = paths.get(key)!;
     c.save();
     c.translate(x - side / 2, y - side / 2);
     c.scale(side / 24, side / 24);
@@ -945,7 +963,7 @@ export class Labels {
     const size = this.plateSize();
     c.save();
     c.translate(sx, sy);
-    c.globalAlpha = faint ? 0.55 : 1;
+    if (faint) c.globalAlpha *= 0.55;
     c.beginPath();
     c.rect(-size / 2, -size / 2, size, size);
     c.fillStyle = css(PAPER);
@@ -1095,7 +1113,8 @@ export class Labels {
         size * 0.16,
       );
     }
-    c.fillStyle = css(INK);
+    // A van drives on turf of its own colour, so it needs a centre to stand out.
+    c.fillStyle = css(boat ? color : INK);
     c.fill();
     c.lineWidth = Math.max(1.5, size * 0.22);
     c.strokeStyle = css(color);

@@ -3551,6 +3551,7 @@ function standings(m: Match) {
             <span class="who">${p.displayName()}</span>
             ${p.isMe() ? html`<span class="you">${translateText("frontz.you")}</span>` : nothing}
             ${me?.isAlliedWith(p) === true ? html`<svg class="truce" viewBox="0 0 24 24" role="img" aria-label="Truce">${svg`<path d=${ICONS.truce!} />`}</svg>` : nothing}
+            ${me?.hasEmbargo(p) === true ? html`<svg class="truce" viewBox="0 0 24 24" role="img" aria-label=${translateText("frontz.trade_none")}>${svg`<path d=${ICONS.embargo!} />`}</svg>` : nothing}
             ${holdings(m, [p])}
           </button>
         </li>`;
@@ -3585,6 +3586,7 @@ function slot(t: Tool, me: PlayerView) {
   // aria-disabled, not disabled: the keyboard can still reach what it says.
   return html`<button
     type="button"
+    data-tool=${t.key}
     class="${building === t || asked === t ? "told" : ""} ${lights(t.key)}"
     style="--saved:${short ? (Number(me.gold()) / Number(cost)) * 100 : 100}%"
     aria-label=${[about, cost === undefined ? "" : cash(cost), needs].filter(Boolean).join(". ")}
@@ -3939,6 +3941,22 @@ function rivalCard(m: Match, me: PlayerView) {
       can: truce,
       run: () => m.send({ type: "allianceRequest", recipient: p.id() }),
     });
+  // The small crews have no docks or garages, and a side always trades.
+  const trader = p.isPlayer() && !mate && p.type() !== PlayerType.Bot;
+  const byMe = trader && me.hasEmbargoAgainst(p);
+  const byThem = trader && p.hasEmbargoAgainst(me);
+  if (trader)
+    options.push({
+      icon: byMe ? "cash" : "embargo",
+      text: translateText(byMe ? "frontz.trade_resume" : "frontz.trade_stop"),
+      can: true,
+      run: () =>
+        m.send({
+          type: "embargo",
+          targetID: p.id(),
+          action: byMe ? "stop" : "start",
+        }),
+    });
   const title = p.isPlayer()
     ? p.displayName()
     : translateText("frontz.open_blocks");
@@ -3961,6 +3979,14 @@ function rivalCard(m: Match, me: PlayerView) {
                 <dd class="num">${cash(p.gold())}</dd>
                 <dt>City held</dt>
                 <dd class="num">${percent(m.share(p))}</dd>
+                ${
+                  byMe || byThem
+                    ? html`<dt>${translateText("frontz.trade")}</dt>
+                        <dd>
+                          ${translateText(`frontz.trade_off_${byMe && byThem ? "both" : byMe ? "me" : "them"}`)}
+                        </dd>`
+                    : nothing
+                }
               </dl>
               ${truceList(m, p)}`
           : nothing
@@ -4525,6 +4551,12 @@ function frame(now: number) {
   if (Math.abs(want - renderer.survey) < 0.01) renderer.survey = want;
   labels.steered = steer?.id ?? 0;
   labels.trips = match?.trips ?? [];
+  // Asked every frame: a tool that goes away under the mouse never says so.
+  const over = touch.matches
+    ? null
+    : ui.querySelector<HTMLElement>(".builds button:hover");
+  const sought = TOOLS.find((t) => t.key === over?.dataset.tool);
+  labels.sought = sought === undefined ? null : (unitOf(sought) ?? "sleepers");
   const spot = renderer.spot;
   if (pointed !== 0) spot.id = pointed;
   spot.on = calm

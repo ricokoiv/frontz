@@ -59,7 +59,6 @@ const licences: Plugin = {
     // Their drawings are copied into the code, so they aren't among the packages.
     notices.push(
       `Keyline Icons\n\n${read("src/frontz/LICENSE.keyline-icons")}`,
-      `Lucide\n\n${read("src/frontz/LICENSE.lucide")}`,
     );
     this.emitFile({
       type: "asset",

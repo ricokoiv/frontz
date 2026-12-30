@@ -32,8 +32,7 @@ browsers connect directly.
   under the Open Database License too
   (https://opendatacommons.org/licenses/odbl/1-0/).
 - Interface icons: Keyline Icons (https://keylineicons.com), MIT License, © 2026
-  Keyline Icons. The handshake is from Lucide (https://lucide.dev), ISC License,
-  © 2026 Lucide Icons and Contributors.
+  Keyline Icons.
 - The typeface Mona Sans and the libraries used keep their own licences. The
   site's licences.txt has all of them in full.
 - Not included here, and not covered by these licences: the typefaces Clash

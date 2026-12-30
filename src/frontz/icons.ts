@@ -1,7 +1,8 @@
 /**
  * The interface's icons: Keyline Icons, stroke, with sharp corners
  * (https://keylineicons.com, MIT, see LICENSE.keyline-icons). Take new ones from
- * the same set. The gangs' tools on the dock and the map are our own, in labels.ts.
+ * the same set. The gangs' tools on the dock and the map are our own, in
+ * labels.ts, except the handshake.
  */
 import { html, nothing, svg } from "lit";
 
