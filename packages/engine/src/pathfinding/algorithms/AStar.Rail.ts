@@ -40,7 +40,7 @@ const IMPASSABLE = -1;
  * Impassable tiles and water get no label: a search never steps out of
  * impassable ground or into water. Relabels after any terrain write.
  */
-class RailComponents {
+export class RailComponents {
   private labels: Int32Array | null = null;
   private version = -1;
 

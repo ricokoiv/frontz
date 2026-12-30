@@ -18,6 +18,7 @@ import {
 } from "@openfront/engine-api/Schemas";
 import { sewer } from "@openfront/engine-lib/game/Sewers";
 import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
+import { StreetMoveExecution } from "@openfront/engine/execution/StreetMoveExecution";
 import type { Player } from "@openfront/engine/game/Game";
 import {
   createGameRunner,
@@ -255,6 +256,14 @@ test("the sewers go around water, and end where it's all around", async () => {
     .find((t) => sewer(game, t, mine) === null)!;
   expect(across).toBeDefined();
   expect(play("sleepers", across)).toBeLessThanOrEqual(0);
+  // It's refused without a search, or sending many would slow everyone down.
+  const search = vi.spyOn(game, "isLand");
+  new StreetMoveExecution(me, "sleepers", across, 1000).init(
+    game,
+    game.ticks(),
+  );
+  expect(search).not.toHaveBeenCalled();
+  search.mockRestore();
   expect(me.streetMovesUsed()).toEqual([0]);
 });
 

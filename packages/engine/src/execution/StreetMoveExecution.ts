@@ -1,4 +1,4 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
 import {
   MessageType,
   Tick,
@@ -20,6 +20,7 @@ import {
 } from "@openfront/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
+import { RailComponents } from "../pathfinding/algorithms/AStar.Rail";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -28,6 +29,8 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { AttackExecution } from "./AttackExecution";
 
+/** Which land hangs together, for each map. Only a cache: it follows from the map. */
+const lands = new WeakMap<GameMap, RailComponents>();
 /** How far, per axis, the middle of the rival's warning is from the spot. */
 const WARNING_OFF = 28;
 
@@ -68,15 +71,17 @@ export class StreetMoveExecution implements Execution {
       .config()
       .streetMoveCost(this.move, this.player.streetMovesUsed());
     if (this.player.gold() < cost) return;
+    if (Math.min(this.troops, this.player.troops()) < 1) return;
+    // A refused visit is free, so it has to be cheap: anyone can send any number.
+    const map = mg.map();
+    if (!lands.has(map)) lands.set(map, new RailComponents(map));
+    if (!lands.get(map)!.mayConnect([...this.player.borderTiles()], this.tile))
+      return;
     const way = sewer(mg, this.tile, (t) => mg.owner(t) === this.player);
     if (way === null) return;
     this.troops = this.player.removeTroops(
       Math.min(this.troops, this.player.troops()),
     );
-    if (this.troops < 1) {
-      this.player.addTroops(this.troops);
-      return;
-    }
     this.player.removeGold(cost);
     this.player.recordStreetMove(this.move);
 
