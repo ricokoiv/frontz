@@ -71,7 +71,6 @@ import {
   newGame,
   sideName,
   type Staged,
-  WIN_TENTHS,
 } from "./match";
 import { cutAtNames } from "./names";
 import { flight } from "./raids";
@@ -134,6 +133,8 @@ const LEVELS: [Difficulty, string][] = [
 ];
 /** The house rules to pick from. */
 const MINUTES = [0, 10, 20, 30];
+/** In percent of the city. OpenFront has 80. */
+const GOALS = [50, 55, 60, 65, 70, 75, 80, 85, 90, 95];
 const CASH = [0, 250_000, 1_000_000, 5_000_000];
 /** The slider's stops: every 50 up to what OpenFront starts with, and a few. */
 const TRIBES = [0, 20, 50, 100, 150, 200, 250, 300, 350, 400];
@@ -882,6 +883,7 @@ async function begin(stage?: Stage, shared?: Shared, learning = false) {
           config.maxTimerValue ||
           config.startingGold ||
           config.bots !== STANDARD.tribes ||
+          config.winThresholdTenths !== STANDARD.goal * 10 ||
           config.disabledUnits?.some((u) => u !== UnitType.MIRV) ||
           config.disabledStreetMoves?.length
             ? "custom"
@@ -1467,7 +1469,7 @@ function lessonPanel(m: Match) {
   const c = course!;
   const words = {
     ...Object.fromEntries(TOOLS.map((t) => [t.text, nameOf(t)])),
-    goal: String(WIN_TENTHS / 10),
+    goal: String(goalNow()),
     Click: touch.matches ? "Tap" : "Click",
     click: touch.matches ? "tap" : "click",
   };
@@ -2582,6 +2584,11 @@ const leaveDialog = (m: Match) =>
     </form>
   </dialog>`;
 
+/** What share of the city wins: in this match, or the one that's being set up. */
+const goalNow = () =>
+  match?.view.config().percentageTilesOwnedToWin(0) ??
+  (lobby?.rules ?? pick.rules).goal;
+
 /** How to play, with what every tool does in the picked style's words. */
 const guideDialog = () => {
   const item = (t: Tool) => ({
@@ -2596,7 +2603,7 @@ const guideDialog = () => {
   return guide({
     buildings: TOOLS.slice(0, AIMED).map(item),
     moves: TOOLS.slice(AIMED).map(item),
-    goal: WIN_TENTHS / 10,
+    goal: goalNow(),
     touch: touch.matches,
     closed: goOn,
     learn: canLearn() ? learn : undefined,
@@ -2869,8 +2876,9 @@ const modeSelect = () => {
 const cashRule = (n: number) => cash(n).replace(".00", "");
 
 /** What the house rules change, in a line. */
-const rulesText = ({ minutes, cash, banned, tribes }: Rules) =>
+const rulesText = ({ minutes, cash, banned, tribes, goal }: Rules) =>
   [
+    goal !== STANDARD.goal && translateText("frontz.info_goal_is", { goal }),
     tribes !== STANDARD.tribes &&
       translateText("frontz.rules_tribes_n", { n: tribes }),
     minutes > 0 && translateText("frontz.rules_minutes", { n: minutes }),
@@ -2992,26 +3000,30 @@ const doneButton = (sheet: string) =>
     ${translateText("frontz.menu_done")}
   </button>`;
 
-/** It moves by stop, as 20 isn't one of the fifties. */
-const tribesSlider = () => {
-  const { tribes } = pick.rules;
-  const last = TRIBES.length - 1;
-  const at = Math.max(0, TRIBES.indexOf(tribes));
-  return html`<label class="tribes">
-    <span>${translateText("frontz.rules_tribes")}</span>
-    <b class="num">${tribes}</b>
+/** A slider that moves by stop, as the stops can lie unevenly. */
+const slider = (
+  name: string,
+  label: string,
+  stops: readonly number[],
+  chosen: number,
+  text: (n: number) => string,
+  choose: (n: number) => void,
+) => {
+  const last = stops.length - 1;
+  const at = Math.max(0, stops.indexOf(chosen));
+  return html`<label class="stops ${name}">
+    <span>${label}</span>
+    <b class="num">${text(chosen)}</b>
     <input
       type="range"
       min="0"
       max=${last}
       .value=${String(at)}
       style="--v:${(at / last) * 100}%"
-      aria-label=${translateText("frontz.rules_tribes")}
-      aria-valuetext=${tribes}
+      aria-label=${label}
+      aria-valuetext=${text(chosen)}
       @input=${(e: InputEvent) =>
-        setRules({
-          tribes: TRIBES[Number((e.target as HTMLInputElement).value)],
-        })}
+        choose(stops[Number((e.target as HTMLInputElement).value)])}
     />
   </label>`;
 };
@@ -3028,8 +3040,23 @@ const rulesFields = () => html`
       paint();
     },
   )}
-  ${tribesSlider()}
+  ${slider(
+    "tribes",
+    translateText("frontz.rules_tribes"),
+    TRIBES,
+    pick.rules.tribes,
+    String,
+    (tribes) => setRules({ tribes }),
+  )}
   <p>${translateText("frontz.rules_tribes_does")}</p>
+  ${slider(
+    "threshold",
+    translateText("frontz.rules_goal"),
+    GOALS,
+    pick.rules.goal,
+    (n) => `${n}%`,
+    (goal) => setRules({ goal }),
+  )}
   ${choices(
     "minutes",
     translateText("frontz.rules_length"),
@@ -3041,7 +3068,7 @@ const rulesFields = () => html`
         : translateText("frontz.rules_minutes", { n }),
     (minutes) => setRules({ minutes }),
   )}
-  <p>${translateText("frontz.rules_length_does", { goal: WIN_TENTHS / 10 })}</p>
+  <p>${translateText("frontz.rules_length_does", { goal: pick.rules.goal })}</p>
   ${choices(
     "cash",
     translateText("frontz.rules_cash"),

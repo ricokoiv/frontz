@@ -589,6 +589,7 @@ describe("Frontz lobby", () => {
       cash: 250_000,
       banned: ["raid" as const],
       tribes: 200,
+      goal: 80,
     };
     host.lobby.set({
       name: "Host",
@@ -603,10 +604,13 @@ describe("Frontz lobby", () => {
     expect(a.lobby.host).toBe(true);
     expect(a.lobby.rules).toEqual(rules);
     expect(savedRules({ ...rules, banned: ["tax"] })).toEqual(STANDARD);
-    // Saved before there was a choice of tribes.
-    expect(savedRules({ ...rules, tribes: undefined })).toEqual({
+    // Saved before there was a choice of tribes, or of the share that wins.
+    expect(
+      savedRules({ ...rules, tribes: undefined, goal: undefined }),
+    ).toEqual({
       ...rules,
       tribes: STANDARD.tribes,
+      goal: STANDARD.goal,
     });
   });
 

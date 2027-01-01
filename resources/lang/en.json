@@ -250,6 +250,7 @@
     "rules_banned": "Without: {moves}",
     "rules_cash": "Starting cash",
     "rules_cash_from": "{cash} to start",
+    "rules_goal": "Share of the city that wins",
     "rules_length": "Match length",
     "rules_length_does": "When time runs out, whoever holds the most wins. Holding {goal}% still wins at any time.",
     "rules_minutes": "{n} min",

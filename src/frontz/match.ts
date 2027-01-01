@@ -121,9 +121,6 @@ const HOLD_AT = 40;
 /** The least time between two copies of the game for returning players. */
 const COPY_MS = 3000;
 
-/** Share of the city that wins, in tenths of a percent. The same as OpenFront's. */
-export const WIN_TENTHS = 800;
-
 /** Police raids, sweeps and speedboats are the atom bomb, hydrogen bomb and warship in new clothes. */
 function disabled({ banned }: Rules) {
   const units = [UnitType.MIRV];
@@ -166,7 +163,7 @@ export function newGame(
       infiniteTroops: false,
       instantBuild: false,
       randomSpawn: false,
-      winThresholdTenths: WIN_TENTHS,
+      winThresholdTenths: rules.goal * 10,
       disabledUnits: disabled(rules),
       streetMoves: true,
       disabledStreetMoves: rules.banned.includes("sleepers")

@@ -42,6 +42,8 @@ const RulesSchema = z.object({
   banned: z.enum(MOVES).array().max(MOVES.length),
   /** The small grey gangs. Rules saved before there was a choice have none. */
   tribes: z.number().int().min(0).max(400).default(200),
+  /** How much of the city wins it, in percent. */
+  goal: z.number().int().min(10).max(99).default(65),
 });
 export type Rules = z.infer<typeof RulesSchema>;
 export const STANDARD: Rules = {
@@ -49,6 +51,7 @@ export const STANDARD: Rules = {
   cash: 0,
   banned: [],
   tribes: 200,
+  goal: 65,
 };
 /** Rules saved by an earlier visit, or the standard ones if they make no sense. */
 export const savedRules = (saved: unknown): Rules =>

@@ -195,12 +195,14 @@ test("the house rules set the cash, the clock, the moves and the tribes", async 
       cash: 250_000,
       banned: ["raid", "sleepers"],
       tribes: 200,
+      goal: 50,
     },
   );
   const off = (u: UnitType) => game.config().isUnitDisabled(u);
   for (const p of game.allPlayers())
     if (p.type() !== PlayerType.Bot) expect(p.gold()).toBe(250_000n);
   expect(info.config.maxTimerValue).toBe(20);
+  expect(game.config().percentageTilesOwnedToWin(0)).toBe(50);
   runner.addTurn({ turnNumber: 0, intents: [] });
   runner.executeNextTick();
   runner.addTurn({ turnNumber: 1, intents: [] });
@@ -220,6 +222,7 @@ test("the house rules set the cash, the clock, the moves and the tribes", async 
       cash: 0,
       banned: ["raid", "sweep"],
       tribes: 20,
+      goal: 65,
     },
   );
   expect(quiet.game.config().isUnitDisabled(UnitType.MissileSilo)).toBe(true);
@@ -244,7 +247,7 @@ test("alone the house rules count too, and time runs out for a gang", async () =
     undefined,
     [undefined],
     {},
-    { minutes: 1, cash: 250_000, banned: ["raid"], tribes: 20 },
+    { minutes: 1, cash: 250_000, banned: ["raid"], tribes: 20, goal: 65 },
   );
   expect(info.config.gameType).toBe(GameType.Singleplayer);
   const [me] = game.allPlayers().filter((p) => p.type() === PlayerType.Human);

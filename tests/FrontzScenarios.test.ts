@@ -13,7 +13,7 @@ import {
   createGameRunnerFromSnapshot,
 } from "@openfront/engine/GameRunner";
 import fs from "fs";
-import { WIN_TENTHS } from "../src/frontz/match";
+import { STANDARD } from "../src/frontz/lobby";
 import { configOf, gangID, layOut, SCENARIOS } from "../src/frontz/scenarios";
 import { scriptedGameStart } from "./util/ScriptedGame";
 
@@ -55,7 +55,7 @@ async function open(key: string, city: (typeof CITIES)[number]) {
     difficulty: Difficulty.Medium,
     ...configOf(s),
     infiniteGold: false,
-    winThresholdTenths: WIN_TENTHS,
+    winThresholdTenths: STANDARD.goal * 10,
     streetMoves: true,
     disabledUnits: [UnitType.MIRV],
   });
