@@ -2272,7 +2272,8 @@ addEventListener("keydown", (e) => {
   const act = ANYWHERE[e.code];
   if (act === undefined || e.repeat || e.metaKey || e.ctrlKey || e.altKey)
     return;
-  const typing = "select, dialog, input:not([type=range], [type=checkbox])";
+  const typing =
+    "select, dialog:not(.end), input:not([type=range], [type=checkbox])";
   if ((e.target as Element).closest(typing) === null) act();
 });
 const letGo = () => {
@@ -3114,6 +3115,15 @@ const problemText = () =>
     ? nothing
     : html`<p class="problem" role="alert">${problem}</p>`;
 
+/** For ref(): opens a dialog as it comes onto the page. */
+const openModal = (el?: Element) => {
+  // Lit has it before the page does.
+  if (el instanceof HTMLDialogElement)
+    queueMicrotask(() => {
+      if (el.isConnected && !el.open) el.showModal();
+    });
+};
+
 /** The same without a lobby: a dialog over the menu. */
 const notice = () =>
   problem === "" || lobby !== null
@@ -3121,13 +3131,7 @@ const notice = () =>
     : html`<dialog
         class="notice"
         aria-labelledby="notice-text"
-        ${ref((el) => {
-          // Lit has it before the page does.
-          if (el instanceof HTMLDialogElement)
-            queueMicrotask(() => {
-              if (el.isConnected && !el.open) el.showModal();
-            });
-        })}
+        ${ref(openModal)}
         @close=${quitLobby}
       >
         <p id="notice-text">${problem}</p>
@@ -3175,7 +3179,9 @@ const lobbyList = () =>
               : nothing
           }
           <ul>
-            ${lobby.seats.map(
+            ${repeat(
+              lobby.seats,
+              (s) => s.peer,
               (s, i) =>
                 html`<li>
                   ${
@@ -3936,40 +3942,47 @@ const attacks = (m: Match, me: PlayerView) =>
       </p>`;
     });
 
+// Keyed, so a button stays with its row: a press that outlasts one must not
+// land on the next.
 function fights(m: Match, me: PlayerView) {
-  const outgoing = me.outgoingAttacks();
   return html`<div class="fights">
-    ${[...m.offers.keys()].map((id) => {
-      const p = m.view.playerBySmallID(id);
-      if (!p.isPlayer()) return nothing;
-      return html`<div style="--c:${css(colorFor(p))}">
-        <span>${findable(p)} wants a truce</span>
-        <button
-          @click=${() => {
-            m.send({ type: "allianceRequest", recipient: p.id() });
-            m.offers.delete(id);
-          }}
-        >
-          Accept
-        </button>
-        <button
-          @click=${() => {
-            m.send({ type: "allianceReject", requestor: p.id() });
-            m.offers.delete(id);
-          }}
-        >
-          Refuse
-        </button>
-      </div>`;
-    })}
-    ${me
-      .alliances()
-      .filter(
-        (a) =>
-          a.expiresAt - m.view.ticks() <=
-          m.view.config().allianceExtensionPromptOffset(),
-      )
-      .map((a) => {
+    ${repeat(
+      m.offers.keys(),
+      (id) => id,
+      (id) => {
+        const p = m.view.playerBySmallID(id);
+        if (!p.isPlayer()) return nothing;
+        return html`<div style="--c:${css(colorFor(p))}">
+          <span>${findable(p)} wants a truce</span>
+          <button
+            @click=${() => {
+              m.send({ type: "allianceRequest", recipient: p.id() });
+              m.offers.delete(id);
+            }}
+          >
+            Accept
+          </button>
+          <button
+            @click=${() => {
+              m.send({ type: "allianceReject", requestor: p.id() });
+              m.offers.delete(id);
+            }}
+          >
+            Refuse
+          </button>
+        </div>`;
+      },
+    )}
+    ${repeat(
+      me
+        .alliances()
+        .filter(
+          (a) =>
+            a.expiresAt - m.view.ticks() <=
+            m.view.config().allianceExtensionPromptOffset(),
+        ),
+      (a) => a.id,
+      (a) => {
         const p = m.view.player(a.other);
         const asked = m.renewals.get(a.id);
         const mine = asked === me.smallID();
@@ -3995,34 +4008,40 @@ function fights(m: Match, me: PlayerView) {
                 </button>`
           }
         </div>`;
-      })}
-    ${me
-      .units(UnitType.TransportShip)
-      .filter((u) => u.isActive())
-      .map(
-        (u) =>
-          html`<div style="--c:${css(myColor())}">
-            <span
-              >${translateText("frontz.on_boat", { crew: crew(u.troops()) })}</span
-            >
-            ${
-              u.transportShipState().isRetreating
-                ? html`<span>${translateText("frontz.turning_back")}</span>`
-                : html`<button
-                    @click=${() => m.send({ type: "cancel_boat", unitID: u.id() })}
-                  >
-                    ${translateText("frontz.turn_back")}
-                  </button>`
-            }
-          </div>`,
-      )}
-    ${outgoing.map((a) => {
-      const n = sideOf(m, a.targetID);
-      return html`<div style="--c:${n.c}">
-        <span><span class="num">${crew(a.troops)}</span> taking ${n.name}</span>
-        ${a.retreating ? html`<span>Pulling back</span>` : html`<button @click=${() => m.send({ type: "cancel_attack", attackID: a.id })}>Pull back</button>`}
-      </div>`;
-    })}
+      },
+    )}
+    ${repeat(
+      me.units(UnitType.TransportShip).filter((u) => u.isActive()),
+      (u) => u.id(),
+      (u) =>
+        html`<div style="--c:${css(myColor())}">
+          <span
+            >${translateText("frontz.on_boat", { crew: crew(u.troops()) })}</span
+          >
+          ${
+            u.transportShipState().isRetreating
+              ? html`<span>${translateText("frontz.turning_back")}</span>`
+              : html`<button
+                  @click=${() => m.send({ type: "cancel_boat", unitID: u.id() })}
+                >
+                  ${translateText("frontz.turn_back")}
+                </button>`
+          }
+        </div>`,
+    )}
+    ${repeat(
+      me.outgoingAttacks(),
+      (a) => a.id,
+      (a) => {
+        const n = sideOf(m, a.targetID);
+        return html`<div style="--c:${n.c}">
+          <span
+            ><span class="num">${crew(a.troops)}</span> taking ${n.name}</span
+          >
+          ${a.retreating ? html`<span>Pulling back</span>` : html`<button @click=${() => m.send({ type: "cancel_attack", attackID: a.id })}>Pull back</button>`}
+        </div>`;
+      },
+    )}
   </div>`;
 }
 
@@ -4209,26 +4228,30 @@ function rivalCard(m: Match, me: PlayerView) {
           : nothing
       }
     </div>
-    ${options.map((o, i) => {
-      const { path, words, x, y } = slice(i, options.length);
-      const id = `rim-${options.length}-${i}`;
-      return html`<button
-        class="slice"
-        style="clip-path:path('${path}')"
-        aria-label=${o.says ?? o.text}
-        ?disabled=${!o.can}
-        @click=${() => {
-          o.run();
-          close();
-        }}
-      >
-        <svg viewBox="0 0 ${2 * RING} ${2 * RING}" aria-hidden="true">
-          ${svg`<path class="icon" transform="translate(${x - 12} ${y - 12})" d=${ICONS[o.icon]!} />
+    ${repeat(
+      options,
+      (o) => o.text,
+      (o, i) => {
+        const { path, words, x, y } = slice(i, options.length);
+        const id = `rim-${options.length}-${i}`;
+        return html`<button
+          class="slice"
+          style="clip-path:path('${path}')"
+          aria-label=${o.says ?? o.text}
+          ?disabled=${!o.can}
+          @click=${() => {
+            o.run();
+            close();
+          }}
+        >
+          <svg viewBox="0 0 ${2 * RING} ${2 * RING}" aria-hidden="true">
+            ${svg`<path class="icon" transform="translate(${x - 12} ${y - 12})" d=${ICONS[o.icon]!} />
             <path id=${id} fill="none" d=${words} />
             <text><textPath href="#${id}" startOffset="50%">${o.text}${(o.crew === true || o.amount !== undefined) && o.can ? svg`<tspan class="num" dx="5">${o.amount ?? sent}</tspan>` : nothing}</textPath></text>`}
-        </svg>
-      </button>`;
-    })}
+          </svg>
+        </button>`;
+      },
+    )}
     <button
       class="hub"
       aria-label=${translateText("frontz.close")}
@@ -4629,11 +4652,18 @@ function endScreen(m: Match) {
     !r.won &&
     !m.view.gameOver() &&
     m.sides().some((s) => s.team === m.me?.team());
-  return html`<section
+  // The title takes the focus, not a button: Space may be held for the terrain
+  // as the match ends.
+  return html`<dialog
     class="end ${r.won ? "won" : ""}"
-    role="dialog"
-    aria-modal="true"
     aria-labelledby="end"
+    ${ref(openModal)}
+    @close=${() => {
+      endSeen = r;
+      feature("keep watching");
+      paint();
+      input.focus();
+    }}
   >
     ${
       r.won
@@ -4658,7 +4688,7 @@ function endScreen(m: Match) {
         : nothing
     }
     <div class="words">
-      <h2 id="end">
+      <h2 id="end" tabindex="-1" autofocus>
         ${r.won ? `${pick.city.name} is yours` : out ? translateText("frontz.out") : `You lost ${pick.city.name}`}
       </h2>
       <p>
@@ -4689,17 +4719,13 @@ function endScreen(m: Match) {
         </button>
         <button
           class="secondary"
-          @click=${() => {
-            endSeen = r;
-            feature("keep watching");
-            paint();
-          }}
+          @click=${(e: Event) => (e.target as Element).closest("dialog")!.close()}
         >
           Keep watching
         </button>
       </div>
     </div>
-  </section>`;
+  </dialog>`;
 }
 
 /** Dresses the page in the picked style. */
