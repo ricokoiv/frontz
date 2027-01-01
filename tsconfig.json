@@ -10,6 +10,7 @@
   "include": [
     "src",
     "functions",
+    "limit",
     "packages",
     "resources",
     "tests",

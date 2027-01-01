@@ -55,6 +55,11 @@ With Node.js 24:
     npm run build   # the site to publish, in dist/
     npm test
 
+The site asks a small Worker how often each player wants a login to the relay
+below. Cloudflare Pages needs it to be there before it takes the site:
+
+    npx wrangler deploy -c limit/wrangler.jsonc
+
 Friends whose networks block direct connections need a TURN relay. On Cloudflare
 Pages, make a TURN key under Realtime > TURN Server and give the project its two
 values, then deploy again. Without them, the game only connects directly.

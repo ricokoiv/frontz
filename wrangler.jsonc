@@ -3,4 +3,6 @@
   "name": "frontz",
   "compatibility_date": "2026-12-01",
   "pages_build_output_dir": "./dist",
+  // The rate limit for /ice. It has to be there first: see limit/wrangler.jsonc.
+  "services": [{ "binding": "LIMIT", "service": "frontz-limit" }],
 }
