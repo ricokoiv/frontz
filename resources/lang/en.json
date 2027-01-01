@@ -243,6 +243,8 @@
     "night_mode": "Night mode",
     "on_boat": "{crew} on a boat",
     "open_areas": "Open areas",
+    "ousted": "You ran {name} out of town",
+    "ousted_cash": "You ran {name} out of town and took {cash}",
     "out": "You're out",
     "pause": "Pause",
     "per_attack": "Per attack",

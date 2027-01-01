@@ -1231,6 +1231,14 @@ function react(m: Match, changed: number[]) {
     const turn = Math.random() * Math.PI * 2;
     ring(w.x + r * Math.cos(turn), w.y + r * Math.sin(turn), NO, 16);
   }
+  for (const { name, gold, at } of m.ousted.splice(0))
+    m.note(
+      "win",
+      say(gold > 0n ? "ousted_cash" : "ousted", { name, cash: cash(gold) }),
+      "good",
+      "takeover",
+      at,
+    );
   for (const { what, name, gold } of m.boats.splice(0)) {
     const text = say(what, { name, cash: cash(gold) });
     // A busy speedboat takes one after another; once at a time is enough.

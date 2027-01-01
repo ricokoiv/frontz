@@ -255,6 +255,8 @@ export class Match {
     name: string;
     gold: bigint;
   }[] = [];
+  /** Gangs the player just ran out of town, and the cash they left behind. */
+  ousted: { name: string; gold: bigint; at: Note["at"] }[] = [];
   /** Player ids waiting for an answer to their truce offer. */
   offers = new Map<number, number>();
   /** Who asked to renew each of the player's truces, by the truce's id. */
@@ -588,13 +590,11 @@ export class Match {
         this.history.kept.taken++;
         if (loser.type() !== PlayerType.Bot)
           this.history.add({ at, what: "took", name: loser.displayName() });
-        this.note(
-          "win",
-          `You ran ${loser.displayName()} out of town`,
-          "good",
-          "takeover",
-          loser.nameLocation(),
-        );
+        this.ousted.push({
+          name: loser.displayName(),
+          gold: c.gold,
+          at: loser.nameLocation(),
+        });
       } else if (loser.type() !== PlayerType.Bot)
         this.note(
           "win",
