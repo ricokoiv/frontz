@@ -31,6 +31,11 @@ export const HistorySchema = z.object({
   times: z.number().array(),
   /** The crew of each big gang at each look, by its small id. */
   crews: z.record(z.string(), z.number().array()),
+  /**
+   * How much the player fought each big gang, by its small id: the crew in
+   * attacks between the two, either way, added up every second.
+   */
+  fought: z.record(z.string(), z.number()).default({}),
   /** The most of the city the player held, 0 to 1. */
   land: z.number(),
   /** Gangs the player ran out of town, small ones too. */
@@ -56,6 +61,7 @@ export class History {
       every: 5,
       times: [],
       crews: {},
+      fought: {},
       land: 0,
       taken: 0,
       moments: [],
@@ -83,6 +89,22 @@ export class History {
     k.every *= 2;
     k.times = half(k.times);
     for (const id in k.crews) k.crews[id] = half(k.crews[id]);
+  }
+
+  /** Call it once a second for every attack between the player and a big gang. */
+  fight(id: number, crew: number) {
+    if (this.over) return;
+    const { fought } = this.kept;
+    fought[id] = (fought[id] ?? 0) + Math.round(crew);
+  }
+
+  /** Who of these the player fought most, or had the most crew if they fought none. */
+  rival(ids: number[]): number | undefined {
+    const { crews, fought } = this.kept;
+    const most = (id: number) => Math.max(0, ...(crews[id] ?? []));
+    return [...ids].sort(
+      (a, b) => (fought[b] ?? 0) - (fought[a] ?? 0) || most(b) - most(a),
+    )[0];
   }
 
   add(m: Moment) {

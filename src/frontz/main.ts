@@ -1530,6 +1530,14 @@ function record(m: Match, me: PlayerView) {
   const v = m.view;
   const over = m.result !== null;
   if (v.inSpawnPhase() || (!over && v.ticks() % 10 !== 0)) return;
+  for (const [id, a] of [
+    ...me.outgoingAttacks().map((a) => [a.targetID, a] as const),
+    ...me.incomingAttacks().map((a) => [a.attackerID, a] as const),
+  ]) {
+    const p = v.playerBySmallID(id);
+    if (!a.retreating && p.isPlayer() && p.type() !== PlayerType.Bot)
+      m.history.fight(id, a.troops);
+  }
   m.history.look(
     Math.floor(v.elapsedGameSeconds()),
     new Map(
@@ -1553,7 +1561,6 @@ function graph(m: Match, r: NonNullable<Match["result"]>) {
   if (me === null || times.length < 2) return nothing;
   const mine = crews[me.smallID()];
   if (mine === undefined) return nothing;
-  const most = (p: PlayerView) => Math.max(...(crews[p.smallID()] ?? [0]));
   const rivals = m.view
     .playerViews()
     .filter(
@@ -1561,10 +1568,12 @@ function graph(m: Match, r: NonNullable<Match["result"]>) {
         crews[p.smallID()] !== undefined &&
         !p.isMe() &&
         !(m.teams && p.team() === me.team()),
-    )
-    .sort((a, b) => most(b) - most(a));
-  // Who took the city from you, or else who had the most crew.
-  const rival = rivals.find((p) => p.displayName() === r.winner) ?? rivals[0];
+    );
+  const main = history.rival(rivals.map((p) => p.smallID()));
+  // Who took the city from you, or else who you fought most.
+  const rival =
+    rivals.find((p) => p.displayName() === r.winner) ??
+    rivals.find((p) => p.smallID() === main);
   const lines = [me, ...(rival === undefined ? [] : [rival])].map((p) => ({
     name: p.displayName(),
     color: css(colorFor(p)),

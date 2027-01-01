@@ -1,4 +1,9 @@
-import { History, HistorySchema, ticks } from "../src/frontz/history";
+import {
+  History,
+  HistorySchema,
+  type Kept,
+  ticks,
+} from "../src/frontz/history";
 
 const ME = 1;
 const crews = (mine: number, theirs = 0) =>
@@ -56,6 +61,33 @@ test("nothing counts once it's over, and it goes on after a save", () => {
     land: 0.2,
     moments: [{ what: "raid" }],
   });
+});
+
+test("the rival is who you fought most, or the biggest if nobody", () => {
+  const h = new History();
+  h.look(
+    0,
+    new Map([
+      [ME, 5],
+      [2, 90],
+      [3, 40],
+      [4, 10],
+    ]),
+    0,
+  );
+  expect(h.rival([2, 3, 4])).toBe(2);
+  h.fight(4, 10);
+  h.fight(3, 6);
+  h.fight(3, 6);
+  expect(h.rival([2, 3, 4])).toBe(3);
+  expect(h.rival([2, 4])).toBe(4);
+  expect(h.rival([])).toBeUndefined();
+});
+
+test("a save from before fights were counted still opens", () => {
+  const old: Partial<Kept> = { ...new History().kept };
+  delete old.fought;
+  expect(HistorySchema.parse(old).fought).toEqual({});
 });
 
 test("an axis has a few round steps", () => {
