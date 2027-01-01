@@ -3,6 +3,7 @@
 // Regenerate with `npm run gen-maps`.
 
 export enum GameMapType {
+  FrontzBayArea = "Frontz Bay Area", // map-generator/assets/maps/frontzbayarea/info.json
   FrontzFloripa = "Frontz Floripa", // map-generator/assets/maps/frontzfloripa/info.json
   FrontzHongKong = "Frontz Hong Kong", // map-generator/assets/maps/frontzhongkong/info.json
   FrontzIstanbul = "Frontz Istanbul", // map-generator/assets/maps/frontzistanbul/info.json
@@ -125,6 +126,36 @@ export interface MapLayer {
 }
 
 export const maps: readonly MapInfo[] = [
+  {
+    id: "FrontzBayArea",
+    type: GameMapType.FrontzBayArea,
+    translationKey: "map.frontzbayarea",
+    categories: ["fictional"],
+    defaultNationCount: 8,
+    customTribes: [
+      { name: "Fog Horn" },
+      { name: "Cable Car Few" },
+      { name: "Sourdough Nine" },
+      { name: "Last BART Home" },
+      { name: "Sea Lion Row" },
+      { name: "Toll Plaza" },
+      { name: "Ferry Building" },
+      { name: "Crab Pot Crew" },
+      { name: "Painted Ladies" },
+      { name: "Twin Peaks Two" },
+      { name: "Telegraph Late" },
+      { name: "Container Yard" },
+      { name: "Marin Headlands" },
+      { name: "Houseboat Lot" },
+      { name: "Salt Pond Set" },
+      { name: "Redwood Shade" },
+      { name: "Burrito Ten" },
+      { name: "Garage Startup" },
+      { name: "Carpool Lane" },
+      { name: "Earthquake Shack" },
+    ],
+    descriptionKey: "map_description.frontzbayarea",
+  },
   {
     id: "FrontzFloripa",
     type: GameMapType.FrontzFloripa,

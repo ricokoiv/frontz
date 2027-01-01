@@ -29,6 +29,7 @@ const CITIES: [GameMapType, string][] = [
   [GameMapType.FrontzMalta, "frontzmalta"],
   [GameMapType.FrontzRio, "frontzrio"],
   [GameMapType.FrontzFloripa, "frontzfloripa"],
+  [GameMapType.FrontzBayArea, "frontzbayarea"],
 ];
 const ME = "HUMAN001";
 const FOE = "HUMAN002";

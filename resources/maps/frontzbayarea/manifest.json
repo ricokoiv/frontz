@@ -1,0 +1,78 @@
+{
+  "categories": ["fictional"],
+  "custom_tribes": [
+    "Fog Horn",
+    "Cable Car Few",
+    "Sourdough Nine",
+    "Last BART Home",
+    "Sea Lion Row",
+    "Toll Plaza",
+    "Ferry Building",
+    "Crab Pot Crew",
+    "Painted Ladies",
+    "Twin Peaks Two",
+    "Telegraph Late",
+    "Container Yard",
+    "Marin Headlands",
+    "Houseboat Lot",
+    "Salt Pond Set",
+    "Redwood Shade",
+    "Burrito Ten",
+    "Garage Startup",
+    "Carpool Lane",
+    "Earthquake Shack"
+  ],
+  "display_name": "Bay Area",
+  "id": "FrontzBayArea",
+  "map": {
+    "height": 900,
+    "num_land_tiles": 695563,
+    "width": 1200
+  },
+  "map16x": {
+    "height": 225,
+    "num_land_tiles": 42166,
+    "width": 300
+  },
+  "map4x": {
+    "height": 450,
+    "num_land_tiles": 171756,
+    "width": 600
+  },
+  "name": "Frontz Bay Area",
+  "nations": [
+    {
+      "coordinates": [383, 376],
+      "name": "Mission Murals"
+    },
+    {
+      "coordinates": [530, 754],
+      "name": "San Mateo Causeway"
+    },
+    {
+      "coordinates": [240, 51],
+      "name": "San Rafael Arches"
+    },
+    {
+      "coordinates": [486, 51],
+      "name": "Richmond Shipyard"
+    },
+    {
+      "coordinates": [618, 291],
+      "name": "Lake Merritt Lights"
+    },
+    {
+      "coordinates": [872, 552],
+      "name": "Hayward Trestle"
+    },
+    {
+      "coordinates": [1018, 765],
+      "name": "Fremont Salt Works"
+    },
+    {
+      "coordinates": [908, 112],
+      "name": "Walnut Creek Orchard"
+    }
+  ],
+  "translation_key": "map.frontzbayarea"
+}

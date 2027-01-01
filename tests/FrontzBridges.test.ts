@@ -31,6 +31,7 @@ test.each([
   ["frontzpyongyang", GameMapType.FrontzPyongyang],
   ["frontzrio", GameMapType.FrontzRio],
   ["frontzfloripa", GameMapType.FrontzFloripa],
+  ["frontzbayarea", GameMapType.FrontzBayArea],
 ])("boats pass under the bridges of %s", async (dir, map) => {
   const { g, mini } = await load(dir, map);
   const isBridge = (t: number) =>
@@ -83,6 +84,7 @@ test.each([
 test.each([
   ["frontztartu", GameMapType.FrontzTartu],
   ["frontzfloripa", GameMapType.FrontzFloripa],
+  ["frontzbayarea", GameMapType.FrontzBayArea],
   ["frontzpyongyang", GameMapType.FrontzPyongyang],
   ["frontzistanbul", GameMapType.FrontzIstanbul],
   ["frontzparnu", GameMapType.FrontzParnu],

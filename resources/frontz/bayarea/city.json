@@ -1,0 +1,97 @@
+{
+  "name": "Bay Area",
+  "country": "United States",
+  "blurb": "A dozen towns around one bay, and five long bridges between them. Hold a bridge, or go the long way round.",
+  "places": [
+    {
+      "name": "San Francisco",
+      "x": 365,
+      "y": 348
+    },
+    {
+      "name": "Daly City",
+      "x": 306,
+      "y": 509
+    },
+    {
+      "name": "South San Francisco",
+      "x": 380,
+      "y": 571
+    },
+    {
+      "name": "San Mateo",
+      "x": 530,
+      "y": 754
+    },
+    {
+      "name": "Redwood City",
+      "x": 666,
+      "y": 867
+    },
+    {
+      "name": "Sausalito",
+      "x": 274,
+      "y": 190
+    },
+    {
+      "name": "San Rafael",
+      "x": 240,
+      "y": 33
+    },
+    {
+      "name": "Richmond",
+      "x": 486,
+      "y": 51
+    },
+    {
+      "name": "Berkeley",
+      "x": 600,
+      "y": 172
+    },
+    {
+      "name": "Oakland",
+      "x": 607,
+      "y": 292
+    },
+    {
+      "name": "Alameda",
+      "x": 637,
+      "y": 367
+    },
+    {
+      "name": "San Leandro",
+      "x": 769,
+      "y": 454
+    },
+    {
+      "name": "Hayward",
+      "x": 872,
+      "y": 552
+    },
+    {
+      "name": "Fremont",
+      "x": 1018,
+      "y": 765
+    },
+    {
+      "name": "Walnut Creek",
+      "x": 908,
+      "y": 112
+    },
+    {
+      "name": "San Ramon",
+      "x": 1055,
+      "y": 367
+    },
+    {
+      "name": "Pacifica",
+      "x": 284,
+      "y": 654
+    },
+    {
+      "name": "Half Moon Bay",
+      "x": 351,
+      "y": 877
+    }
+  ]
+}

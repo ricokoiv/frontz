@@ -445,6 +445,7 @@
     "you": "You"
   },
   "map": {
+    "frontzbayarea": "Bay Area",
     "frontzfloripa": "Floripa",
     "frontzhongkong": "Hong Kong",
     "frontzistanbul": "Istanbul",
@@ -459,6 +460,7 @@
     "frontztartu": "Tartu"
   },
   "map_description": {
+    "frontzbayarea": "A dozen towns around one bay, and five long bridges between them. Hold a bridge, or go the long way round.",
     "frontzfloripa": "An island city and the mainland, pinched together at one narrow strait. Everyone wants the bridges.",
     "frontzhongkong": "A crowded harbour, a mountain island below it and wild islands beyond. No bridge crosses the harbour, so bring boats.",
     "frontzistanbul": "Two continents, two bridges, and an inlet through the middle. Shut a crossing and you cut the city in half.",

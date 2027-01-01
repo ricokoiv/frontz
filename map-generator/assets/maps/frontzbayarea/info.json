@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../info.schema.json",
+  "id": "FrontzBayArea",
+  "name": "Frontz Bay Area",
+  "translation_key": "map.frontzbayarea",
+  "display_name": "Bay Area",
+  "categories": ["fictional"],
+  "description": "A dozen towns around one bay, and five long bridges between them. Hold a bridge, or go the long way round.",
+  "custom_tribes": [
+    "Fog Horn",
+    "Cable Car Few",
+    "Sourdough Nine",
+    "Last BART Home",
+    "Sea Lion Row",
+    "Toll Plaza",
+    "Ferry Building",
+    "Crab Pot Crew",
+    "Painted Ladies",
+    "Twin Peaks Two",
+    "Telegraph Late",
+    "Container Yard",
+    "Marin Headlands",
+    "Houseboat Lot",
+    "Salt Pond Set",
+    "Redwood Shade",
+    "Burrito Ten",
+    "Garage Startup",
+    "Carpool Lane",
+    "Earthquake Shack"
+  ],
+  "nations": [
+    {
+      "name": "Mission Murals",
+      "coordinates": [383, 376]
+    },
+    {
+      "name": "San Mateo Causeway",
+      "coordinates": [530, 754]
+    },
+    {
+      "name": "San Rafael Arches",
+      "coordinates": [240, 51]
+    },
+    {
+      "name": "Richmond Shipyard",
+      "coordinates": [486, 51]
+    },
+    {
+      "name": "Lake Merritt Lights",
+      "coordinates": [618, 291]
+    },
+    {
+      "name": "Hayward Trestle",
+      "coordinates": [872, 552]
+    },
+    {
+      "name": "Fremont Salt Works",
+      "coordinates": [1018, 765]
+    },
+    {
+      "name": "Walnut Creek Orchard",
+      "coordinates": [908, 112]
+    }
+  ]
+}

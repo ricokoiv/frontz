@@ -1,7 +1,14 @@
 /** Downloads a city's streets, buildings, water and parks from OpenStreetMap. */
 import fs from "node:fs";
 import path from "node:path";
-import { type City, isRegion, scaleOf, TILES_H, TILES_W } from "./cities";
+import {
+  type City,
+  isRegion,
+  isWide,
+  scaleOf,
+  TILES_H,
+  TILES_W,
+} from "./cities";
 
 export const CACHE_DIR = path.resolve("generated/frontz-osm");
 const ENDPOINTS = [
@@ -67,12 +74,23 @@ function boxes(city: City): string[] {
 
 function query(city: City, box: string): string {
   const region = isRegion(city);
-  const roads = region
-    ? "motorway|trunk|primary|secondary|tertiary"
-    : "motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|service";
+  const wide = isWide(city);
+  const roads = wide
+    ? "motorway|trunk|primary|secondary"
+    : region
+      ? "motorway|trunk|primary|secondary|tertiary"
+      : "motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|service";
   const parts = [
-    `way["building"]`,
-    `relation["building"]["type"="multipolygon"]`,
+    ...(wide
+      ? [
+          // From 30 metres or 10 floors, and the land the rest stand on.
+          `way["building"]["height"~"^([3-9][0-9]|[1-9][0-9][0-9])([^0-9]|$)"]`,
+          `way["building"]["building:levels"~"^[1-9][0-9]"]`,
+          `way["highway"="residential"]`,
+          `way["landuse"~"^(residential|commercial|retail|industrial)$"]`,
+          `relation["landuse"~"^(residential|commercial|retail|industrial)$"]["type"="multipolygon"]`,
+        ]
+      : [`way["building"]`, `relation["building"]["type"="multipolygon"]`]),
     `way["highway"~"^(${roads})(_link)?$"]["area"!="yes"]`,
     `way["natural"~"^(water|coastline|wood)$"]`,
     `relation["natural"="water"]`,

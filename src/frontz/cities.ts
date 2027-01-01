@@ -160,4 +160,16 @@ export const CITIES: CityDef[] = [
     blurb:
       "An island city and the mainland, pinched together at one narrow strait. Everyone wants the bridges.",
   },
+  {
+    key: "bayarea",
+    mapId: "FrontzBayArea",
+    name: "Bay Area",
+    view: { x: 400, y: 340 },
+    radio: {
+      name: "KALX Berkeley",
+      url: "https://stream.kalx.berkeley.edu:8443/kalx-128.mp3",
+    },
+    blurb:
+      "A dozen towns around one bay, and five long bridges between them. Hold a bridge, or go the long way round.",
+  },
 ];

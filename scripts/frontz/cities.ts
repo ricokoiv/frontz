@@ -36,6 +36,12 @@ const METRES_PER_TILE = 4;
 export const scaleOf = (c: City) => c.metresPerTile ?? METRES_PER_TILE;
 /** A whole region: a tile is a block, so only its through roads are drawn. */
 export const isRegion = (c: City) => scaleOf(c) > 15;
+/**
+ * Several cities on one map: a house is smaller than a pixel, so only main
+ * roads and tall buildings are drawn, and blocks are made up where land is
+ * built on. That keeps the download and city.png small.
+ */
+export const isWide = (c: City) => scaleOf(c) > 50;
 
 export const CITIES: Record<string, City> = {
   newyork: {
@@ -757,6 +763,69 @@ export const CITIES: Record<string, City> = {
       "Corner Bakery",
       "North Bay",
       "South Bay",
+    ],
+  },
+  bayarea: {
+    id: "FrontzBayArea",
+    name: "Bay Area",
+    country: "United States",
+    // San Francisco, Oakland and the towns around the bay: 72 by 54 km.
+    lat: 37.72,
+    lon: -122.27,
+    metresPerTile: 60,
+    blurb:
+      "A dozen towns around one bay, and five long bridges between them. Hold a bridge, or go the long way round.",
+    places: [
+      { name: "San Francisco", lat: 37.775, lon: -122.43 },
+      { name: "Daly City", lat: 37.688, lon: -122.47 },
+      { name: "South San Francisco", lat: 37.655, lon: -122.42 },
+      { name: "San Mateo", lat: 37.556, lon: -122.318 },
+      { name: "Redwood City", lat: 37.495, lon: -122.225 },
+      { name: "Sausalito", lat: 37.86, lon: -122.492 },
+      { name: "San Rafael", lat: 37.945, lon: -122.515 },
+      { name: "Richmond", lat: 37.935, lon: -122.348 },
+      { name: "Berkeley", lat: 37.87, lon: -122.27 },
+      { name: "Oakland", lat: 37.805, lon: -122.265 },
+      { name: "Alameda", lat: 37.765, lon: -122.245 },
+      { name: "San Leandro", lat: 37.718, lon: -122.155 },
+      { name: "Hayward", lat: 37.665, lon: -122.085 },
+      { name: "Fremont", lat: 37.55, lon: -121.985 },
+      { name: "Walnut Creek", lat: 37.902, lon: -122.06 },
+      { name: "San Ramon", lat: 37.765, lon: -121.96 },
+      { name: "Pacifica", lat: 37.61, lon: -122.485 },
+      { name: "Half Moon Bay", lat: 37.49, lon: -122.44 },
+    ],
+    gangs: [
+      { name: "Mission Murals", lat: 37.76, lon: -122.418 },
+      { name: "San Mateo Causeway", lat: 37.556, lon: -122.318 },
+      { name: "San Rafael Arches", lat: 37.935, lon: -122.515 },
+      { name: "Richmond Shipyard", lat: 37.935, lon: -122.348 },
+      { name: "Lake Merritt Lights", lat: 37.805, lon: -122.257 },
+      { name: "Hayward Trestle", lat: 37.665, lon: -122.085 },
+      { name: "Fremont Salt Works", lat: 37.55, lon: -121.985 },
+      { name: "Walnut Creek Orchard", lat: 37.902, lon: -122.06 },
+    ],
+    crews: [
+      "Fog Horn",
+      "Cable Car Few",
+      "Sourdough Nine",
+      "Last BART Home",
+      "Sea Lion Row",
+      "Toll Plaza",
+      "Ferry Building",
+      "Crab Pot Crew",
+      "Painted Ladies",
+      "Twin Peaks Two",
+      "Telegraph Late",
+      "Container Yard",
+      "Marin Headlands",
+      "Houseboat Lot",
+      "Salt Pond Set",
+      "Redwood Shade",
+      "Burrito Ten",
+      "Garage Startup",
+      "Carpool Lane",
+      "Earthquake Shack",
     ],
   },
 };

@@ -17,6 +17,7 @@ import {
   CITIES,
   type City,
   isRegion,
+  isWide,
   scaleOf,
   TILES_H,
   TILES_W,
@@ -62,6 +63,14 @@ function heightOf(e: OsmElement, lowRise: boolean): number {
 
 /** Open land that is green where it rains. */
 const OPEN = /^(scrub|heath|grassland|meadow|farmland|vineyard)$/;
+
+/** Land that houses, shops or works stand on. */
+const BUILT = /^(residential|commercial|retail|industrial)$/;
+/** A made-up block and the gap beside it, in pixels. */
+const BLOCK_W = 10;
+const BLOCK_H = 8;
+/** Metres: a street of houses has them this far to both sides together. */
+const HOUSES_M = 240;
 
 function build(
   city: City,
@@ -218,9 +227,13 @@ function build(
       });
   }
 
+  const wide = isWide(city);
+  const lane = (e: OsmElement) => tag(e, "highway") === "residential";
   const roads = ofKind(
     (e) =>
-      tag(e, "highway") !== undefined && (tag(e, "tunnel") ?? "no") === "no",
+      tag(e, "highway") !== undefined &&
+      (tag(e, "tunnel") ?? "no") === "no" &&
+      !(wide && lane(e)),
   )
     .map((e) => {
       const type = tag(e, "highway")!;
@@ -250,6 +263,26 @@ function build(
   };
   const water = region ? kind.map((k) => +(k === KIND.water)) : kind;
   if (!region) for (const r of roads) if (!r.bridge) drawRoad(r, false);
+
+  // A wide map has no houses: made-up ones fill the land they stand on.
+  // Much of a city has no land use mapped, but its residential streets are.
+  if (wide) {
+    const house = (i: number) => {
+      if (kind[i] !== KIND.ground) return;
+      const [x, y] = [i % W, Math.floor(i / W)];
+      if (x % BLOCK_W === 0 || y % BLOCK_H === 0) return;
+      const block = hash(
+        Math.floor(y / BLOCK_H) * W + Math.floor(x / BLOCK_W) + 1,
+      );
+      kind[i] = KIND.building;
+      height[i] = 5 + (block % 12);
+      id[i] = (block >>> 8) & 255;
+    };
+    for (const e of ofKind((e) => BUILT.test(tag(e, "landuse") ?? "")))
+      fillPolygon(lines(e), W, H, house);
+    for (const e of ofKind(lane))
+      for (const l of lines(e)) strokeLine(l, HOUSES_M * PX_PER_M, W, H, house);
+  }
 
   const buildings = ofKind(
     (e) =>

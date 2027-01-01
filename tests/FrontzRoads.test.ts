@@ -17,6 +17,7 @@ const CITIES: [string, GameMapType][] = [
   ["frontzmalta", GameMapType.FrontzMalta],
   ["frontzrio", GameMapType.FrontzRio],
   ["frontzfloripa", GameMapType.FrontzFloripa],
+  ["frontzbayarea", GameMapType.FrontzBayArea],
 ];
 
 test.each(CITIES)("vans keep to the roads of %s", async (dir, map) => {
