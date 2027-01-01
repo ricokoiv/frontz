@@ -37,6 +37,7 @@ import {
   css,
   type Ghost,
   ICONS,
+  isPlayed,
   setIcons,
   Labels,
   NO,
@@ -402,6 +403,16 @@ const myColor = (): Rgb => {
     ? COLORS[pick.color]
     : PALETTE[shared.colors[shared.clientID]];
 };
+
+/** Who runs a gang: a person, the computer, or it's one of the small ones. */
+const kindOf = (p: PlayerView) =>
+  translateText(
+    p.type() === PlayerType.Human
+      ? "frontz.kind_player"
+      : p.type() === PlayerType.Bot
+        ? "frontz.kind_small"
+        : "frontz.kind_big",
+  );
 
 /** Small crews are grey, so the big gangs' colours own the map. */
 function colorFor(p: PlayerView): Rgb {
@@ -1856,7 +1867,7 @@ async function hover(sx: number, sy: number) {
           x: sx + 16,
           y: sy + 18,
           name: o.displayName(),
-          crew: `${crew(o.troops())} / ${crew(v.config().maxTroops(o))} crew`,
+          crew: `${kindOf(o)} · ${crew(o.troops())} / ${crew(v.config().maxTroops(o))} crew`,
           color: css(colorFor(o)),
         }
       : null;
@@ -3750,6 +3761,7 @@ function standings(m: Match) {
             >
             <span class="who">${p.displayName()}</span>
             ${p.isMe() ? html`<span class="you">${translateText("frontz.you")}</span>` : nothing}
+            ${isPlayed(p) ? html`<svg class="truce" viewBox="0 0 24 24" role="img" aria-label=${kindOf(p)}>${svg`<path d=${ICONS.player!} />`}</svg>` : nothing}
             ${me?.isAlliedWith(p) === true ? html`<svg class="truce" viewBox="0 0 24 24" role="img" aria-label="Truce">${svg`<path d=${ICONS.truce!} />`}</svg>` : nothing}
             ${me?.hasEmbargo(p) === true ? html`<svg class="truce" viewBox="0 0 24 24" role="img" aria-label=${translateText("frontz.trade_none")}>${svg`<path d=${ICONS.embargo!} />`}</svg>` : nothing}
             ${holdings(m, [p])}
@@ -4174,6 +4186,8 @@ function rivalCard(m: Match, me: PlayerView) {
       ${
         p.isPlayer()
           ? html`<dl>
+                <dt>${translateText("frontz.kind")}</dt>
+                <dd>${kindOf(p)}</dd>
                 <dt>Crew</dt>
                 <dd class="num">
                   ${crew(p.troops())} / ${crew(m.view.config().maxTroops(p))}
@@ -4286,7 +4300,8 @@ function hint(m: Match) {
               m.shared === undefined
                 ? "The dots are your rivals."
                 : html`${translateText("frontz.lobby_starts")}
-                    <span class="num">${left}</span>s.`
+                    <span class="num">${left}</span>s.
+                    ${translateText("frontz.lobby_spawns")}`
             }
           </p>
           ${bar}

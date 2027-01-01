@@ -53,10 +53,17 @@ export const ICONS: Partial<Record<string, string>> = {
   betray:
     "M12 4.5C10.8426 3.5459 9.5 3 8 3C4.6862 3 2 5.5743 2 8.75C2 13.75 7.4376 17.1033 12 21C16.5624 17.1033 22 13.75 22 8.75C22 5.5743 19.3138 3 16 3C14.5 3 13.1574 3.5459 12 4.5L9.5 9l5 3.500-2.500 4",
   truce: HANDSHAKE,
+  // By the name of a gang that someone plays.
+  player:
+    "M12 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 20.500c0-4 3.500-6 8-6s8 2 8 6",
   // The cash, with a corner cut out for a cross.
   embargo:
     "M21 11V5H3v10h9.500M12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5M16 14l5.500 5.500M21.500 14l-5.500 5.500",
 };
+/** Another person's gang, not yours and not the computer's. */
+export const isPlayed = (p: PlayerView) =>
+  p.type() === PlayerType.Human && !p.isMe();
+
 const paths = new Map<string, Path2D>();
 /** What stands on the map: the plain icons, with a theme's own on top. */
 export function setIcons(own: typeof ICONS = {}) {
@@ -789,15 +796,19 @@ export class Labels {
       if (view.inSpawnPhase() && n !== undefined && p.numTilesOwned() > 0) {
         // Starting corners are a few tiles wide: mark them at any zoom.
         const [x, y] = this.r.toScreen(n.x, n.y);
+        if (p.type() === PlayerType.Human) {
+          this.badge(p, x, y, colors.get(p.smallID()) ?? [140, 140, 140]);
+          continue;
+        }
         const big = p.type() !== PlayerType.Bot;
         c.beginPath();
-        c.arc(x, y, p.isMe() ? 8 : big ? 5.5 : 3, 0, Math.PI * 2);
+        c.arc(x, y, big ? 5.5 : 3, 0, Math.PI * 2);
         c.fillStyle = css(colors.get(p.smallID()) ?? [140, 140, 140]);
         c.fill();
         c.lineWidth = 2;
         c.strokeStyle = css(PAPER);
         c.stroke();
-        if (!p.isMe()) continue;
+        continue;
       }
       if (
         !p.isAlive() ||
@@ -816,6 +827,7 @@ export class Labels {
       if (
         size < 9 &&
         !me &&
+        !isPlayed(p) &&
         !truce &&
         view.myPlayer()?.isOnSameTeam(p) !== true &&
         emoji === undefined &&
@@ -837,6 +849,7 @@ export class Labels {
       c.font = `${p.type() === PlayerType.Bot ? 500 : 700} expanded ${px}px "Satoshi", "Mona Sans Variable", sans-serif`;
       this.text(p.displayName(), x, y, css(INK));
       const signs: string[] = [];
+      if (isPlayed(p)) signs.push("player");
       if (truce) signs.push("truce");
       if (view.myPlayer()?.hasEmbargo(p) === true) signs.push("embargo");
       const side = px * 1.25;
@@ -925,6 +938,27 @@ export class Labels {
     c.strokeStyle = css(INK);
     c.stroke(icon);
     c.restore();
+  }
+
+  /** A player's starting corner: a ring around the dot, and a name. */
+  private badge(p: PlayerView, x: number, y: number, color: Rgb) {
+    const c = this.ctx;
+    const r = p.isMe() ? 9 : 8;
+    const disc = (size: number, fill: string) => {
+      c.beginPath();
+      c.arc(x, y, size, 0, Math.PI * 2);
+      c.fillStyle = fill;
+      c.fill();
+    };
+    // A dot with a ring around it, edged so it stands out on any ground.
+    disc(r + 1.5, css(PAPER));
+    disc(r, css(color));
+    disc(r - 2, css(PAPER));
+    disc(r - 4, css(color));
+    c.font = `700 expanded 14px "Satoshi", "Mona Sans Variable", sans-serif`;
+    c.strokeStyle = css(PAPER, 0.7);
+    c.lineWidth = 4;
+    this.text(p.displayName(), x, y - r - 7, css(INK));
   }
 
   /**
