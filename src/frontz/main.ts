@@ -44,6 +44,7 @@ import {
   type Place,
   type Reach,
 } from "./labels";
+import "./logo";
 import { Course, deedOf, LESSON_SHARE, LESSONS } from "./lessons";
 import {
   gangName,
@@ -2349,7 +2350,7 @@ const iconButton = (
     aria-label=${label}
     @click=${click}
   >
-    ${glyph(icon)}
+    ${glyph(icon)}<span>${label}</span>
   </button>`;
 
 /** Opens the sound panel. Its icon tells whether sound is on. */
@@ -3525,40 +3526,61 @@ const setupRow = () =>
     }
   </div>`;
 
+/** In a row beside the sound; on a phone a menu, each with its name. */
+const extras = () =>
+  html`<div
+    id="extras"
+    class="mix extras"
+    popover
+    role="group"
+    aria-label=${translateText("frontz.menu_more")}
+  >
+    ${
+      win === null
+        ? nothing
+        : html`<button
+            type="button"
+            class="howto last-win"
+            data-tip=${translateText("frontz.menu_last_win")}
+            data-about=${translateText("frontz.menu_last_win_does")}
+            aria-label=${translateText("frontz.menu_last_win")}
+            @click=${shareWin}
+          >
+            ${glyph("save")}<span
+              >${translateText("frontz.menu_last_win")}</span
+            >
+          </button>`
+    }
+    <button
+      type="button"
+      class="howto"
+      data-tip=${translateText("frontz.guide_title")}
+      data-keys="H"
+      aria-label=${translateText("frontz.guide_title")}
+      @click=${readGuide}
+    >
+      ${glyph("help")}<span>${translateText("frontz.guide_title")}</span>
+    </button>
+    ${shareButton()}${dayButton()}
+  </div>`;
+
 const menu = () =>
   html`<main class="menu">
       <header>
         <div class="brand">
-          <h1>Frontz</h1>
+          <h1><frontz-logo></frontz-logo></h1>
           <span class="alpha">${translateText("frontz.menu_alpha")}</span>
         </div>
         <div class="tools">
-          ${
-            win === null
-              ? nothing
-              : html`<button
-                  type="button"
-                  class="howto"
-                  data-tip=${translateText("frontz.menu_last_win")}
-                  data-about=${translateText("frontz.menu_last_win_does")}
-                  aria-label=${translateText("frontz.menu_last_win")}
-                  @click=${shareWin}
-                >
-                  <span>${translateText("frontz.menu_last_win")}</span
-                  >${glyph("save")}
-                </button>`
-          }
+          ${extras()}${soundButton()}
           <button
             type="button"
-            class="howto"
-            data-tip=${translateText("frontz.guide_title")}
-            data-keys="H"
-            aria-label=${translateText("frontz.guide_title")}
-            @click=${readGuide}
+            class="icon opener"
+            aria-label=${translateText("frontz.menu_more")}
+            popovertarget="extras"
           >
-            <span>${translateText("frontz.guide_title")}</span>${glyph("help")}
+            ${glyph("menu")}${glyph("x")}
           </button>
-          ${shareButton()}${dayButton()}${soundButton()}
         </div>
       </header>
       <form class=${leaving === null ? "" : "away"} novalidate @submit=${start}>

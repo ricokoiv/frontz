@@ -5,6 +5,7 @@
  */
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { simpleHash } from "@openfront/engine-lib/Util";
+import { BLOCKS, namePath } from "./plots";
 import type { Rgb } from "./render";
 
 const W = 1000;
@@ -271,12 +272,12 @@ export function shore(seed: string, high: number): [number, number][] {
   return line.map(([x, up]) => [x, GROUND - ((up - low) / tall) * high]);
 }
 
+/** What makes this win's card unlike the others. */
+const seedOf = (t: Trophy) =>
+  [t.city, t.day, ...t.stats.map((s) => s.value)].join();
+
 /** The edge on this card: its foil ends there. */
-export const shoreOf = (t: Trophy) =>
-  shore(
-    [t.city, t.day, ...t.stats.map((s) => s.value)].join(),
-    TIERS[t.tier].high,
-  );
+export const shoreOf = (t: Trophy) => shore(seedOf(t), TIERS[t.tier].high);
 
 export function trophyCard(t: Trophy): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
@@ -459,28 +460,22 @@ function draw(canvas: HTMLCanvasElement, t: Trophy) {
     c.fillText(line, left, y);
     y += 38;
   }
-  // The logo, as on the start screen, in a gap in the line and of its metal.
-  font(`700 38px ${NAME}`);
-  c.textAlign = "center";
-  if ("letterSpacing" in c) c.letterSpacing = "-1px";
-  const long = width("Frontz");
-  const tall = c.measureText("F").actualBoundingBoxAscent;
-  const gap = long + 44;
+  // The logo, in a gap in the line and of its metal. Each win has its own pose.
+  const { w, h } = BLOCKS[6];
+  const by = 156 / w;
+  const [x0, y0] = [(W - w * by) / 2, H - EDGE - (h * by) / 2];
   c.fillStyle = "#000";
-  c.fillRect((W - gap) / 2, H - EDGE - 6, gap, 12);
+  c.fillRect(x0 - 22, H - EDGE - 6, w * by + 44, 12);
+  c.translate(x0, y0);
+  c.scale(by, by);
   const metal = LOGO[t.tier];
-  const [x0, y0] = [(W - long) / 2 - 10, H - EDGE - tall / 2 - 10];
-  const shine = c.createLinearGradient(
-    x0,
-    y0,
-    x0 + long + 20,
-    y0 + (tall + 20) * 1.5,
-  );
+  const shine = c.createLinearGradient(0, 0, w, h * 1.5);
   metal?.forEach((color, i) =>
     shine.addColorStop(i / (metal.length - 1), color),
   );
   c.fillStyle = metal ? shine : "#fff";
-  c.fillText("Frontz", W / 2, H - EDGE + tall / 2);
+  const pose = simpleHash(seedOf(t)) % 1000;
+  c.fill(new Path2D(namePath(6, 1, pose)), "evenodd");
   c.restore();
 }
 

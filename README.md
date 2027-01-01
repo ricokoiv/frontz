@@ -1,4 +1,4 @@
-![The name Frontz cut out of a dark map of Tallinn's old town, its streets running through the letters](resources/frontz/meta.jpg)
+![The name Frontz in white over the dark streets of Tallinn's old town](resources/frontz/meta.jpg)
 
 # Frontz
 

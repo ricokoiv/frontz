@@ -1,0 +1,126 @@
+<!doctype html>
+<!-- Dev only, at /logo.html: the logo in every layout, and stills to pick from. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Frontz logo</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 32px;
+        font:
+          500 14px/1.4 system-ui,
+          sans-serif;
+        color: #0a0a0a;
+        background: #fff;
+      }
+      form {
+        position: sticky;
+        top: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 32px;
+        padding: 12px 0;
+        background: #fff;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      output {
+        width: 2.5em;
+        font-variant-numeric: tabular-nums;
+      }
+      svg {
+        display: block;
+        width: 100%;
+      }
+      h2 {
+        margin: 48px 0 16px;
+        font-size: 20px;
+      }
+      .moving {
+        display: grid;
+        grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+        gap: 32px;
+        align-items: start;
+      }
+      .moving div {
+        display: grid;
+        gap: 32px;
+      }
+      .stills {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 28px;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <form>
+      <label
+        >Skew
+        <input
+          name="skew"
+          type="range"
+          min="0"
+          max="1.1"
+          step="0.1"
+          value="1"
+        />
+        <output>1</output></label
+      >
+      <label
+        >Speed
+        <input name="speed" type="range" min="0" max="3" step="0.1" value="1" />
+        <output>1</output></label
+      >
+    </form>
+    <h2>Moving</h2>
+    <div class="moving">
+      <frontz-logo cols="2"></frontz-logo>
+      <div>
+        <frontz-logo cols="3"></frontz-logo>
+        <frontz-logo cols="6"></frontz-logo>
+      </div>
+    </div>
+    <h2>Still, three lines</h2>
+    <div class="stills" data-cols="2"></div>
+    <h2>Still, two lines</h2>
+    <div class="stills" data-cols="3"></div>
+    <h2>Still, one line</h2>
+    <div class="stills" data-cols="6"></div>
+    <script type="module">
+      import "./logo.ts";
+      import { BLOCKS, namePath } from "./plots.ts";
+
+      const form = document.querySelector("form");
+      const stills = () => {
+        for (const box of document.querySelectorAll(".stills")) {
+          const cols = Number(box.dataset.cols);
+          const { w, h } = BLOCKS[cols];
+          box.innerHTML = Array.from({ length: 8 }, (_, i) => {
+            const d = namePath(cols, Number(form.skew.value), i);
+            return `<figure><svg viewBox="0 0 ${w} ${h}"><path fill-rule="evenodd" d="${d}"/></svg><figcaption>${{ 2: "A", 3: "B", 6: "C" }[cols]}${i + 1}</figcaption></figure>`;
+          }).join("");
+        }
+      };
+      form.addEventListener("input", (e) => {
+        const { name, value } = e.target;
+        e.target.nextElementSibling.value = value;
+        for (const logo of document.querySelectorAll("frontz-logo"))
+          logo.setAttribute(name, value);
+        if (name === "skew") stills();
+      });
+      stills();
+    </script>
+  </body>
+</html>
