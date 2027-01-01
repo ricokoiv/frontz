@@ -2304,6 +2304,16 @@ button.icon span {
   font-size: 12px;
   line-height: 18px;
 }
+.tip .upgrade {
+  flex-basis: 100%;
+  color: var(--soft);
+  font-weight: 450;
+  white-space: normal;
+}
+.tip .upgrade b {
+  color: var(--white);
+  font-weight: 600;
+}
 .truces > span {
   color: var(--soft);
   font-weight: 450;

@@ -416,6 +416,8 @@ test.each([UnitType.AtomBomb, UnitType.HydrogenBomb] as const)(
       [-160, 60],
       [-200, 0],
     ]) {
+      // A rival's raid passing by would keep the lawyer busy.
+      for (const p of game.allPlayers()) if (p !== me) p.removeGold(p.gold());
       const [x, y] = [game.x(center) + dx, game.y(center) + dy];
       if (!game.isValidCoord(x, y)) continue;
       const tile = game.ref(x, y);

@@ -19,7 +19,7 @@ import {
 } from "@openfront/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
-import { RailComponents } from "../pathfinding/algorithms/AStar.Rail";
+import { RailComponents } from "../pathfinding/algorithms/Rail";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,

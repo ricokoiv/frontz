@@ -1,8 +1,8 @@
 import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
 import { Game } from "../game/Game";
 import { TrainStation } from "../game/TrainStation";
-import { AStarRail } from "./algorithms/AStar.Rail";
 import { AStarWater } from "./algorithms/AStar.Water";
+import { StraightRail } from "./algorithms/Rail";
 import { AirPathFinder } from "./PathFinder.Air";
 import {
   ParabolaOptions,
@@ -161,19 +161,13 @@ function sharedWaterChain(game: Game, memoized = false): PathFinder<TileRef> {
   return memoized ? cached.memo : cached.chain;
 }
 
-// Shared rail-pathfinder cache. AStarRail's scratch is four typed arrays the
-// size of the map, and the rail network asks for a path per candidate
-// connection, so one engine per game serves them all. It searches the full map:
-// a street is two tiles wide, too thin for the minimap. It needs no version
-// key: the rail adapter reads the map live, and its component labels key on
-// terrainVersion() themselves. Stamp-based scratch invalidation and the
-// single-threaded worker make sharing safe, as for the water chain.
+// One per game: it labels the whole map once to know which land is connected.
 const _railCache = new WeakMap<Game, PathFinder<TileRef>>();
 
 function sharedRail(game: Game): PathFinder<TileRef> {
   let rail = _railCache.get(game);
   if (rail === undefined) {
-    rail = new AStarRail(game.map());
+    rail = new StraightRail(game.map());
     _railCache.set(game, rail);
   }
   return rail;

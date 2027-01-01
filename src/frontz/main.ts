@@ -15,7 +15,7 @@ import { sewer } from "@openfront/engine-lib/game/Sewers";
 import { BRIDGE_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
 import { SnapshotError } from "@openfront/engine-lib/snapshot/SnapshotType";
 import { assetUrl } from "@openfront/shared/AssetUrls";
-import { html, nothing, render, svg } from "lit";
+import { html, nothing, render, svg, type TemplateResult } from "lit";
 import { guard } from "lit/directives/guard.js";
 import { ref } from "lit/directives/ref.js";
 import { repeat } from "lit/directives/repeat.js";
@@ -186,6 +186,18 @@ const drawingOf = (key: string) =>
   ((pick.urlas ? URLAS_ICONS[key] : undefined) ?? ICONS[key])!;
 const nameOf = (t: Tool) => say(`tool_${t.text}`);
 const doesOf = (t: Tool) => say(`tool_${t.text}_does`);
+/** What a building gets from an upgrade, on a line of its own. */
+const upgradeOf = (t: Tool, label: "next" | "each") => {
+  const gives = translateText(`frontz.upgrade_${t.text}`, {
+    crew: crew(250_000),
+  });
+  // All the others can be.
+  return t.text === "lookout"
+    ? html`<span class="upgrade">${gives}</span>`
+    : html`<span class="upgrade"
+        ><b>${translateText(`frontz.upgrade_${label}`)}:</b> ${gives}</span
+      >`;
+};
 
 setStandaloneTranslations(
   Object.fromEntries(
@@ -366,6 +378,8 @@ let tip: {
   name: string;
   crew: string;
   color: string;
+  /** What the next upgrade gives one of your buildings. */
+  upgrade?: TemplateResult;
 } | null = null;
 let glide: {
   x: number;
@@ -1894,6 +1908,10 @@ async function hover(sx: number, sy: number) {
         : tool.key === "speedboat"
           ? translateText("frontz.speedboat_yours")
           : doesOf(tool),
+      upgrade:
+        u.owner().isMe() && tool.key !== "speedboat"
+          ? upgradeOf(tool, "next")
+          : undefined,
       color: css(colorFor(u.owner())),
     };
   }
@@ -2599,6 +2617,7 @@ const guideDialog = () => {
     }),
     does: doesOf(t),
     more: translateText(`frontz.guide_tool_${t.text}`, { crew: crew(250_000) }),
+    upgrade: isAimed(t) ? undefined : upgradeOf(t, "each"),
   });
   return guide({
     buildings: TOOLS.slice(0, AIMED).map(item),
@@ -3764,13 +3783,14 @@ function hoverTip(m: Match) {
   if (tip === null || card !== null) return nothing;
   const p = tip.gang === undefined ? null : m.view.playerBySmallID(tip.gang);
   const list = p?.isPlayer() === true ? truceList(m, p) : nothing;
-  const rows = p?.isPlayer() === true ? p.allies().length + 2 : 3;
-  // What a building does can take three lines, a long name and its crew two. Kept clear of the right edge and the dock.
+  const rows = p?.isPlayer() === true ? p.allies().length + 2 : 5;
+  // What a building does and what an upgrade gives can take five lines with its name, a long name and its crew two. Kept clear of the right edge and the dock.
   return html`<div
     class="tip"
     style="left:min(${tip.x}px, 100vw - 230px);top:min(${tip.y}px, 100vh - var(--dock) - ${36 + rows * 18}px);--c:${tip.color}"
   >
-    <span>${tip.name}</span><span class="num">${tip.crew}</span>${list}
+    <span>${tip.name}</span
+    ><span class="num">${tip.crew}</span>${tip.upgrade ?? nothing}${list}
   </div>`;
 }
 

@@ -5,15 +5,12 @@ import {
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import { maxHealthWithVeterancy } from "@openfront/engine-lib/game/Veterancy";
-import {
-  BRIDGE_MAGNITUDE,
-  isRoad as roadAt,
-} from "@openfront/engine-lib/mapgen/TerrainBytes";
+import { BRIDGE_MAGNITUDE } from "@openfront/engine-lib/mapgen/TerrainBytes";
 import type { GameView, PlayerView, UnitView } from "../client/view";
 import { DETAIL } from "./cityLayer";
 import { byLight } from "./day";
 import type { CityRenderer, Rgb } from "./render";
-import { join, type Point, snap, straighten } from "./routes";
+import { along, byEnds, type Point, stretches, trackOf } from "./routes";
 
 // "heart-handshake-sharp" from Keyline Icons, like those in icons.ts.
 const HANDSHAKE =
@@ -101,33 +98,11 @@ function waitOf(u: UnitView, view: GameView): Wait | null {
   return { left: Math.max(0, from + total - view.ticks()), total };
 }
 
-/** The stretches straightened so far in the match, by their tiles. */
-const laid = new WeakMap<GameView, Map<string, Point[]>>();
-
-/** What a route from the engine adds to the lines there, in tiles. */
-function lay(view: GameView, tiles: number[], lines: Point[][]): Point[][] {
-  let known = laid.get(view);
-  // Every spot the pointer passes with a building in hand adds a few.
-  if (known === undefined || known.size > 1000)
-    laid.set(view, (known = new Map()));
-  const isRoad = (x: number, y: number) => {
-    const t = view.ref(Math.floor(x), Math.floor(y));
-    return view.isLand(t) && roadAt(view.magnitude(t));
-  };
-  const route = tiles.map((t) => ({ x: view.x(t) + 0.5, y: view.y(t) + 0.5 }));
-  return join(route, lines, isRoad, (part) => {
-    const key = part.map((p) => `${p.x},${p.y}`).join();
-    let line = known.get(key);
-    if (line === undefined) known.set(key, (line = straighten(part, isRoad)));
-    return line;
-  });
-}
-
-/** One set of lines for all the routes: each adds only what isn't there yet. */
-function layAll(view: GameView, routes: Iterable<number[]>, there: Point[][]) {
-  const lines = [...there];
-  for (const tiles of routes) lines.push(...lay(view, tiles, lines));
-  return lines.slice(there.length);
+/** A van route, from its first tile to its last: the engine's run straight. */
+function addRoute(path: Path2D, view: GameView, tiles: number[]) {
+  const last = tiles[tiles.length - 1];
+  path.moveTo(view.x(tiles[0]) + 0.5, view.y(tiles[0]) + 0.5);
+  path.lineTo(view.x(last) + 0.5, view.y(last) + 0.5);
 }
 
 export interface Ghost {
@@ -186,6 +161,38 @@ export interface Front {
   spots: { x: number; y: number }[];
 }
 
+/** A police helicopter from above, nose to the right, its rotor 1.1 in radius. */
+const CHOPPER = new Path2D(
+  "M.68 0C.66.1.5.2.28.2H0C-.2.19-.32.1-.45.055L-1.2.04V.05H-1.5V-.05H-1.2V-.04L-.45-.055C-.32-.1-.2-.19 0-.2H.28C.5-.2.66-.1.68 0Z" +
+    // The tailplane, with a fin on each end.
+    "M-1.06-.3H-.84V-.25H-.86V.25H-.84V.3H-1.06V.25H-.98V-.25H-1.06Z",
+);
+const COCKPIT = new Path2D(
+  "M.62 0C.58.1.48.15.36.16C.42.08.42-.08.36-.16C.48-.15.58-.1.62 0Z",
+);
+const SKIDS = new Path2D("M.45-.27H-.25M.45.27H-.25M.25-.27V.27M-.12-.27V.27");
+
+/** Police on their way to a tile: where they are, in tiles, and their heading. */
+interface Raid {
+  x: number;
+  y: number;
+  angle: number;
+  /** In tiles per ms. */
+  speed: number;
+  sweep: boolean;
+  target: number;
+}
+/** How far police fly while they fade in, in tiles: 0.4 seconds. */
+const FADE = 40;
+/** How long called-off police take to turn off, and to be gone, in ms. */
+const TURN = 1700;
+const GONE = 2000;
+/** From 0 to 1, gently at both ends. */
+const smooth = (t: number) => {
+  const k = Math.min(1, Math.max(0, t));
+  return k * k * (3 - 2 * k);
+};
+
 /** Tiles to the side of a square of bridges. */
 const PATCH = 8;
 
@@ -202,11 +209,6 @@ export class Labels {
   private tagsAt = 0;
   private ctx: CanvasRenderingContext2D;
   /** Where each moving unit was and is, to glide it between ticks. */
-  /** Where each van and boat is drawn, a little behind where it is, and its wake. */
-  private readonly glides = new Map<
-    number,
-    { x: number; y: number; wx: number; wy: number; at: number }
-  >();
   private moves = new Map<
     number,
     {
@@ -218,6 +220,14 @@ export class Labels {
       from: { x: number; y: number };
     }
   >();
+
+  /** The raids in the air, as they were last drawn. */
+  private raids = new Map<number, Raid>();
+  private raidsOf: GameView | null = null;
+  /** Raids a lawyer was getting called off when last drawn. */
+  private stopped = new Set<number>();
+  /** Raids that were called off, flying off. */
+  private leaving: (Raid & { at: number })[] = [];
 
   private pulses: {
     x: number;
@@ -238,42 +248,55 @@ export class Labels {
     this.ctx = canvas.getContext("2d")!;
   }
 
-  /** The way vans take between buildings, and the same cut up by gang. */
-  private lines: Point[][] = [];
-  private linesOf: { view: GameView; rails: string } | null = null;
-  private ghostLines: { routes: number[][]; path: Path2D } | null = null;
+  /** The way vans take between buildings, cut up by gang. */
+  private routesOf: GameView | null = null;
   private routes = new Map<number, Path2D>();
+  /** The same by the tiles they end on, and which ones they are. */
+  private tracks = new Map<number, number[][]>();
+  private tracksOf = "";
+  /** The straight lines each boat and van goes by, for its path. */
+  private courses = new WeakMap<
+    Uint32Array,
+    { tiles: Point[]; ends: number[]; of: string }
+  >();
+  /** Where each boat is drawn, and its wake, which it points away from. */
+  private glides = new Map<
+    number,
+    { x: number; y: number; wx: number; wy: number; at: number }
+  >();
 
   /** Called once a tick; the routes only move with the camera in between. */
   setRoutes(view: GameView) {
     this.routes.clear();
-    const rails = [...view.railroads().keys()].join();
-    if (this.linesOf?.view !== view || this.linesOf.rails !== rails) {
-      this.linesOf = { view, rails };
-      this.lines = layAll(view, view.railroads().values(), []);
-      this.ghostLines = null;
+    const of = [...view.railroads().keys()].join();
+    if (this.routesOf !== view || this.tracksOf !== of) {
+      this.tracks = byEnds(view.railroads().values());
+      this.tracksOf = of;
     }
-    for (const line of this.lines) {
+    this.routesOf = view;
+    for (const tiles of view.railroads().values()) {
+      if (tiles.length < 2) continue;
+      const [a, b] = [tiles[0], tiles[tiles.length - 1]].map((t) => ({
+        x: view.x(t) + 0.5,
+        y: view.y(t) + 0.5,
+      }));
       let id = 0;
       let path: Path2D | undefined;
-      for (let i = 1; i < line.length; i++) {
-        const [a, b] = [line[i - 1], line[i]];
-        const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y));
-        for (let k = 0; k < steps; k++) {
-          const x = a.x + ((b.x - a.x) * k) / steps;
-          const y = a.y + ((b.y - a.y) * k) / steps;
-          // It changes colour at a border, but not on a bridge, which is nobody's.
-          const owner =
-            view.ownerID(view.ref(Math.floor(x), Math.floor(y))) || id;
-          if (path !== undefined && owner === id) continue;
-          path?.lineTo(x, y);
-          id = owner;
-          path = this.routes.get(id);
-          if (path === undefined) this.routes.set(id, (path = new Path2D()));
-          path.moveTo(x, y);
-        }
-        path?.lineTo(b.x, b.y);
+      const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y));
+      for (let k = 0; k < steps; k++) {
+        const x = a.x + ((b.x - a.x) * k) / steps;
+        const y = a.y + ((b.y - a.y) * k) / steps;
+        // It changes colour at a border, but not over what is nobody's.
+        const owner =
+          view.ownerID(view.ref(Math.floor(x), Math.floor(y))) || id;
+        if (path !== undefined && owner === id) continue;
+        path?.lineTo(x, y);
+        id = owner;
+        path = this.routes.get(id);
+        if (path === undefined) this.routes.set(id, (path = new Path2D()));
+        path.moveTo(x, y);
       }
+      path?.lineTo(b.x, b.y);
     }
   }
 
@@ -608,6 +631,7 @@ export class Labels {
     const c = this.ctx;
     const s = this.r.cam.scale;
     const seen = new Set<number>();
+    const stopping = new Set<number>();
 
     this.drawBarred(reaches.filter((a) => a.barred));
     for (const a of reaches) {
@@ -632,30 +656,29 @@ export class Labels {
     const rest = some ? 0.2 : 1;
     c.globalAlpha = rest;
     // Until a match's first tick these are still the last one's.
-    const routes = this.linesOf?.view === view ? this.routes : [];
+    const routes = this.routesOf === view ? this.routes : [];
     for (const [id, path] of routes)
       if (only === 0 || only === id)
         this.drawRoute(path, colors.get(id) ?? [200, 200, 200], false, true);
     if (ghost !== null && ghost.routes.length > 0) {
-      if (this.ghostLines?.routes !== ghost.routes) {
-        const path = new Path2D();
-        for (const line of layAll(view, ghost.routes, this.lines))
-          for (const [i, p] of line.entries())
-            if (i === 0) path.moveTo(p.x, p.y);
-            else path.lineTo(p.x, p.y);
-        this.ghostLines = { routes: ghost.routes, path };
-      }
-      this.drawRoute(this.ghostLines.path, [255, 255, 255], true);
+      const path = new Path2D();
+      for (const tiles of ghost.routes)
+        if (tiles.length > 1) addRoute(path, view, tiles);
+      this.drawRoute(path, [255, 255, 255], true);
     }
 
+    if (this.raidsOf !== view) {
+      this.raidsOf = view;
+      this.raids.clear();
+      this.stopped.clear();
+      this.leaving = [];
+    }
     for (const u of view.units()) {
       if (only !== 0 && u.owner().smallID() !== only) {
         seen.add(u.id());
         continue;
       }
-      const tile = u.tile();
-      const x = view.x(tile) + 0.5;
-      const y = view.y(tile) + 0.5;
+      const { x, y } = this.spot(view, u);
       const color = colors.get(u.owner().smallID()) ?? [200, 200, 200];
       const type = u.type();
       c.globalAlpha = type === sought ? 1 : rest;
@@ -690,6 +713,7 @@ export class Labels {
       const gy = m.y0 + (m.y - m.y0) * t;
       let [sx, sy] = this.r.toScreen(gx, gy);
       let angle = Math.atan2(m.y - m.y0, m.x - m.x0);
+      let shown = 1;
       const target = u.targetTile();
       if (
         target !== undefined &&
@@ -703,48 +727,48 @@ export class Labels {
         );
         const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
         const along = (gx - from.x) * ux + (gy - from.y) * uy;
+        shown = smooth(along / FADE);
         [sx, sy] = this.r.toScreen(from.x + ux * along, from.y + uy * along);
       }
       if (type === UnitType.Train) {
         // One van per delivery: skip the carriages.
         if (u.trainType() !== TrainType.Engine) continue;
-        const to = snap({ x: gx, y: gy }, this.lines);
-        const g = this.glide(u.id(), to.x, to.y, now);
-        const [vx, vy] = this.r.toScreen(g.x, g.y);
-        const nose = Math.atan2(to.y - g.y, to.x - g.x);
-        this.vehicle(vx, vy, nose, Math.max(5, s * 1.6), color, false);
-      } else if (type === UnitType.AtomBomb) {
-        this.chopper(sx, sy, angle, Math.max(9, s * 2.4), now);
-      } else if (type === UnitType.HydrogenBomb) {
-        // A sweep comes as three, the outer two a little behind.
-        const size = Math.max(10, s * 2.8);
-        for (const side of [-1, 1, 0]) {
-          const back = side === 0 ? 0 : size * 2.4;
-          const out = side * size * 2.2;
-          this.chopper(
-            sx - Math.cos(angle) * back - Math.sin(angle) * out,
-            sy - Math.sin(angle) * back + Math.cos(angle) * out,
+        c.beginPath();
+        c.arc(sx, sy, Math.max(4, s), 0, Math.PI * 2);
+        c.fillStyle = css(color);
+        c.fill();
+      } else if (type === UnitType.AtomBomb || type === UnitType.HydrogenBomb) {
+        const sweep = type === UnitType.HydrogenBomb;
+        const alpha = c.globalAlpha;
+        c.globalAlpha *= shown;
+        this.police(sx, sy, angle, sweep, now);
+        c.globalAlpha = alpha;
+        const [wx, wy] = this.r.toWorld(sx, sy);
+        if (target !== undefined)
+          this.raids.set(u.id(), {
+            x: wx,
+            y: wy,
             angle,
-            size,
-            now + side * 90,
-          );
-        }
+            // A turn is 100 ms.
+            speed: Math.hypot(m.x - m.x0, m.y - m.y0) / 100,
+            sweep,
+            target,
+          });
       } else if (type === UnitType.Shell) {
         c.beginPath();
         c.arc(sx, sy, Math.max(1.5, s * 0.35), 0, Math.PI * 2);
         c.fillStyle = css(INK);
         c.fill();
       } else if (type === UnitType.Warship) {
-        const g = this.glide(u.id(), gx, gy, now);
-        const [bx, by] = this.r.toScreen(g.x, g.y);
-        const nose = Math.atan2(g.y - g.wy, g.x - g.wx);
+        const g = this.glide(u.id(), gx, gy, now, 160);
+        [sx, sy] = this.r.toScreen(g.x, g.y);
         const size = Math.max(12, s * 3);
-        this.underBridges(view, bx, by, size * 2.1, () =>
-          this.speedboat(bx, by, nose, size, color),
+        this.underBridges(view, sx, sy, size * 2.1, () =>
+          this.speedboat(sx, sy, g.nose, size, color),
         );
         if (u.id() === this.steered) {
           c.beginPath();
-          c.arc(bx, by, Math.max(18, s * 4.5), 0, Math.PI * 2);
+          c.arc(sx, sy, Math.max(18, s * 4.5), 0, Math.PI * 2);
           c.lineWidth = 2;
           c.strokeStyle = css(INK);
           c.stroke();
@@ -756,36 +780,47 @@ export class Labels {
         );
         if (u.health() < max) {
           const w = Math.max(20, s * 5);
-          const top = by - Math.max(12, s * 3) - 5;
+          const top = sy - Math.max(12, s * 3) - 5;
           c.fillStyle = css(PAPER, 0.7);
-          c.fillRect(bx - w / 2 - 1, top - 1, w + 2, 5);
+          c.fillRect(sx - w / 2 - 1, top - 1, w + 2, 5);
           c.fillStyle = css(color);
-          c.fillRect(bx - w / 2, top, (w * u.health()) / max, 3);
+          c.fillRect(sx - w / 2, top, (w * u.health()) / max, 3);
         }
       } else if (type === UnitType.SAMMissile) {
-        c.fillStyle = css(INK);
-        c.fillRect(sx - 2.5, sy - 3.5, 5, 7);
+        // A lawyer at work: nothing flies, the raid just turns off.
+        const raid = u.targetUnitId();
+        if (raid !== undefined) {
+          stopping.add(raid);
+          if (!calm && !this.stopped.has(raid)) this.pulse(x, y, color, 60);
+        }
       } else if (
         type === UnitType.TransportShip ||
         type === UnitType.TradeShip
       ) {
         const raid = type === UnitType.TransportShip;
-        const on = this.onCourse(view, u);
-        const g = this.glide(u.id(), on?.x ?? gx, on?.y ?? gy, now);
-        const [bx, by] = this.r.toScreen(g.x, g.y);
-        const nose = Math.atan2(g.y - g.wy, g.x - g.wx);
+        const { nose } = this.glide(u.id(), gx, gy, now, 0);
         const size = Math.max(raid ? 9 : 6, s * (raid ? 2.6 : 1.8));
-        this.underBridges(view, bx, by, size * 1.3, () =>
-          this.vehicle(bx, by, nose, size, color, true),
+        this.underBridges(view, sx, sy, size * 1.3, () =>
+          this.boat(sx, sy, nose, size, color),
         );
         if (raid && s > 1.6) {
           c.font = `700 13px "Satoshi", "Mona Sans Variable", sans-serif`;
           c.lineWidth = 4;
           c.strokeStyle = css(PAPER, 0.5);
-          this.number(crew(u.troops()), bx, by - 11, css(INK));
+          this.number(crew(u.troops()), sx, sy - 11, css(INK));
         }
       }
     }
+    for (const [id, raid] of this.raids) {
+      if (seen.has(id)) continue;
+      this.raids.delete(id);
+      // One that isn't called off leaves its mark on the ground.
+      if (this.stopped.has(id) || !view.hasFallout(raid.target))
+        this.leaving.push({ ...raid, at: now });
+    }
+    // Afresh each time: with its lawyer gone, a raid goes ahead after all.
+    this.stopped = stopping;
+    if (only === 0) this.drawLeaving(now, calm);
     for (const id of this.moves.keys())
       if (!seen.has(id)) {
         this.moves.delete(id);
@@ -1039,39 +1074,46 @@ export class Labels {
   }
 
   /**
-   * Where a boat is on its route with the steps between tiles evened out: a
-   * line that is only a little slanted goes in long, low stairs, which the
-   * glide would follow. Null if it isn't on a route we know.
+   * Where a unit is this tick. The engine steps from tile to tile, so a slanted
+   * way is a staircase: boats and vans go along its straight lines instead.
    */
-  private onCourse(view: GameView, u: UnitView): Point | null {
-    const plan = view.motionPlans().get(u.id());
-    if (plan === undefined) return null;
-    const { path, startTick, ticksPerStep } = plan;
-    const at = Math.min(
-      path.length - 1,
-      Math.max(0, Math.floor((view.ticks() - startTick) / ticksPerStep)),
-    );
-    if (view.manhattanDist(path[at], u.tile()) > 3) return null;
-    // As far ahead as behind, so it leaves and lands where it should.
-    const reach = Math.min(10, at, path.length - 1 - at);
-    let x = 0;
-    let y = 0;
-    for (let i = at - reach; i <= at + reach; i++) {
-      x += view.x(path[i]);
-      y += view.y(path[i]);
+  private spot(view: GameView, u: UnitView): Point {
+    const middle = (t: number) => ({ x: view.x(t) + 0.5, y: view.y(t) + 0.5 });
+    const type = u.type();
+    const van = type === UnitType.Train;
+    const boat = type === UnitType.TransportShip || type === UnitType.TradeShip;
+    if (!van && !boat) return middle(u.tile());
+    const train = van ? view.trainPlans().get(u.id()) : undefined;
+    const sail = boat ? view.motionPlans().get(u.id()) : undefined;
+    const path = train?.path ?? sail?.path;
+    if (path === undefined) return middle(u.tile());
+    let course = this.courses.get(path);
+    // A new building can split the track a van is on.
+    const of = van ? this.tracksOf : "";
+    if (course === undefined || course.of !== of) {
+      const tiles = Array.from(path, middle);
+      const ends = van
+        ? stretches(tiles, 1, trackOf(path, this.tracks))
+        : stretches(tiles, 2);
+      this.courses.set(path, (course = { tiles, ends, of }));
     }
-    const n = reach * 2 + 1;
-    return { x: x / n + 0.5, y: y / n + 0.5 };
+    const step =
+      train?.cursor ?? (view.ticks() - sail!.startTick) / sail!.ticksPerStep;
+    return along(
+      course.tiles,
+      course.ends,
+      Math.max(0, Math.min(path.length - 1, step)),
+    );
   }
 
   /**
-   * Vans and boats go tile by tile, so a slanted route would be a staircase:
-   * they glide after their spot instead. A boat also points away from its wake,
-   * a second point gliding after it, which turns it slower still.
+   * A boat's spot, `slow` ms behind where it is, and its heading. A speedboat
+   * steers as it goes, with no path to know, so it glides after its steps. The
+   * wake is a second point gliding after the boat, so it turns slower still.
    */
-  private glide(id: number, x: number, y: number, now: number) {
+  private glide(id: number, x: number, y: number, now: number, slow: number) {
     const g = this.glides.get(id) ?? { x, y, wx: x, wy: y, at: now };
-    const k = 1 - Math.exp((g.at - now) / 160);
+    const k = slow === 0 ? 1 : 1 - Math.exp((g.at - now) / slow);
     g.x += (x - g.x) * k;
     g.y += (y - g.y) * k;
     // The wake never catches up, so a boat keeps its heading when paused.
@@ -1082,7 +1124,7 @@ export class Labels {
     }
     g.at = now;
     this.glides.set(id, g);
-    return g;
+    return { x: g.x, y: g.y, nose: Math.atan2(g.y - g.wy, g.x - g.wx) };
   }
 
   /** The bridges' city pixels, in squares of PATCH tiles that have any. */
@@ -1186,43 +1228,152 @@ export class Labels {
     main.drawImage(s.canvas, 0, 0, side, side, left, top, on, on);
   }
 
-  /** The police fly in. */
+  /** A raid is one helicopter. A sweep is three, the outer two a little behind. */
+  private police(
+    x: number,
+    y: number,
+    angle: number,
+    sweep: boolean,
+    now: number,
+  ) {
+    for (const { back, out, size } of this.flight(sweep))
+      this.chopper(
+        x - Math.cos(angle) * back - Math.sin(angle) * out,
+        y - Math.sin(angle) * back + Math.cos(angle) * out,
+        angle,
+        size,
+        now + out * 7,
+      );
+  }
+
+  /** Where each helicopter flies, behind and to the right of the first, in pixels. */
+  private flight(sweep: boolean) {
+    const s = this.r.cam.scale;
+    if (!sweep) return [{ back: 0, out: 0, size: Math.max(13, s * 2.8) }];
+    const size = Math.max(12, s * 2.8);
+    return [-1, 1, 0].map((side) => ({
+      back: side === 0 ? 0 : size * 1.7,
+      out: side * size * 1.9,
+      size,
+    }));
+  }
+
+  /** Called off: each turns off its own way, lights going out, and fades. `calm`: they only fade. */
+  private drawLeaving(now: number, calm: boolean) {
+    this.leaving = this.leaving.filter((l) => now - l.at < GONE);
+    const c = this.ctx;
+    for (const l of this.leaving) {
+      const t = now - l.at;
+      const [x0, y0] = this.r.toScreen(l.x, l.y);
+      c.save();
+      c.globalAlpha *= Math.min(1, (GONE - t) / 1100);
+      for (const { back, out, size } of this.flight(l.sweep)) {
+        const speed = l.speed * this.r.cam.scale;
+        // The outer two away from the first, which goes a little to the right.
+        const veer = !l.sweep ? 0.6 : out === 0 ? 0.15 : Math.sign(out) * 0.65;
+        // Its curve, a step at a time.
+        let ahead = -back;
+        let aside = out;
+        const steps = 24;
+        if (!calm)
+          for (let i = 0; i < steps; i++) {
+            const at = ((i + 0.5) / steps) * t;
+            const h = veer * smooth(at / TURN);
+            const step = (speed * t) / steps;
+            ahead += Math.cos(h) * step;
+            aside += Math.sin(h) * step;
+          }
+        const turned = calm ? 0 : veer * smooth(t / TURN);
+        const [ux, uy] = [Math.cos(l.angle), Math.sin(l.angle)];
+        this.chopper(
+          x0 + ux * ahead - uy * aside,
+          y0 + uy * ahead + ux * aside,
+          l.angle + turned,
+          size,
+          now + out * 7,
+          Math.max(0, 1 - t / TURN),
+          calm ? 0 : Math.sin(Math.PI * Math.min(1, t / TURN)),
+        );
+      }
+      c.restore();
+    }
+  }
+
+  /** From above, its shadow on the ground. `lit`: how bright the red and blue lights are. `bank`: how far it leans into a turn, up to 1. */
   private chopper(
     x: number,
     y: number,
     angle: number,
     size: number,
     now: number,
+    lit = 1,
+    bank = 0,
   ) {
     const c = this.ctx;
-    const red = Math.floor(now / 260) % 2 === 0;
-    const glow = c.createRadialGradient(x, y, 0, x, y, size * 3);
-    glow.addColorStop(0, red ? "rgb(255 40 40 / 0.6)" : "rgb(50 90 255 / 0.7)");
-    glow.addColorStop(1, "rgb(0 0 0 / 0)");
-    c.fillStyle = glow;
-    c.fillRect(x - size * 3, y - size * 3, size * 6, size * 6);
+    const at = (dx: number, dy: number) => {
+      c.translate(x + dx, y + dy);
+      c.rotate(angle);
+      c.scale(size, size * (1 - bank * 0.15));
+    };
     c.save();
-    c.translate(x, y);
-    c.rotate(angle);
-    c.strokeStyle = c.fillStyle = css(INK);
-    c.lineCap = "round";
-    c.lineWidth = size * 0.18;
+    at(size * 0.45, size * 0.6);
+    c.fillStyle = "rgb(0 0 0 / 0.28)";
+    c.fill(CHOPPER);
+    c.restore();
+
+    c.save();
+    at(0, 0);
+    if (lit > 0) {
+      // Red on one side, blue on the other, in turns. Under the body, to keep its outline.
+      const beat = Math.sin((now / 800) * Math.PI * 2);
+      for (const [side, rgb] of [
+        [-1, "255 45 45"],
+        [1, "50 100 255"],
+      ] as const) {
+        const on = lit * Math.max(0, beat * side);
+        const glow = c.createRadialGradient(
+          0.1,
+          side * 0.4,
+          0,
+          0.1,
+          side * 0.4,
+          1.3,
+        );
+        glow.addColorStop(0, `rgb(${rgb} / ${on})`);
+        glow.addColorStop(0.3, `rgb(${rgb} / ${on * 0.6})`);
+        glow.addColorStop(1, `rgb(${rgb} / 0)`);
+        c.fillStyle = glow;
+        c.fillRect(-1.2, side * 0.4 - 1.3, 2.6, 2.6);
+      }
+    }
+    c.lineWidth = 0.045;
+    c.strokeStyle = css(INK);
+    c.stroke(SKIDS);
+    c.lineJoin = "round";
+    c.lineWidth = 0.1;
+    c.strokeStyle = css(PAPER);
+    c.stroke(CHOPPER);
+    c.fillStyle = css(INK);
+    c.fill(CHOPPER);
+    c.fillStyle = css(PAPER, 0.9);
+    c.fill(COCKPIT);
+    // The rotor: a blur, and the blades in it.
     c.beginPath();
-    c.moveTo(0, 0);
-    c.lineTo(-size * 1.3, 0);
-    c.moveTo(-size * 1.3, -size * 0.25);
-    c.lineTo(-size * 1.3, size * 0.25);
-    c.stroke();
-    c.beginPath();
-    c.ellipse(0, 0, size * 0.6, size * 0.34, 0, 0, Math.PI * 2);
+    c.arc(0.05, 0, 1.1, 0, Math.PI * 2);
+    c.fillStyle = css(INK, 0.06);
     c.fill();
-    c.rotate(now / 45);
-    c.lineWidth = size * 0.1;
+    c.translate(0.05, 0);
+    c.rotate(now / 60);
+    c.lineWidth = 0.07;
+    c.strokeStyle = css(INK, 0.5);
     c.beginPath();
-    c.moveTo(-size, 0);
-    c.lineTo(size, 0);
-    c.moveTo(0, -size);
-    c.lineTo(0, size);
+    for (let i = 0; i < 4; i++) {
+      c.moveTo(0, 0);
+      c.lineTo(
+        1.1 * Math.cos((i * Math.PI) / 2),
+        1.1 * Math.sin((i * Math.PI) / 2),
+      );
+    }
     c.stroke();
     c.restore();
   }
@@ -1265,35 +1416,17 @@ export class Labels {
     c.restore();
   }
 
-  private vehicle(
-    x: number,
-    y: number,
-    angle: number,
-    size: number,
-    color: Rgb,
-    boat: boolean,
-  ) {
+  private boat(x: number, y: number, angle: number, size: number, color: Rgb) {
     const c = this.ctx;
     c.save();
     c.translate(x, y);
     c.rotate(angle);
     c.beginPath();
-    if (boat) {
-      c.moveTo(size, 0);
-      c.quadraticCurveTo(size * 0.3, size * 0.5, -size * 0.8, size * 0.4);
-      c.lineTo(-size * 0.8, -size * 0.4);
-      c.quadraticCurveTo(size * 0.3, -size * 0.5, size, 0);
-    } else {
-      c.roundRect(
-        -size * 0.7,
-        -size * 0.36,
-        size * 1.4,
-        size * 0.72,
-        size * 0.16,
-      );
-    }
-    // A van drives on turf of its own colour, so it needs a centre to stand out.
-    c.fillStyle = css(boat ? color : INK);
+    c.moveTo(size, 0);
+    c.quadraticCurveTo(size * 0.3, size * 0.5, -size * 0.8, size * 0.4);
+    c.lineTo(-size * 0.8, -size * 0.4);
+    c.quadraticCurveTo(size * 0.3, -size * 0.5, size, 0);
+    c.fillStyle = css(color);
     c.fill();
     c.lineWidth = Math.max(1.5, size * 0.22);
     c.strokeStyle = css(color);

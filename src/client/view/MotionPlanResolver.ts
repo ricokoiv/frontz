@@ -55,6 +55,11 @@ export class MotionPlanResolver {
     return this.grid;
   }
 
+  /** Each train's path, and how far along it is, by its engine's id. */
+  trainPlans(): ReadonlyMap<number, { path: Uint32Array; cursor: number }> {
+    return this.trains;
+  }
+
   /**
    * Whether a grid plan decides this unit's position. The plan's position
    * wins over a UnitUpdate's, which lags behind.

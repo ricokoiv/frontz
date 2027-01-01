@@ -246,6 +246,10 @@ export class GameView implements GameLike {
     return this.motion.gridPlans();
   }
 
+  public trainPlans() {
+    return this.motion.trainPlans();
+  }
+
   public motionPlannedUnitIds(): number[] {
     return this.motion.plannedUnitIds();
   }

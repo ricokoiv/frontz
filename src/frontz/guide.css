@@ -229,3 +229,13 @@
     height: 170px;
   }
 }
+
+.guide .upgrade {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+}
+.guide .upgrade b {
+  color: var(--white);
+  font-weight: 600;
+}

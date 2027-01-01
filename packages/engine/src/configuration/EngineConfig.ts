@@ -273,7 +273,7 @@ export class EngineConfig extends Config {
     return 15;
   }
   railroadMaxSize(): number {
-    // Streets wind: a drive is often half as long again as the straight line.
+    // A slanted line goes in steps, up to 1.42 times as long.
     return this.trainStationMaxRange() * 2;
   }
 

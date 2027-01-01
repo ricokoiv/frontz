@@ -10,7 +10,7 @@ export const OCEAN_BIT = 0x20;
 export const MAGNITUDE_MASK = 0x1f;
 export const IMPASSABLE_MAGNITUDE = 31;
 /**
- * Land a street runs over: vans keep to it. Its own step within the plains,
+ * Land a street runs over. Its own step within the plains,
  * so it is taken as fast as the open ground beside it (magnitude 3).
  */
 export const ROAD_MAGNITUDE = 4;
@@ -21,9 +21,6 @@ export const ROAD_MAGNITUDE = 4;
 export const BRIDGE_MAGNITUDE = 5;
 /** The authored byte of a bridge. */
 export const BRIDGE_BYTE = LAND_BIT | BRIDGE_MAGNITUDE;
-/** Whether land of this magnitude is a road, bridges included. */
-export const isRoad = (magnitude: number) =>
-  magnitude === ROAD_MAGNITUDE || magnitude === BRIDGE_MAGNITUDE;
 /** Whether a terrain byte is a bridge's. */
 export const isBridge = (b: number) =>
   (b & (LAND_BIT | MAGNITUDE_MASK)) === BRIDGE_BYTE;

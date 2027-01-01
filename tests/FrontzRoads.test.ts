@@ -1,57 +1,44 @@
 import { GameMapSize, GameMapType } from "@openfront/engine-api/game/GameTypes";
 import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { isRoad as roadAt } from "@openfront/engine-lib/mapgen/TerrainBytes";
-import { AStarRail } from "@openfront/engine/pathfinding/algorithms/AStar.Rail";
+import { StraightRail } from "@openfront/engine/pathfinding/algorithms/Rail";
 import fs from "fs";
 
-const CITIES: [string, GameMapType][] = [
-  ["frontzhongkong", GameMapType.FrontzHongKong],
-  ["frontznewyork", GameMapType.FrontzNewYork],
-  ["frontzparnu", GameMapType.FrontzParnu],
-  ["frontztartu", GameMapType.FrontzTartu],
-  ["frontztallinn", GameMapType.FrontzTallinn],
-  ["frontzistanbul", GameMapType.FrontzIstanbul],
-  ["frontzstockholm", GameMapType.FrontzStockholm],
-  ["frontzseoul", GameMapType.FrontzSeoul],
-  ["frontzpyongyang", GameMapType.FrontzPyongyang],
-  ["frontzmalta", GameMapType.FrontzMalta],
-  ["frontzrio", GameMapType.FrontzRio],
-  ["frontzfloripa", GameMapType.FrontzFloripa],
-  ["frontzbayarea", GameMapType.FrontzBayArea],
-];
-
-test.each(CITIES)("vans keep to the roads of %s", async (dir, map) => {
-  const read = (f: string) =>
-    new Uint8Array(fs.readFileSync(`resources/maps/${dir}/${f}`));
-  const manifest = JSON.parse(
-    fs.readFileSync(`resources/maps/${dir}/manifest.json`, "utf8"),
-  );
+test("vans go straight, between buildings on the same land", async () => {
+  const dir = "resources/maps/frontzhongkong";
+  const read = (f: string) => new Uint8Array(fs.readFileSync(`${dir}/${f}`));
+  const manifest = JSON.parse(fs.readFileSync(`${dir}/manifest.json`, "utf8"));
   const { gameMap: g } = await loadTerrainMap({
-    map,
+    map: GameMapType.FrontzHongKong,
     mapSize: GameMapSize.Normal,
     manifest,
     mapBin: read("map.bin"),
     map4xBin: read("map4x.bin"),
   });
-  const vans = new AStarRail(g);
-  const isRoad = (t: number) => g.isLand(t) && roadAt(g.magnitude(t));
+  const vans = new StraightRail(g);
   const homes: number[] = manifest.nations.map(
     (n: { coordinates: [number, number] }) => g.ref(...n.coordinates),
   );
-  let driven = 0;
-  let strayed = 0;
+  let joined = 0;
+  let apart = 0;
   for (const a of homes)
     for (const b of homes) {
-      if (a >= b || g.manhattanDist(a, b) > 500) continue;
       const path = vans.findPath(a, b);
-      if (path === null) continue;
-      // From the first road to the last: the ends only reach the buildings.
-      const on = path.map(isRoad);
-      const ride = on.slice(on.indexOf(true), on.lastIndexOf(true) + 1);
-      expect(path.some((t) => g.isWater(t))).toBe(false);
-      driven += ride.length;
-      strayed += ride.filter((r) => !r).length;
+      if (path === null) {
+        apart++;
+        continue;
+      }
+      joined++;
+      expect([path[0], path[path.length - 1]]).toEqual([a, b]);
+      expect(path).toHaveLength(g.manhattanDist(a, b) + 1);
+      const [dx, dy] = [g.x(b) - g.x(a), g.y(b) - g.y(a)];
+      const long = Math.hypot(dx, dy) || 1;
+      for (const [i, t] of path.entries()) {
+        if (i > 0) expect(g.manhattanDist(path[i - 1], t)).toBe(1);
+        const off = (g.x(t) - g.x(a)) * dy - (g.y(t) - g.y(a)) * dx;
+        expect(Math.abs(off) / long).toBeLessThan(1);
+      }
     }
-  expect(driven).toBeGreaterThan(100);
-  expect(strayed / driven).toBeLessThan(0.08);
+  // No bridge crosses the harbour.
+  expect(joined).toBeGreaterThan(homes.length);
+  expect(apart).toBeGreaterThan(0);
 });

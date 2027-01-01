@@ -1,5 +1,5 @@
 // Generic A* implementation with adapter interface
-// See AStar.Rail.ts for adapter version where performance is not critical
+// See AStar.AbstractGraph.ts for adapter version where performance is not critical
 // See AStar.Water.ts for inlined version for performance-critical use
 
 import { PathFinder } from "../types";

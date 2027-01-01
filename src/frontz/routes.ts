@@ -1,64 +1,10 @@
-/** The van routes as they are drawn: straight lines through the engine's tiles. */
+/** Ways over the map, as they are drawn. */
 export interface Point {
   x: number;
   y: number;
 }
 
-/** The closest spot to `p` on the line from `a` to `b`. */
-function onto(p: Point, a: Point, b: Point): Point {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const long = dx * dx + dy * dy;
-  const t = long === 0 ? 0 : ((p.x - a.x) * dx + (p.y - a.y) * dy) / long;
-  const k = Math.max(0, Math.min(1, t));
-  return { x: a.x + dx * k, y: a.y + dy * k };
-}
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-
-/** How far, in tiles, a line may pass from the route: about half a street. */
-const SLACK = 1.5;
-/** What a corner costs, in tiles: a line takes a longer way to save one. */
-const CORNER = 3;
-
-/**
- * Routes only go up, down, left and right, so a slanted street comes as a
- * staircase, and on a wide one they wander from side to side. This is the
- * shortest way with few corners that keeps to the road or close to the route.
- */
-export function straighten(
-  tiles: Point[],
-  isRoad: (x: number, y: number) => boolean,
-): Point[] {
-  if (tiles.length < 2) return tiles;
-  const key = (x: number, y: number) => `${Math.floor(x)},${Math.floor(y)}`;
-  const open = new Set<string>();
-  const r = Math.floor(SLACK);
-  for (const p of tiles)
-    for (let dy = -r; dy <= r; dy++)
-      for (let dx = -r; dx <= r; dx++) open.add(key(p.x + dx, p.y + dy));
-  const clear = (a: Point, b: Point) => {
-    const steps = Math.ceil(apart(a, b) * 2);
-    for (let k = 1; k < steps; k++) {
-      const x = a.x + ((b.x - a.x) * k) / steps;
-      const y = a.y + ((b.y - a.y) * k) / steps;
-      if (!open.has(key(x, y)) && !isRoad(x, y)) return false;
-    }
-    return true;
-  };
-  // ponytail: tries every pair of tiles, so callers keep the result.
-  const cost = [0];
-  const from = [0];
-  for (let j = 1; j < tiles.length; j++) {
-    cost[j] = Infinity;
-    for (let i = 0; i < j; i++) {
-      const c = cost[i] + apart(tiles[i], tiles[j]) + CORNER;
-      if (c < cost[j] && clear(tiles[i], tiles[j])) [cost[j], from[j]] = [c, i];
-    }
-  }
-  const line = [tiles[tiles.length - 1]];
-  for (let i = tiles.length - 1; i > 0; i = from[i]) line.push(tiles[from[i]]);
-  return line.reverse();
-}
 
 /** A way over land, tile by tile, with only the corners it needs to stay dry. */
 export function corners(
@@ -89,89 +35,73 @@ export function corners(
   return line;
 }
 
-/** The closest spot on any of the lines, if one is near. */
-function nearest(p: Point, lines: Iterable<Point[]>) {
-  let best: { at: Point; line: Point[] } | null = null;
-  // The route may be the width of an avenue away from its line.
-  let near = 12;
-  for (const line of lines)
-    for (let i = 1; i < line.length; i++) {
-      const at = onto(p, line[i - 1], line[i]);
-      const d = apart(p, at);
-      if (d < near) [near, best] = [d, { at, line }];
+/**
+ * Where a path of `tiles` may be drawn as straight lines: the steps to draw
+ * them between. In between, each step is no further than `slack` tiles from
+ * its even share of the line, so a slanted staircase is one line. Where a
+ * `track` starts at a step, the line is that track's, to the step it gives.
+ */
+export function stretches(
+  tiles: Point[],
+  slack: number,
+  track: (i: number) => number | undefined = () => undefined,
+): number[] {
+  const straight = (i: number, j: number) => {
+    for (let k = i + 1; k < j; k++)
+      if (apart(tiles[k], between(tiles, i, j, k)) > slack) return false;
+    return true;
+  };
+  const ends = [0];
+  const last = tiles.length - 1;
+  for (let i = 0; i < last;) {
+    const end = track(i);
+    if (end !== undefined) {
+      ends.push((i = end));
+      continue;
     }
-  return best;
-}
-
-/** The closest spot on any of the lines, or `p` itself when none is near. */
-export function snap(p: Point, lines: Iterable<Point[]>): Point {
-  return nearest(p, lines)?.at ?? p;
-}
-
-/** Whether one line ends on the other. */
-function meet(a: Point[], b: Point[]): boolean {
-  const ends = (l: Point[], on: Point[]) =>
-    [l[0], l[l.length - 1]].some((p) => {
-      const n = nearest(p, [on]);
-      return n !== null && apart(p, n.at) <= SLACK;
-    });
-  return ends(a, b) || ends(b, a);
+    let j = i + 1;
+    while (j < last && track(j) === undefined) j++;
+    // As in corners(): all of it, or half of that, and so on.
+    while (!straight(i, j)) j = i + Math.ceil((j - i) / 2);
+    ends.push((i = j));
+  }
+  return ends;
 }
 
 /**
- * What a route adds to the lines already there: where one runs down the same
- * street the route shares it, and only the ways on and off are new.
+ * For stretches(): the tracks a van's path runs down, each drawn as one line
+ * from its first tile to its last. By their end tiles, as byEnds() has them.
  */
-export function join(
-  route: Point[],
-  lines: Point[][],
-  isRoad: (x: number, y: number) => boolean,
-  lay = (tiles: Point[]) => straighten(tiles, isRoad),
-): Point[][] {
-  const close = route.map((p) => nearest(p, lines));
-  const shared = route.map((p, i) => {
-    const n = close[i];
-    if (n === null) return null;
-    const d = apart(p, n.at);
-    if (d <= SLACK) return n;
-    // A building keeps its own way to the street.
-    if (i === 0 || i === route.length - 1) return null;
-    const steps = Math.ceil(d * 2);
-    for (let k = 0; k < steps; k++) {
-      const x = p.x + ((n.at.x - p.x) * k) / steps;
-      const y = p.y + ((n.at.y - p.y) * k) / steps;
-      if (!isRoad(x, y)) return null;
+export const trackOf =
+  (path: ArrayLike<number>, tracks: ReadonlyMap<number, number[][]>) =>
+  (i: number) => {
+    for (const t of tracks.get(path[i]) ?? []) {
+      const j = i + t.length - 1;
+      if (path[j] === (t[0] === path[i] ? t[t.length - 1] : t[0])) return j;
     }
-    return n;
-  });
-  const added: Point[][] = [];
-  for (let i = 0; i < route.length; i++) {
-    const on = shared[i];
-    const last = shared[i - 1];
-    if (on !== null) {
-      // Over from one line to another that it isn't connected to.
-      if (last && last.line !== on.line && !meet(last.line, on.line))
-        added.push([last.at, on.at]);
-      continue;
-    }
-    let end = i;
-    while (end < route.length && shared[end] === null) end++;
-    const next = shared[end];
-    // Off the line and back on without ever getting away from it.
-    if (
-      last &&
-      next &&
-      (last.line === next.line || meet(last.line, next.line)) &&
-      close.slice(i, end).every((n) => n !== null)
-    ) {
-      i = end - 1;
-      continue;
-    }
-    const line = [...lay(route.slice(i, end))];
-    if (last) line.unshift(last.at);
-    if (next) line.push(next.at);
-    added.push(line);
-    i = end - 1;
+  };
+
+/** The tracks that start or end on each tile. One of a single tile is no line. */
+export function byEnds(tracks: Iterable<number[]>): Map<number, number[][]> {
+  const ends = new Map<number, number[][]>();
+  for (const t of tracks) {
+    if (t.length < 2) continue;
+    for (const end of [t[0], t[t.length - 1]])
+      ends.set(end, [...(ends.get(end) ?? []), t]);
   }
-  return added;
+  return ends;
+}
+
+/** The spot of step `k` on the line from step `i` to step `j`. */
+function between(tiles: Point[], i: number, j: number, k: number): Point {
+  const [a, b] = [tiles[i], tiles[j]];
+  const t = j === i ? 0 : (k - i) / (j - i);
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/** The spot `k` steps along, whole or not, on the lines between `ends`. */
+export function along(tiles: Point[], ends: number[], k: number): Point {
+  let n = 1;
+  while (n < ends.length - 1 && ends[n] < k) n++;
+  return between(tiles, ends[n - 1], ends[n] ?? 0, k);
 }

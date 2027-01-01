@@ -1,6 +1,6 @@
 /** How to play: a dialog with pictures from a real match and what cash buys. */
 import { UnitType } from "@openfront/engine-api/game/GameTypes";
-import { html, svg } from "lit";
+import { html, nothing, svg, type TemplateResult } from "lit";
 import { translateText } from "../client/Translate";
 import { isDay } from "./day";
 import { glyph } from "./icons";
@@ -27,6 +27,8 @@ export interface Item {
   does: string;
   /** What the dock's short description leaves out. */
   more: string;
+  /** What an upgrade gives, for a building. */
+  upgrade?: TemplateResult;
 }
 
 const t = (key: string, params?: Record<string, string>) =>
@@ -59,7 +61,7 @@ const list = (items: Item[]) =>
           </svg>
           <h3>${i.name}</h3>
           <span class="num">${i.price}</span>
-          <p>${i.does}. ${i.more}</p>
+          <p>${i.does}. ${i.more}${i.upgrade ?? nothing}</p>
         </li>`,
     )}
   </ul>`;

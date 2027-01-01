@@ -50,3 +50,19 @@ test("the guide's other numbers are the engine's", () => {
   expect(cfg.cityTroopIncrease()).toBe(250_000);
   expect(strings.guide_tool_lookout).toContain("five times");
 });
+
+test("the guide says what can be upgraded, as the engine has it", () => {
+  const names: Record<string, string> = {
+    [UnitType.City]: strings.upgrade_safehouse,
+    [UnitType.Factory]: strings.upgrade_garage,
+    [UnitType.Port]: strings.upgrade_docks,
+    [UnitType.DefensePost]: strings.upgrade_lookout,
+    [UnitType.SAMLauncher]: strings.upgrade_lawyer,
+    [UnitType.MissileSilo]: strings.upgrade_insider,
+  };
+  for (const [type, text] of Object.entries(names))
+    expect([type, !text.startsWith("Can't")]).toEqual([
+      type,
+      cfg.unitInfo(type as UnitType).upgradable === true,
+    ]);
+});
