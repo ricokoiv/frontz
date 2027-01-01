@@ -179,6 +179,9 @@ const say = (key: string, params?: Record<string, string>) => {
   }
   return translateText(`frontz.${key}`, params);
 };
+/** An icon's path, in Urlas Room's hand when that style is on and has it. */
+const drawingOf = (key: string) =>
+  ((pick.urlas ? URLAS_ICONS[key] : undefined) ?? ICONS[key])!;
 const nameOf = (t: Tool) => say(`tool_${t.text}`);
 const doesOf = (t: Tool) => say(`tool_${t.text}_does`);
 
@@ -688,6 +691,7 @@ function newHost(l: Lobby) {
     // The lobby may number the names differently than the match.
     const gang = match?.info.players.find((p) => p.clientID === host.clientID);
     match?.note(
+      "player",
       l.host
         ? translateText("frontz.lobby_you_host")
         : translateText("frontz.lobby_new_host", {
@@ -1075,7 +1079,13 @@ const seen = {
   units: new Set<number>(),
   raids: new Map<
     number,
-    { tile: number; sweep: boolean; mine: boolean; atMe: boolean }
+    {
+      tile: number;
+      sweep: boolean;
+      mine: boolean;
+      atMe: boolean;
+      name: string;
+    }
   >(),
   ended: false,
 };
@@ -1092,8 +1102,15 @@ const VISIT_NEWS = {
   left: ["plain", "rattle"],
   out: ["good", "attack"],
   back: ["plain", "click"],
-  coming: ["bad", "rattle"],
-  in: ["bad", "betrayed"],
+  coming: ["danger", "rattle"],
+  in: ["danger", "betrayed"],
+} as const;
+
+/** What went down, or who it was taken from. */
+const BOAT_ICONS = {
+  cargo_lost: UnitType.Port,
+  crew_sunk: "boat",
+  speedboat_sunk: "speedboat",
 } as const;
 
 /** Turns what this tick changed into sound and motion. */
@@ -1135,6 +1152,7 @@ function react(m: Match, changed: number[]) {
           : { x: v.x(n.tile), y: v.y(n.tile) };
     const [tone, cue] = VISIT_NEWS[n.stage];
     m.note(
+      "sleepers",
       say(`visit_${n.stage === "in" && n.seen === 1 ? "seen" : n.stage}`, {
         name: "name" in n ? n.name : "",
       }),
@@ -1155,8 +1173,8 @@ function react(m: Match, changed: number[]) {
     // A busy speedboat takes one after another; once at a time is enough.
     if (m.notes.some((n) => n.text === text && v.ticks() - n.tick < 120))
       continue;
-    if (what === "cargo_taken") m.note(text, "good", "truce");
-    else m.note(text, "bad", "betrayed");
+    if (what === "cargo_taken") m.note("cash", text, "good", "truce");
+    else m.note(BOAT_ICONS[what], text, "bad", "betrayed");
   }
   // Two boats in the same docks at once would print over each other.
   const paid = new Map<number, number>();
@@ -1178,7 +1196,7 @@ function react(m: Match, changed: number[]) {
 
   const flying = new Map<
     number,
-    { tile: number; sweep: boolean; mine: boolean; atMe: boolean }
+    { tile: number; sweep: boolean; mine: boolean; atMe: boolean; name: string }
   >();
   for (const u of v.units()) {
     const tile = u.targetTile();
@@ -1190,6 +1208,7 @@ function react(m: Match, changed: number[]) {
       sweep: u.type() === UnitType.HydrogenBomb,
       mine: u.owner().isMe(),
       atMe: o.isPlayer() && o.isMe(),
+      name: u.owner().displayName(),
     };
     flying.set(u.id(), raid);
     if (known !== undefined) continue;
@@ -1197,8 +1216,11 @@ function react(m: Match, changed: number[]) {
     if (raid.atMe) {
       raidsAtMe++;
       m.note(
-        say(raid.sweep ? "sweep_incoming" : "raid_incoming"),
-        "bad",
+        raid.sweep ? "sweep" : "raid",
+        say(raid.sweep ? "sweep_incoming" : "raid_incoming", {
+          name: raid.name,
+        }),
+        "danger",
         "siren",
         at,
       );
@@ -1210,8 +1232,15 @@ function react(m: Match, changed: number[]) {
     if (v.hasFallout(raid.tile)) {
       sound.play("raid", panOf(x));
       ring(x, v.y(raid.tile), [255, 255, 255], raid.sweep ? 400 : 150);
-    } else if (raid.atMe) m.note(say("raid_called_off"), "good", "truce");
-    else if (raid.mine) m.note(say("raid_stopped"), "bad", "betrayed");
+    } else if (raid.atMe)
+      m.note(
+        UnitType.SAMLauncher,
+        say("raid_called_off", { name: raid.name }),
+        "good",
+        "truce",
+      );
+    else if (raid.mine)
+      m.note(UnitType.SAMLauncher, say("raid_stopped"), "bad", "betrayed");
   }
   seen.raids = flying;
 
@@ -1369,7 +1398,7 @@ function watch(m: Match, me: PlayerView) {
     raids: me.units(UnitType.SAMLauncher).length === 0 ? raidsAtMe : 0,
   });
   raidsAtMe = 0;
-  if (tip !== null && pick.tutor) m.note(advice(`tip_${tip}`));
+  if (tip !== null && pick.tutor) m.note("tip", advice(`tip_${tip}`));
 }
 
 /** The tutor's words, with what the tools are called in the picked style. */
@@ -1568,7 +1597,7 @@ async function act(sx: number, sy: number) {
       const o = v.owner(tile);
       if (!o.isPlayer() || o.isMe() || me.isFriendly(o)) return;
       if (sewer(v, tile, (t) => v.ownerID(t) === me.smallID()) === null) {
-        match.note(say("visit_wet"), "bad", "click");
+        match.note("sleepers", say("visit_wet"), "bad", "click");
         paint();
         return;
       }
@@ -1835,7 +1864,8 @@ async function hover(sx: number, sy: number) {
   }
   const o = v.owner(tile);
   if (o.isPlayer() && !o.isMe()) eyed = o.smallID();
-  let near = 5;
+  // All of its icon, which covers more ground the further out you are.
+  let near = Math.max(5, (labels.plateSize() * 0.7) / renderer.cam.scale);
   hovered = -1;
   for (const u of v.units()) {
     if (!isOwned(u)) continue;
@@ -1948,6 +1978,7 @@ function reaches(m: Match): Reach[] {
     const relevant =
       renderer.survey > 0.5 ||
       hovered === u.id() ||
+      labels.sought === type ||
       (building?.key === type && mine) ||
       against.has(u);
     if (!relevant) continue;
@@ -2501,7 +2532,7 @@ async function saveAndLeave(m: Match) {
   if (done) {
     log?.end("saved");
     leave();
-  } else m.note(translateText("frontz.leave_unsaved"), "bad");
+  } else m.note("save", translateText("frontz.leave_unsaved"), "bad");
   goOn();
 }
 
@@ -2545,7 +2576,7 @@ const leaveDialog = (m: Match) =>
 /** How to play, with what every tool does in the picked style's words. */
 const guideDialog = () => {
   const item = (t: Tool) => ({
-    icon: ((pick.urlas ? URLAS_ICONS[t.key] : undefined) ?? ICONS[t.key])!,
+    icon: drawingOf(t.key),
     name: nameOf(t),
     price: translateText("frontz.guide_price", {
       cash: cash(PRICES[t.key]).replace(".00", ""),
@@ -2611,7 +2642,7 @@ async function jump(state: string) {
   if (state === "save") {
     if (match === null) return;
     await save(match, pick.city.key);
-    match?.note("Saved this moment", "good");
+    match?.note("save", "Saved this moment", "good");
     paint();
     return;
   }
@@ -3815,7 +3846,7 @@ function slot(t: Tool, me: PlayerView) {
     <kbd>${keyOf(t)}</kbd>
     ${owned > 0 ? html`<span class="owned num">×${owned}</span>` : nothing}
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      ${svg`<path d=${(pick.urlas ? URLAS_ICONS[t.key] : undefined) ?? ICONS[t.key]!} />`}
+      ${svg`<path d=${drawingOf(t.key)} />`}
     </svg>
     <b>${nameOf(t)}</b>
     <small class="num"
@@ -3911,6 +3942,17 @@ function dock(m: Match, me: PlayerView) {
   </section>`;
 }
 
+/** The colour of the gang behind an attack, if its line names one. */
+function behind(m: Match, text: string) {
+  const gangs = m.view.players().filter((p) => p.isAlive());
+  const name = cutAtNames(
+    text,
+    gangs.map((p) => p.displayName()),
+  )[1];
+  const p = gangs.find((g) => g.displayName() === name);
+  return p === undefined ? undefined : css(colorFor(p));
+}
+
 /** A line of news, the gangs in it that are still around made findable. */
 function withNames(m: Match, text: string) {
   const gangs = m.view.players().filter((p) => p.isAlive());
@@ -3930,6 +3972,15 @@ function sideOf(m: Match, id: number) {
     : { name: "open areas", c: "#8a8a8a" };
 }
 
+/** A line of news, with what it's about in front. */
+const news = (icon: string, text: unknown, tone: string, c?: string) =>
+  html`<p class=${tone} style=${c === undefined ? nothing : `--c:${c}`}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      ${svg`<path d=${drawingOf(icon)} />`}
+    </svg>
+    <span>${text}</span>
+  </p>`;
+
 /** Who is attacking you, for as long as they are. Nothing to press, so it's news. */
 const attacks = (m: Match, me: PlayerView) =>
   me
@@ -3937,9 +3988,13 @@ const attacks = (m: Match, me: PlayerView) =>
     .filter((a) => !a.retreating)
     .map((a) => {
       const n = sideOf(m, a.attackerID);
-      return html`<p style="--c:${n.c}">
-        ${n.name} attacking you with <span class="num">${crew(a.troops)}</span>
-      </p>`;
+      return news(
+        "attack",
+        html`${n.name} attacking you with
+          <span class="num">${crew(a.troops)}</span>`,
+        "danger",
+        n.c,
+      );
     });
 
 // Keyed, so a button stays with its row: a press that outlasts one must not
@@ -4411,7 +4466,10 @@ function hud(m: Match) {
   const me = m.me;
   const v = m.view;
   const alive = me !== null && me.isAlive() && !v.inSpawnPhase();
-  const notes = m.notes.filter((n) => v.ticks() - n.tick < 120);
+  // Danger first, so that no tip or news pushes it down, or off a phone.
+  const notes = m.notes
+    .filter((n) => v.ticks() - n.tick < 120)
+    .sort((a, b) => +(b.tone === "danger") - +(a.tone === "danger"));
   return html` ${v.inSpawnPhase() ? nothing : html`${control(m)}${standings(m)}`}
     <div class="clock">
       ${
@@ -4475,7 +4533,13 @@ function hud(m: Match) {
           ${repeat(
             notes,
             (n) => n.id,
-            (n) => html`<p class=${n.tone}>${withNames(m, n.text)}</p>`,
+            (n) =>
+              news(
+                n.icon,
+                withNames(m, n.text),
+                n.tone,
+                n.tone === "danger" ? behind(m, n.text) : undefined,
+              ),
           )}
         </div>
       </div>

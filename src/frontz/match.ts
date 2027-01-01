@@ -82,11 +82,32 @@ export interface Staged {
   act?: (m: Match) => StampedIntent[];
 }
 
+/** What a note is about: its drawing in ICONS. */
+export type NoteIcon =
+  | UnitType.Port
+  | UnitType.SAMLauncher
+  | "raid"
+  | "sweep"
+  | "sleepers"
+  | "speedboat"
+  | "boat"
+  | "cash"
+  | "help"
+  | "truce"
+  | "betray"
+  | "player"
+  | "win"
+  | "tip"
+  | "time"
+  | "save";
+
 export interface Note {
   id: number;
   tick: number;
+  icon: NoteIcon;
   text: string;
-  tone: "good" | "bad" | "plain";
+  /** Danger is an attack on you: it stands out and comes first. */
+  tone: "good" | "bad" | "plain" | "danger";
   cue?: Cue;
   /** Where it happened, in tiles. */
   at?: { x: number; y: number };
@@ -523,9 +544,15 @@ export class Match {
     return p.numTilesOwned() / Math.max(1, this.view.numLandTiles());
   }
 
-  note(text: string, tone: Note["tone"] = "plain", cue?: Cue, at?: Note["at"]) {
+  note(
+    icon: NoteIcon,
+    text: string,
+    tone: Note["tone"] = "plain",
+    cue?: Cue,
+    at?: Note["at"],
+  ) {
     this.notes = [
-      { id: this.noteId++, tick: this.view.ticks(), text, tone, cue, at },
+      { id: this.noteId++, tick: this.view.ticks(), icon, text, tone, cue, at },
       ...this.notes,
     ].slice(0, 5);
   }
@@ -558,6 +585,7 @@ export class Match {
       const loser = this.view.player(c.conqueredId);
       if (winner.smallID() === mine)
         this.note(
+          "win",
           `You ran ${loser.displayName()} out of town`,
           "good",
           "takeover",
@@ -565,6 +593,7 @@ export class Match {
         );
       else if (loser.type() !== PlayerType.Bot)
         this.note(
+          "win",
           `${winner.displayName()} finished off ${loser.displayName()}`,
         );
     }
@@ -607,17 +636,31 @@ export class Match {
             ? requestorID
             : null;
       if (other === null) continue;
-      if (r.accepted) this.note(`Truce with ${name(other)}`, "good", "truce");
+      if (r.accepted)
+        this.note("truce", `Truce with ${name(other)}`, "good", "truce");
       else if (requestorID === mine)
-        this.note(`${name(other)} turned down your truce`, "bad", "betrayed");
+        this.note(
+          "betray",
+          `${name(other)} turned down your truce`,
+          "bad",
+          "betrayed",
+        );
     }
     for (const b of u[GameUpdateType.BrokeAlliance]) {
       if (b.betrayedID === mine)
-        this.note(`${name(b.traitorID)} broke your truce`, "bad", "betrayed");
+        this.note(
+          "betray",
+          `${name(b.traitorID)} broke your truce`,
+          "bad",
+          "betrayed",
+        );
       else if (b.traitorID === mine)
-        this.note(`You broke the truce with ${name(b.betrayedID)}`);
+        this.note("betray", `You broke the truce with ${name(b.betrayedID)}`);
       else
-        this.note(`${name(b.traitorID)} double-crossed ${name(b.betrayedID)}`);
+        this.note(
+          "betray",
+          `${name(b.traitorID)} double-crossed ${name(b.betrayedID)}`,
+        );
     }
     for (const x of u[GameUpdateType.AllianceExtension]) {
       const truce = this.me?.alliances().find((a) => a.id === x.allianceID);
@@ -629,6 +672,7 @@ export class Match {
         this.renewals.delete(truce.id);
         const other = this.view.player(truce.other).displayName();
         this.note(
+          "truce",
           translateText("frontz.truce_renewed", { name: other }),
           "good",
           "truce",
@@ -642,12 +686,14 @@ export class Match {
           : x.player2ID === mine
             ? x.player1ID
             : null;
-      if (other !== null) this.note(`Your truce with ${name(other)} ran out`);
+      if (other !== null)
+        this.note("betray", `Your truce with ${name(other)} ran out`);
     }
     for (const d of u[GameUpdateType.DonateEvent]) {
       if (d.recipientId !== this.me?.id()) continue;
       const from = this.view.player(d.senderId).displayName();
       this.note(
+        d.donationType === "gold" ? "cash" : "help",
         translateText(`frontz.gift_${d.donationType}`, { name: from }),
         "good",
         "truce",
@@ -659,10 +705,11 @@ export class Match {
       if (!p.isPlayer() || p.type() !== PlayerType.Human) continue;
       if (emoji.recipientID !== AllPlayers) continue;
       this.notes = this.notes.filter((n) => n.emojiOf !== emoji.senderID);
-      this.note(`${p.displayName()} ${emoji.message}`);
+      this.note("player", `${p.displayName()} ${emoji.message}`);
       this.notes[0].emojiOf = emoji.senderID;
     }
-    if (this.timeLeft === 60) this.note(translateText("frontz.time_last"));
+    if (this.timeLeft === 60)
+      this.note("time", translateText("frontz.time_last"));
     // Same lifetime as the engine's request.
     for (const [id, at] of this.offers) {
       if (this.view.ticks() - at > this.view.config().allianceRequestDuration())

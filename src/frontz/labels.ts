@@ -53,6 +53,11 @@ export const ICONS: Partial<Record<string, string>> = {
   betray:
     "M12 4.5C10.8426 3.5459 9.5 3 8 3C4.6862 3 2 5.5743 2 8.75C2 13.75 7.4376 17.1033 12 21C16.5624 17.1033 22 13.75 22 8.75C22 5.5743 19.3138 3 16 3C14.5 3 13.1574 3.5459 12 4.5L9.5 9l5 3.500-2.500 4",
   truce: HANDSHAKE,
+  // For the news: a flag planted, a light bulb, a clock and a disk.
+  win: "M5.500 21V4h13l-3 4.500 3 4.500h-13",
+  tip: "M9 18h6M10 21h4M8.500 15a6.500 6.500 0 1 1 7 0v.500h-7z",
+  time: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3.500 2",
+  save: "M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6",
   // By the name of a gang that someone plays.
   player:
     "M12 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 20.500c0-4 3.500-6 8-6s8 2 8 6",
@@ -992,7 +997,8 @@ export class Labels {
     );
   }
 
-  private plateSize() {
+  /** How wide a building's icon is, in pixels. */
+  plateSize() {
     return Math.max(14, Math.min(24, this.r.cam.scale * 4));
   }
 

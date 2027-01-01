@@ -11,6 +11,8 @@
   --live: #3ddc84;
   /* Growth past its best, and what a tool still needs. */
   --slowing: #ff9f43;
+  /* Only for an attack on you. By day and by night, under white words. */
+  --danger: #d70015;
   /* What stands on the start screen's map, and the same under the mouse. */
   --tile: rgb(52 52 52 / 0.8);
   --tile-lit: rgb(84 84 84 / 0.9);
@@ -1895,14 +1897,35 @@ flap-board .lower {
 }
 /* The bar has the colour of the gang it's about, if there is one to watch. */
 .events p {
+  display: flex;
+  gap: 6px;
   padding: 4px 10px 4px 8px;
   font-size: 12px;
   font-weight: 600;
   background: var(--glass);
   border-left: 6px solid var(--c, var(--soft));
 }
+/* As high as a line, so it stays by the first of two. */
+.events svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
 .events .bad {
   --c: var(--white);
+}
+.events .danger {
+  color: #fff;
+  background: var(--danger);
+  border-left-color: var(--c, var(--danger));
+}
+/* The bar of the gang behind it: the line keeps a red one apart from the red. */
+.events .danger[style] {
+  box-shadow: inset 2px 0 #fff;
 }
 .events .find {
   pointer-events: auto;
