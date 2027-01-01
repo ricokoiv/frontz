@@ -6,6 +6,8 @@ Frontz is a modified version of OpenFrontIO
 (https://github.com/openfrontio/OpenFrontIO), changed since December 2026.
 It starts from OpenFrontIO's commit
 52759d1a865d47c39d2a80965a5d89aafe2d3c41.
+OpenFrontIO's later changes have been reviewed up to its commit
+1eb73bf9f9582828b1f293466a63c660fc289860 (1 January 2027); none were needed.
 Only the parts of OpenFrontIO that Frontz uses are here: its engine (packages/),
 a few client files (src/client) and its map generator (scripts/gen-maps).
 It is not affiliated with or endorsed by OpenFront.
