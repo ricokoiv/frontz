@@ -55,5 +55,12 @@ With Node.js 24:
     npm run build   # the site to publish, in dist/
     npm test
 
+Friends whose networks block direct connections need a TURN relay. On Cloudflare
+Pages, make a TURN key under Realtime > TURN Server and give the project its two
+values, then deploy again. Without them, the game only connects directly.
+
+    npx wrangler pages secret put TURN_KEY_ID
+    npx wrangler pages secret put TURN_KEY_API_TOKEN
+
 A new city: add it to scripts/frontz/cities.ts, then `npm run cities -- <key>`
 and `npm run gen-maps -- --maps=<id>`.

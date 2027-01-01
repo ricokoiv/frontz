@@ -3,7 +3,8 @@
  * game; the host's browser does what OpenFront's server does: it collects the
  * moves, puts them in numbered turns and hands every player the same ones.
  * Public Nostr relays only introduce the browsers to each other. After that
- * they talk directly, over WebRTC.
+ * they talk directly, over WebRTC, or through Cloudflare's relay if their
+ * networks don't allow that (functions/ice.ts).
  *
  * When the host goes, the next player in the match takes over, once everyone
  * still connected agrees that the host is gone. All of them have the whole
@@ -1100,9 +1101,26 @@ export class Lobby {
   }
 }
 
+/**
+ * How browsers that can't reach each other directly still connect. Undefined
+ * where there's no relay, as on a dev server: then only direct ones work.
+ */
+export async function iceServers(): Promise<RTCIceServer[] | undefined> {
+  try {
+    const r = await fetch("/ice", { signal: AbortSignal.timeout(4_000) });
+    const servers = r.ok ? (await r.json()).iceServers : undefined;
+    return Array.isArray(servers) ? servers : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Connects to a room on the public relays. */
 async function connect(room: string): Promise<Wire> {
-  const { joinRoom } = await import("trystero");
+  const [{ joinRoom }, servers] = await Promise.all([
+    import("trystero"),
+    iceServers(),
+  ]);
   const r = joinRoom(
     {
       appId: "frontz-turf-war",
@@ -1113,6 +1131,8 @@ async function connect(room: string): Promise<Wire> {
       // A whole late game, for who comes back to it, is some 2 MB.
       maxReceiveBytes: 16 << 20,
       relayConfig: { warnOnRelayFailure: false },
+      // Without any, Trystero uses public STUN servers.
+      rtcConfig: { iceServers: servers },
     },
     room,
   );
