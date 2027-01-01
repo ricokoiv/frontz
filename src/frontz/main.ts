@@ -77,6 +77,7 @@ import { flight } from "./raids";
 import { CityRenderer, type Rgb } from "./render";
 import { drop, load, loadWin, save, saveWin } from "./saves";
 import * as sound from "./sound";
+import { MOST_TILT } from "./tilt";
 import "./style.css";
 import {
   above,
@@ -1102,7 +1103,8 @@ const seen = {
 };
 
 /** Where a tile column is on screen, from left to right, for the ears. */
-const panOf = (x: number) => (renderer.toScreen(x, 0)[0] / innerWidth) * 2 - 1;
+const panOf = (x: number) =>
+  (renderer.toScreen(x, renderer.cam.y)[0] / innerWidth) * 2 - 1;
 
 const ring = (x: number, y: number, c: Rgb, size: number) => {
   if (!calm) labels.pulse(x, y, c, size);
@@ -2071,6 +2073,30 @@ input.addEventListener("touchstart", (e) => e.preventDefault(), {
   passive: false,
 });
 
+// ponytail: the tilted view is a trial, only there with ?3d in the address. Its
+// words aren't translated. Kept, it needs a place in the clock bar and the guide.
+const TILTS = new URLSearchParams(location.search).has("3d");
+/** Where the camera is leaning to, by the key or the button. */
+let leanTo: { tilt: number; turn: number } | null = null;
+
+function tiltTo(tilt: number, turn: number) {
+  const { cam } = renderer;
+  cam.tilt = Math.min(MOST_TILT, Math.max(0, tilt));
+  cam.turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+  leanTo = null;
+}
+
+/** Between the flat view and a tilted one. */
+function toggleTilt() {
+  leanTo = tilted() ? { tilt: 0, turn: 0 } : { tilt: 0.9, turn: -0.45 };
+  paint();
+}
+const tilted = () => (leanTo ?? renderer.cam).tilt > 0;
+
+/** A drag with the wheel pressed, or with Alt, leans the camera. */
+const leaning = (e: PointerEvent) =>
+  TILTS && e.pointerType !== "touch" && (e.altKey || (e.buttons & 4) !== 0);
+
 const pointers = new Map<number, { x: number; y: number }>();
 let travelled = 0;
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2155,6 +2181,18 @@ input.addEventListener("pointermove", (e) => {
         (e.clientY + other.y) / 2,
         after / before,
       );
+    if (TILTS) {
+      const was = Math.atan2(p.y - other.y, p.x - other.x);
+      const is = Math.atan2(e.clientY - other.y, e.clientX - other.x);
+      const by = Math.atan2(Math.sin(is - was), Math.cos(is - was));
+      // Around the spot between the fingers, as it was.
+      const mid = [(p.x + other.x) / 2, (p.y + other.y) / 2] as const;
+      const [x, y] = renderer.toWorld(...mid);
+      tiltTo(renderer.cam.tilt, renderer.cam.turn - by);
+      const [nx, ny] = renderer.toWorld(...mid);
+      renderer.cam.x += x - nx;
+      renderer.cam.y += y - ny;
+    }
   }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   travelled += Math.hypot(dx, dy);
@@ -2167,8 +2205,11 @@ input.addEventListener("pointermove", (e) => {
     card = null;
     paint();
   }
-  renderer.cam.x -= dx / renderer.cam.scale / pointers.size;
-  renderer.cam.y -= dy / renderer.cam.scale / pointers.size;
+  if (leaning(e)) {
+    tiltTo(renderer.cam.tilt - dy * 0.006, renderer.cam.turn - dx * 0.006);
+    return;
+  }
+  renderer.pan(-dx / pointers.size, -dy / pointers.size);
 });
 /** Clicks and taps in this match, for the card at the end. Drags don't count. */
 let clicks = 0;
@@ -2288,6 +2329,7 @@ addEventListener("keydown", (e) => {
     if (e.code === "KeyR") document.getElementById("taunts")?.togglePopover();
     if (e.code === "KeyV") slower();
     if (e.code === "KeyF") faster();
+    if (e.code === "KeyG" && TILTS) toggleTilt();
   }
   if (e.code === "KeyC") goHome();
   if (e.code === "Minus") setRatio(ratio - 0.05);
@@ -4612,6 +4654,22 @@ function hud(m: Match) {
         lights("terrain"),
         translateText("frontz.terrain_does"),
       )}
+      ${
+        TILTS
+          ? html`<button
+              type="button"
+              class="pace deep"
+              data-tip="3D view"
+              data-about="Tilt the city. Alt-drag to look around"
+              data-keys="G"
+              aria-label="3D view"
+              aria-pressed=${tilted()}
+              @click=${toggleTilt}
+            >
+              3D
+            </button>`
+          : nothing
+      }
       ${styleMenu()} ${dayButton()}${soundButton()}${tauntButton(m)}
       ${iconButton(
         translateText("frontz.guide_title"),
@@ -4951,15 +5009,25 @@ function frame(now: number) {
   }
   // The menu's camera drifts out and back.
   if (match === null && !calm) cam.x += Math.sin(now / 9000) * 2.5 * dt;
-  const pan = (520 / cam.scale) * dt;
+  if (leanTo !== null) {
+    const k = calm ? 1 : 1 - Math.exp(-dt * 7);
+    cam.tilt += (leanTo.tilt - cam.tilt) * k;
+    cam.turn += (leanTo.turn - cam.turn) * k;
+    if (Math.hypot(leanTo.tilt - cam.tilt, leanTo.turn - cam.turn) < 0.004) {
+      Object.assign(cam, leanTo);
+      leanTo = null;
+    }
+  }
+  const pan = 520 * dt;
   const key = (...codes: string[]) => (codes.some((c) => held.has(c)) ? 1 : 0);
   const dx = key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft");
   const dy = key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
   if (dx !== 0 || dy !== 0) {
-    cam.x += dx * pan;
-    cam.y += dy * pan;
+    renderer.pan(dx * pan, dy * pan);
     glide = null;
   }
+  const spin = TILTS ? key("KeyX") - key("KeyZ") : 0;
+  if (spin !== 0) tiltTo(cam.tilt, cam.turn + spin * dt * 1.6);
   const near = key("KeyE") - key("KeyQ");
   if (near !== 0 && match !== null)
     zoom(innerWidth / 2, innerHeight / 2, Math.exp(near * dt * 1.8));
@@ -5001,7 +5069,7 @@ function frame(now: number) {
 }
 
 try {
-  renderer = new CityRenderer(cityCanvas, () => void loadCity());
+  renderer = new CityRenderer(cityCanvas, () => void loadCity(), TILTS);
   labels = new Labels(input, renderer);
   paint();
   void loadCity();

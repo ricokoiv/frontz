@@ -1,8 +1,22 @@
 import { DETAIL, KIND } from "./cityLayer";
 import type { Strip } from "./cityPixels";
 import { byLight, isDay } from "./day";
-import { BAKE, CARS, CITY, FULLSCREEN, GAP, RAID, TURF } from "./shaders";
+import {
+  BAKE,
+  CARS,
+  CITY,
+  FULLSCREEN,
+  GAP,
+  LEVELS,
+  PICK,
+  RAID,
+  RAISE,
+  TILTED,
+  TOPS,
+  TURF,
+} from "./shaders";
 import { Sharpness } from "./sharpness";
+import { rise, TALL, toGround, toView } from "./tilt";
 
 export type Rgb = readonly [number, number, number];
 
@@ -21,7 +35,7 @@ const nextFrame = () =>
       });
 
 export class CityRenderer {
-  readonly cam = { x: 600, y: 450, scale: 2 };
+  readonly cam = { x: 600, y: 450, scale: 2, tilt: 0, turn: 0 };
   me = 0;
   /** Whether the city's open ground is sand rather than grey. */
   sandy = false;
@@ -35,9 +49,19 @@ export class CityRenderer {
   private raid!: WebGLProgram;
   private cars!: WebGLProgram;
   private city!: WebGLProgram;
+  /** What the tilted view needs. Null without it: it takes a lot of memory. */
+  private deep: Record<
+    "raise" | "tops" | "tilted" | "pick",
+    WebGLProgram
+  > | null = null;
+  /** The tallest building, in metres. */
+  private tallest = 0;
   /** A bit for each city pixel that is road. */
   private roads = new Uint8Array();
-  private uniforms = new Map<string, WebGLUniformLocation | null>();
+  private uniforms = new Map<
+    WebGLProgram,
+    Map<string, WebGLUniformLocation | null>
+  >();
   private tex!: Record<
     | "baked"
     | "owner"
@@ -46,7 +70,10 @@ export class CityRenderer {
     | "raid"
     | "cars"
     | "heat"
-    | "terrain",
+    | "terrain"
+    | "raised"
+    | "tops"
+    | "picked",
     WebGLTexture
   >;
   private fbo!: WebGLFramebuffer;
@@ -66,6 +93,8 @@ export class CityRenderer {
   constructor(
     private canvas: HTMLCanvasElement,
     emptied: () => void,
+    /** Whether the camera can tilt. */
+    private tilts = false,
   ) {
     const gl = canvas.getContext("webgl2", {
       antialias: false,
@@ -96,6 +125,13 @@ export class CityRenderer {
     this.raid = this.program(RAID);
     this.cars = this.program(CARS);
     this.city = this.program(CITY);
+    if (this.tilts)
+      this.deep = {
+        raise: this.program(RAISE),
+        tops: this.program(TOPS),
+        tilted: this.program(TILTED),
+        pick: this.program(PICK),
+      };
     this.fbo = gl.createFramebuffer();
     gl.bindVertexArray(gl.createVertexArray());
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -108,6 +144,9 @@ export class CityRenderer {
       cars: gl.createTexture(),
       heat: gl.createTexture(),
       terrain: gl.createTexture(),
+      raised: gl.createTexture(),
+      tops: gl.createTexture(),
+      picked: gl.createTexture(),
     };
     this.sendPalette();
   }
@@ -133,10 +172,11 @@ export class CityRenderer {
   }
 
   private u(p: WebGLProgram, name: string): WebGLUniformLocation | null {
-    const key = `${p === this.city ? "c" : p === this.turf ? "t" : p === this.raid ? "r" : p === this.cars ? "p" : "b"}${name}`;
-    let loc = this.uniforms.get(key);
+    let of = this.uniforms.get(p);
+    if (of === undefined) this.uniforms.set(p, (of = new Map()));
+    let loc = of.get(name);
     if (loc === undefined)
-      this.uniforms.set(key, (loc = this.gl.getUniformLocation(p, name)));
+      of.set(name, (loc = this.gl.getUniformLocation(p, name)));
     return loc;
   }
 
@@ -171,6 +211,7 @@ export class CityRenderer {
     let width = 0;
     let height = 0;
     let roads = new Uint8Array();
+    let tallest = 0;
     this.loading++;
     try {
       for await (const s of strips) {
@@ -190,6 +231,7 @@ export class CityRenderer {
         }
         for (let i = 0, p = s.y * width; i < s.pix.length; i += 4, p++) {
           const kind = s.pix[i + 1];
+          if (s.pix[i] > tallest) tallest = s.pix[i];
           if (kind === KIND.street || kind === KIND.avenue)
             roads[p >> 3] |= 1 << (p & 7);
         }
@@ -232,6 +274,23 @@ export class CityRenderer {
         await nextFrame();
         if (!live()) return false;
       }
+      this.tallest = tallest;
+      if (this.deep !== null) {
+        for (let y = 0; y < height; y += rows) {
+          this.target(this.tex.raised, 0, width, height);
+          gl.enable(gl.SCISSOR_TEST);
+          gl.scissor(0, y, width, rows);
+          gl.useProgram(this.deep.raise);
+          this.bind(this.deep.raise, 0, "uCity", src);
+          this.bind(this.deep.raise, 1, "uBaked", this.tex.baked);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          gl.disable(gl.SCISSOR_TEST);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          await nextFrame();
+          if (!live()) return false;
+        }
+        this.stack(this.deep.tops, width, height);
+      }
     } finally {
       this.loading--;
       gl.deleteTexture(src);
@@ -239,6 +298,48 @@ export class CityRenderer {
     this.setTerrain(new Uint8Array(this.w * this.h));
     this.setOwners(new Uint16Array(this.w * this.h));
     return true;
+  }
+
+  /** Draws into a texture from here on. */
+  private target(t: WebGLTexture, level: number, w: number, h: number) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      t,
+      level,
+    );
+    gl.viewport(0, 0, w, h);
+  }
+
+  /** Each level of `tops` from the one below it, the first from the city. */
+  private stack(p: WebGLProgram, width: number, height: number) {
+    const gl = this.gl;
+    gl.useProgram(p);
+    for (let level = 0; level < LEVELS; level++) {
+      const from = level === 0 ? this.tex.raised : this.tex.tops;
+      this.bind(p, 0, "uFrom", from);
+      // A texture can't be read and drawn into at once, but for other levels.
+      if (level > 0) {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, level - 1);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, level - 1);
+      }
+      // texelFetch counts from the base level.
+      gl.uniform1i(this.u(p, "uLevel"), 0);
+      this.target(
+        this.tex.tops,
+        level,
+        Math.max(1, (width >> 1) >> level),
+        Math.max(1, (height >> 1) >> level),
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.tops);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, LEVELS - 1);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   /** Whether a city pixel is road: DETAIL of them to a tile, on each axis. */
@@ -266,6 +367,22 @@ export class CityRenderer {
       gl.UNSIGNED_BYTE,
       null,
     );
+    if (this.deep !== null) {
+      // Their size is fixed once made, so another city gets new ones.
+      for (const key of ["raised", "tops", "picked"] as const) {
+        gl.deleteTexture(this.tex[key]);
+        this.tex[key] = gl.createTexture();
+      }
+      gl.bindTexture(gl.TEXTURE_2D, this.tex.raised);
+      this.filter(gl.NEAREST, gl.NEAREST);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex.tops);
+      this.filter(gl.NEAREST_MIPMAP_NEAREST, gl.NEAREST);
+      gl.texStorage2D(gl.TEXTURE_2D, LEVELS, gl.R8, width >> 1, height >> 1);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex.picked);
+      this.filter(gl.NEAREST, gl.NEAREST);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16UI, 1, 1);
+    }
     gl.bindTexture(gl.TEXTURE_2D, this.tex.turf);
     this.filter(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
     gl.texImage2D(
@@ -455,11 +572,13 @@ export class CityRenderer {
 
   /** Zoomed all the way out, the whole city fits with a margin. */
   minScale(): number {
+    const c = Math.abs(Math.cos(this.cam.turn));
+    const s = Math.abs(Math.sin(this.cam.turn));
     return (
       0.9 *
       Math.min(
-        this.canvas.clientWidth / this.w,
-        this.canvas.clientHeight / this.h,
+        this.canvas.clientWidth / (this.w * c + this.h * s),
+        this.canvas.clientHeight / (this.w * s + this.h * c),
       )
     );
   }
@@ -472,23 +591,82 @@ export class CityRenderer {
     c.y = Math.min(this.h, Math.max(0, c.y));
   }
 
-  toScreen(x: number, y: number): [number, number] {
+  /** `up`: metres above the ground. */
+  toScreen(x: number, y: number, up = 0): [number, number] {
+    const { cam } = this;
+    const [vx, vy] = toView(cam, x - cam.x, y - cam.y);
+    const lift = up === 0 ? 0 : (up * TALL * rise(cam)) / DETAIL;
     return [
-      (x - this.cam.x) * this.cam.scale + this.canvas.clientWidth / 2,
-      (y - this.cam.y) * this.cam.scale + this.canvas.clientHeight / 2,
+      vx * cam.scale + this.canvas.clientWidth / 2,
+      (vy - lift) * cam.scale + this.canvas.clientHeight / 2,
     ];
   }
 
   toWorld(sx: number, sy: number): [number, number] {
+    const { cam } = this;
+    const [x, y] = toGround(
+      cam,
+      (sx - this.canvas.clientWidth / 2) / cam.scale,
+      (sy - this.canvas.clientHeight / 2) / cam.scale,
+    );
+    return [x + cam.x, y + cam.y];
+  }
+
+  /** Moves the camera by this many pixels of the screen. */
+  pan(sx: number, sy: number) {
+    const { cam } = this;
+    const [x, y] = toGround(cam, sx / cam.scale, sy / cam.scale);
+    cam.x += x;
+    cam.y += y;
+  }
+
+  /** From tiles to the screen, for a canvas. */
+  matrix(): DOMMatrix {
+    const { cam } = this;
+    const [a, b] = toView(cam, cam.scale, 0);
+    const [c, d] = toView(cam, 0, cam.scale);
+    return new DOMMatrix([a, b, c, d, ...this.toScreen(0, 0)]);
+  }
+
+  private isTilted(cam: CityRenderer["cam"]) {
+    return this.deep !== null && (cam.tilt > 0.001 || cam.turn !== 0);
+  }
+
+  /** What a ray needs to know of the camera. */
+  private aimRays(p: WebGLProgram, unit: number, cam: CityRenderer["cam"]) {
+    const gl = this.gl;
+    this.bind(p, unit, "uRaised", this.tex.raised);
+    this.bind(p, unit + 1, "uTops", this.tex.tops);
+    gl.uniform2f(this.u(p, "uBack"), ...toGround(cam, 0, rise(cam)));
+    gl.uniform1f(this.u(p, "uTop"), this.tallest * TALL);
+  }
+
+  private pickTilted(
+    p: WebGLProgram,
+    x: number,
+    y: number,
+  ): [number, number] | null {
+    const gl = this.gl;
+    this.target(this.tex.picked, 0, 1, 1);
+    gl.useProgram(p);
+    this.aimRays(p, 0, this.cam);
+    gl.uniform2f(this.u(p, "uFromHere"), x * DETAIL, y * DETAIL);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const got = new Uint32Array(4);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, got);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (got[0] === 0) return null;
     return [
-      (sx - this.canvas.clientWidth / 2) / this.cam.scale + this.cam.x,
-      (sy - this.canvas.clientHeight / 2) / this.cam.scale + this.cam.y,
+      Math.floor((got[0] - 1) / DETAIL),
+      Math.floor((got[1] - 1) / DETAIL),
     ];
   }
 
   /** The tile drawn at a screen point: a roof belongs to the ground under it. */
   pick(sx: number, sy: number): [number, number] | null {
     const [x, y] = this.toWorld(sx, sy);
+    if (this.deep !== null && this.isTilted(this.cam))
+      return this.pickTilted(this.deep.pick, x, y);
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return null;
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -563,6 +741,8 @@ export class CityRenderer {
       x: Math.min(this.w - half, Math.max(half, x)),
       y: this.h / 2,
       scale,
+      tilt: 0,
+      turn: 0,
     };
     this.render(copy.width, copy.height, cam, 0);
     this.survey = survey;
@@ -576,8 +756,14 @@ export class CityRenderer {
   private render(w: number, h: number, cam: CityRenderer["cam"], time: number) {
     const gl = this.gl;
     gl.viewport(0, 0, w, h);
-    const p = this.city;
+    const tilted = this.isTilted(cam);
+    const p = tilted ? this.deep!.tilted : this.city;
     gl.useProgram(p);
+    if (tilted) this.aimRays(p, 8, cam);
+    gl.uniformMatrix2fv(this.u(p, "uGround"), false, [
+      ...toGround(cam, 1, 0),
+      ...toGround(cam, 0, 1),
+    ]);
     this.bind(p, 0, "uBaked", this.tex.baked);
     this.bind(p, 1, "uOwner", this.tex.owner);
     this.bind(p, 2, "uPalette", this.tex.palette);

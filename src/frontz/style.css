@@ -3000,6 +3000,11 @@ button.icon span {
     color: var(--soft);
     white-space: nowrap;
   }
+  /* The 3D button takes its room. It still pushes the buttons to the right. */
+  .clock:has(.deep) .aim {
+    width: 0;
+    overflow: hidden;
+  }
   .clock button {
     height: 100%;
   }

@@ -10,6 +10,7 @@ import {
   isRoad as roadAt,
 } from "@openfront/engine-lib/mapgen/TerrainBytes";
 import type { GameView, PlayerView, UnitView } from "../client/view";
+import { drawChopper } from "./chopper";
 import { DETAIL } from "./cityLayer";
 import { byLight } from "./day";
 import type { CityRenderer, Rgb } from "./render";
@@ -18,6 +19,9 @@ import { join, type Point, snap, straighten } from "./routes";
 // "heart-handshake-sharp" from Keyline Icons, like those in icons.ts.
 const HANDSHAKE =
   "M15.2071 13.2071L18 16M11.7064 15.707L14.7494 18.7441M12 4.5L9.3679 7.4611C8.5998 8.3253 8.6384 9.6384 9.4559 10.4559C10.3087 11.3087 11.6913 11.3087 12.5441 10.4559L13.6409 9.3591C14.4938 8.5062 15.7275 8.0622 16.857 8.4854C18.8195 9.2209 20.1118 10.559 20.5 12.5L20.5235 12.6177M12 4.5C10.8426 3.5459 9.5 3 8 3C4.6862 3 2 5.5743 2 8.75C2 13.75 7.4376 17.1033 12 21C16.5624 17.1033 22 13.75 22 8.75C22 5.5743 19.3138 3 16 3C14.5 3 13.1574 3.5459 12 4.5Z";
+
+/** How high the police fly in the tilted view, in metres. */
+const HIGH = 90;
 
 export const ICONS: Partial<Record<string, string>> = {
   [UnitType.City]: "M4 12 12 5l8 7M6.5 10.5V19h11v-8.5M10.5 19v-4.5h3V19",
@@ -282,11 +286,12 @@ export class Labels {
     if (areas.length === 0) return;
     const c = this.ctx;
     const s = this.r.cam.scale;
+    const low = Math.cos(this.r.cam.tilt);
     const all = new Path2D();
     for (const a of areas) {
       const [x, y] = this.r.toScreen(a.x + 0.5, a.y + 0.5);
       all.moveTo(x + a.r * s, y);
-      all.arc(x, y, a.r * s, 0, Math.PI * 2);
+      all.ellipse(x, y, a.r * s, a.r * s * low, 0, 0, Math.PI * 2);
     }
     c.save();
     c.lineWidth = 3;
@@ -388,19 +393,19 @@ export class Labels {
   private drawRoute(path: Path2D, color: Rgb, dashed = false, faint = false) {
     const c = this.ctx;
     const s = this.r.cam.scale;
-    const [x, y] = this.r.toScreen(0, 0);
+    // The path goes onto the screen, not the pen: tilted, that would be oval.
+    const line = new Path2D();
+    line.addPath(path, this.r.matrix());
     c.save();
-    c.translate(x, y);
-    c.scale(s, s);
     c.lineJoin = "round";
     const wide = Math.max(1.5, Math.min(faint ? 2 : 3, s * 0.5));
-    c.lineWidth = (wide + (faint ? 2 : 3)) / s;
+    c.lineWidth = wide + (faint ? 2 : 3);
     c.strokeStyle = css(PAPER, faint ? 0.45 : 0.7);
-    c.stroke(path);
-    c.lineWidth = wide / s;
+    c.stroke(line);
+    c.lineWidth = wide;
     c.strokeStyle = css(color, faint ? 0.6 : 1);
-    if (dashed) c.setLineDash([5 / s, 6 / s]);
-    c.stroke(path);
+    if (dashed) c.setLineDash([5, 6]);
+    c.stroke(line);
     c.restore();
   }
 
@@ -614,7 +619,15 @@ export class Labels {
       if (a.barred) continue;
       const [x, y] = this.r.toScreen(a.x + 0.5, a.y + 0.5);
       c.beginPath();
-      c.arc(x, y, a.r * s, 0, Math.PI * 2);
+      c.ellipse(
+        x,
+        y,
+        a.r * s,
+        a.r * s * Math.cos(this.r.cam.tilt),
+        0,
+        0,
+        Math.PI * 2,
+      );
       c.fillStyle = css(a.color, 0.09);
       c.fill();
       c.lineWidth = 1.5;
@@ -688,7 +701,8 @@ export class Labels {
       const t = Math.min(1, (now - m.at) / 110);
       const gx = m.x0 + (m.x - m.x0) * t;
       const gy = m.y0 + (m.y - m.y0) * t;
-      let [sx, sy] = this.r.toScreen(gx, gy);
+      const [sx, sy] = this.r.toScreen(gx, gy);
+      let air = { x: gx, y: gy };
       let angle = Math.atan2(m.y - m.y0, m.x - m.x0);
       const target = u.targetTile();
       if (
@@ -703,7 +717,7 @@ export class Labels {
         );
         const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
         const along = (gx - from.x) * ux + (gy - from.y) * uy;
-        [sx, sy] = this.r.toScreen(from.x + ux * along, from.y + uy * along);
+        air = { x: from.x + ux * along, y: from.y + uy * along };
       }
       if (type === UnitType.Train) {
         // One van per delivery: skip the carriages.
@@ -714,7 +728,7 @@ export class Labels {
         const nose = Math.atan2(to.y - g.y, to.x - g.x);
         this.vehicle(vx, vy, nose, Math.max(5, s * 1.6), color, false);
       } else if (type === UnitType.AtomBomb) {
-        this.chopper(sx, sy, angle, Math.max(9, s * 2.4), now);
+        this.chopper(air.x, air.y, angle, Math.max(9, s * 2.4), now);
       } else if (type === UnitType.HydrogenBomb) {
         // A sweep comes as three, the outer two a little behind.
         const size = Math.max(10, s * 2.8);
@@ -722,8 +736,8 @@ export class Labels {
           const back = side === 0 ? 0 : size * 2.4;
           const out = side * size * 2.2;
           this.chopper(
-            sx - Math.cos(angle) * back - Math.sin(angle) * out,
-            sy - Math.sin(angle) * back + Math.cos(angle) * out,
+            air.x - (Math.cos(angle) * back + Math.sin(angle) * out) / s,
+            air.y - (Math.sin(angle) * back - Math.cos(angle) * out) / s,
             angle,
             size,
             now + side * 90,
@@ -1143,8 +1157,16 @@ export class Labels {
     if (this.bridgesOf !== view) this.findBridges(view);
     const patchOf = (sx: number, sy: number) =>
       this.r.toWorld(sx, sy).map((p) => Math.floor(p / PATCH));
-    const [x0, y0] = patchOf(x - reach, y - reach);
-    const [x1, y1] = patchOf(x + reach, y + reach);
+    const corners = [
+      patchOf(x - reach, y - reach),
+      patchOf(x + reach, y - reach),
+      patchOf(x - reach, y + reach),
+      patchOf(x + reach, y + reach),
+    ];
+    const [x0, x1, y0, y1] = [0, 1].flatMap((i) => [
+      Math.min(...corners.map((p) => p[i])),
+      Math.max(...corners.map((p) => p[i])),
+    ]);
     const near: [number, number, HTMLCanvasElement][] = [];
     for (let py = Math.max(0, y0); py <= y1; py++)
       for (let px = Math.max(0, x0); px <= x1; px++) {
@@ -1173,7 +1195,17 @@ export class Labels {
     s.globalCompositeOperation = "destination-out";
     s.globalAlpha = 0.82;
     s.imageSmoothingEnabled = false;
+    const { tilt, turn } = this.r.cam;
+    const tilted = tilt !== 0 || turn !== 0;
+    if (tilted) {
+      const m = this.r.matrix();
+      s.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+    }
     for (const [px, py, patch] of near) {
+      if (tilted) {
+        s.drawImage(patch, px * PATCH, py * PATCH, PATCH, PATCH);
+        continue;
+      }
       // On whole pixels, so no boat shows through between two.
       const [l, t] = this.r.toScreen(px * PATCH, py * PATCH).map(snapped);
       const [r, b] = this.r
@@ -1186,21 +1218,47 @@ export class Labels {
     main.drawImage(s.canvas, 0, 0, side, side, left, top, on, on);
   }
 
-  /** The police fly in. */
+  /** Puts the pen on the ground there, facing that way: what it draws lies flat. */
+  private lay(x: number, y: number, angle: number) {
+    const { a, b, c, d } = this.r.matrix();
+    const s = this.r.cam.scale;
+    this.ctx.translate(x, y);
+    this.ctx.transform(a / s, b / s, c / s, d / s, 0, 0);
+    this.ctx.rotate(angle);
+  }
+
+  /** The police fly in. Over the roofs, once the camera tilts to show it. */
   private chopper(
-    x: number,
-    y: number,
+    tx: number,
+    ty: number,
     angle: number,
     size: number,
     now: number,
   ) {
     const c = this.ctx;
+    const { cam } = this.r;
+    const solid = cam.tilt > 0.001;
+    const [x, y] = this.r.toScreen(tx, ty, solid ? HIGH : 0);
+    if (solid) {
+      c.save();
+      this.lay(...this.r.toScreen(tx, ty), angle);
+      c.fillStyle = "rgb(0 0 0 / 0.38)";
+      c.beginPath();
+      c.ellipse(0, 0, size * 0.9, size * 0.36, 0, 0, Math.PI * 2);
+      c.rect(-size * 1.9, -size * 0.07, size * 1.2, size * 0.14);
+      c.fill();
+      c.restore();
+    }
     const red = Math.floor(now / 260) % 2 === 0;
     const glow = c.createRadialGradient(x, y, 0, x, y, size * 3);
     glow.addColorStop(0, red ? "rgb(255 40 40 / 0.6)" : "rgb(50 90 255 / 0.7)");
     glow.addColorStop(1, "rgb(0 0 0 / 0)");
     c.fillStyle = glow;
     c.fillRect(x - size * 3, y - size * 3, size * 6, size * 6);
+    if (solid) {
+      drawChopper(c, cam, x, y, angle, size * 1.3, now);
+      return;
+    }
     c.save();
     c.translate(x, y);
     c.rotate(angle);
@@ -1236,8 +1294,7 @@ export class Labels {
   ) {
     const c = this.ctx;
     c.save();
-    c.translate(x, y);
-    c.rotate(angle);
+    this.lay(x, y, angle);
     // Its wake, so it reads as fast next to a cargo boat.
     c.beginPath();
     c.moveTo(-size * 1.9, -size * 0.6);
@@ -1275,8 +1332,7 @@ export class Labels {
   ) {
     const c = this.ctx;
     c.save();
-    c.translate(x, y);
-    c.rotate(angle);
+    this.lay(x, y, angle);
     c.beginPath();
     if (boat) {
       c.moveTo(size, 0);

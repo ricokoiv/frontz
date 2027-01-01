@@ -1,4 +1,5 @@
 import { DETAIL, KIND } from "./cityLayer";
+import { TALL } from "./tilt";
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -80,6 +81,112 @@ void main() {
   o = vec4(c.g, 0.0, c.b, shade);
 }`;
 
+/**
+ * The same for the tilted view, which finds the walls itself: height in metres,
+ * kind, the building's random byte or the distance from the kerb, and shade.
+ */
+export const RAISE = `${HEAD}
+uniform sampler2D uCity;
+uniform sampler2D uBaked;
+out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 c = texelFetch(uCity, p, 0);
+  int kind = int(c.g * 255.0 + 0.5);
+  float mid = c.b;
+  if (kind == ${KIND.street} || kind == ${KIND.avenue}) {
+    vec4 b = texelFetch(uBaked, p, 0);
+    // A street the flat view hides behind a building has no distance there.
+    mid = int(b.r * 255.0 + 0.5) == kind ? b.b : 0.5;
+  }
+  // The light comes from the upper left, a little above the roofs.
+  float shade = 0.0;
+  for (int s = 1; s <= 64; s++) {
+    ivec2 q = p - ivec2(s, s / 2);
+    if (q.x < 0 || q.y < 0) break;
+    float over = (texelFetch(uCity, q, 0).r - c.r) * 255.0 * ${TALL.toFixed(2)};
+    if (over > float(s) * 1.3) { shade = 1.0; break; }
+  }
+  if (kind == ${KIND.water}) shade = max(shade, texelFetch(uBaked, p, 0).a * float(int(texelFetch(uBaked, p, 0).r * 255.0 + 0.5) == kind));
+  o = vec4(c.r, c.g, mid, shade);
+}`;
+
+/** The tallest of each four texels: what a ray can pass over in one step. */
+export const TOPS = `${HEAD}
+uniform sampler2D uFrom;
+uniform int uLevel;
+out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy) * 2;
+  ivec2 last = textureSize(uFrom, uLevel) - 1;
+  float top = 0.0;
+  // A level with an odd side leaves a last row that only a third texel reaches.
+  for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++)
+    top = max(top, texelFetch(uFrom, min(p + ivec2(x, y), last), uLevel).r);
+  o = vec4(top);
+}`;
+
+/** Levels of those, the first at half the city's resolution. */
+export const LEVELS = 4;
+
+/** Finds what a ray from the tilted camera meets first. */
+const MARCH = `
+uniform sampler2D uRaised;
+uniform sampler2D uTops;
+uniform vec2 uBack;     // how far over the ground a pixel of height hides
+uniform float uTop;     // the tallest building, in city pixels
+const float TALL = ${TALL.toFixed(2)};
+
+// Takes the ground point it would meet with no buildings about. Gives the city
+// pixel it meets, how high, and whether from the side.
+vec2 march(vec2 from, out float high, out bool side) {
+  ivec2 size = textureSize(uRaised, 0);
+  vec2 back = vec2(abs(uBack.x) < 1e-4 ? 1e-4 : uBack.x, abs(uBack.y) < 1e-4 ? 1e-4 : uBack.y);
+  vec2 nudge = -sign(back) * 0.003;
+  vec2 ahead = step(0.0, -back);
+  int level = ${LEVELS};
+  high = uTop;
+  side = false;
+  for (int i = 0; i < 400; i++) {
+    vec2 q = from + back * high + nudge;
+    ivec2 c = ivec2(floor(q)) >> level;
+    float top = 0.0;
+    ivec2 px = c << level;
+    if (px.x >= 0 && px.y >= 0 && px.x < size.x && px.y < size.y) {
+      ivec2 last = level == 0 ? size - 1 : textureSize(uTops, level - 1) - 1;
+      top = (level == 0 ? texelFetch(uRaised, c, 0).r
+                        : texelFetch(uTops, min(c, last), level - 1).r) * 255.0 * TALL;
+    }
+    // The height at which the ray leaves this square.
+    vec2 leaves = ((vec2(c) + ahead) * float(1 << level) - from) / back;
+    float next = max(leaves.x, leaves.y);
+    if (top > 0.0 && top > next) {
+      if (level > 0) { high = min(high, top); level--; continue; }
+      side = top > high + 0.01;
+      high = min(high, top);
+      return from + back * high + nudge;
+    }
+    if (next <= 0.0) break;
+    high = next;
+    level = min(level + 1, ${LEVELS});
+  }
+  high = 0.0;
+  return from;
+}`;
+
+/** The city pixel under a point of the tilted view, plus one; 0 is off the map. */
+export const PICK = `${HEAD}${MARCH}
+uniform vec2 uFromHere;
+out uvec4 o;
+void main() {
+  float high;
+  bool side;
+  ivec2 q = ivec2(floor(march(uFromHere, high, side)));
+  ivec2 size = textureSize(uRaised, 0);
+  bool on = q.x >= 0 && q.y >= 0 && q.x < size.x && q.y < size.y;
+  o = on ? uvec4(q + 1, 0, 0) : uvec4(0u);
+}`;
+
 /** Gang colours at low resolution; its mips are the light they spill. */
 export const TURF = `${HEAD}
 uniform usampler2D uOwner;
@@ -154,7 +261,70 @@ void main() {
   o = here ? uvec4(vec4(in_, hash(seed), hash(seed + 5.0)) * 65535.0 + 0.5) : uvec4(0u);
 }`;
 
-export const CITY = `${HEAD}
+/** What the flat view shows at a point: the bake has it ready. */
+const SEEN = `
+  ivec2 p = ivec2(floor(cp));
+  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return margin(cp);
+  vec4 b = texelFetch(uBaked, p, 0);
+  int kind = int(b.r * 255.0 + 0.5);
+  float k = floor(b.g * 255.0 + 0.5);
+  vec2 ground = cp + vec2(0.0, k);`;
+
+/** And the tilted one, put the way the bake would have. */
+const SEEN_TILTED = `
+  float high;
+  bool side;
+  vec2 ground = march(cp, high, side);
+  ivec2 p = ivec2(floor(ground));
+  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return margin(cp);
+  vec4 r = texelFetch(uRaised, p, 0);
+  int kind = int(r.g * 255.0 + 0.5);
+  vec4 b = vec4(r.g, 0.0, r.b, r.a);
+  cp = ground;
+  if (side) {
+    kind = ${WALL};
+    // Which way the wall faces: away from where the building is.
+    vec2 out_ = vec2(0.0);
+    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+      float h = texelFetch(uRaised, clamp(p + ivec2(x, y), ivec2(0), size - 1), 0).r * 255.0 * TALL;
+      if (h < high) out_ += vec2(x, y);
+    }
+    out_ = normalize(out_ + uBack * 0.01);
+    // The bays run along it. Two metres to a step: a floor is lit, then dark.
+    cp.x = abs(out_.x) > abs(out_.y) ? ground.y : ground.x;
+    b.a = min(floor(high / TALL / 2.0), 127.0) / 255.0;
+    face = dot(out_, vec2(-0.894, -0.447));
+    // Night walls are lit from the street and the windows: less from the sky.
+    face = uDay ? 1.02 + 0.20 * face : 1.15 + 0.35 * face;
+  } else if (kind == ${KIND.building}) {
+    kind = ${ROOF};
+    vec2 far = ground - normalize(uBack) * 1.2;
+    vec4 beyond = texelFetch(uRaised, clamp(ivec2(floor(far)), ivec2(0), size - 1), 0);
+    float rim = beyond.r < r.r ? 1.0 : 0.0;
+    b.a = (floor(min(r.r * 255.0, 250.0) * 0.5) + rim * 128.0) / 255.0;
+    face = 1.0 - 0.35 * r.a;
+  }`;
+
+/** A raided block in the flat view: dark, lit by the patrol cars. */
+const RAIDED = `
+    float grey = dot(col, vec3(0.30, 0.59, 0.11));
+    vec3 dark = mix(col, vec3(grey), 0.7) * (uDay ? vec3(0.30, 0.35, 0.48) : vec3(0.34, 0.39, 0.52));
+    // Paper is too pale for light to show, so by day the raid brings its own dusk.
+    vec3 there = uDay ? 1.0 - (1.0 - dark) * exp(-beams * 1.1) : dark + beams * (0.35 + 3.0 * grey);`;
+
+/** And in the tilted one: light grey, so its walls and streets still show. */
+const RAIDED_TILTED = `
+    // The day's paper model with nobody's colour on it, the crumbs' neither.
+    vec3 blank = daylight(cp, b, kind, gang, 0.0, 0.0, 0.0) * face;
+    // Light grey: what is left of a turf, and not the brightest thing on the map.
+    blank = clamp((blank - 0.5) * 1.15 + 0.5, 0.0, 1.0) * (uDay ? 0.82 : 0.58);
+    // So pale a ground hardly gets lighter, so a lamp takes the other colours out of it.
+    vec3 taken = max(beams.r, max(beams.g, beams.b)) - beams;
+    vec3 there = blank * exp(-taken * 1.5);
+    // By night colours are light still to be exposed.
+    if (!uDay) there = -log(1.0 - there) / 2.1;`;
+
+const city = (tilted: boolean) => `${HEAD}${tilted ? MARCH : ""}
 uniform sampler2D uBaked;
 uniform usampler2D uOwner;
 uniform sampler2D uPalette;
@@ -173,6 +343,7 @@ uniform bool uSandy;    // open ground is dry fields and limestone
 uniform int uMe;
 uniform int uPicked;    // the gang pointed out in the standings
 uniform float uSpot;    // 0 to 1: how far the rest is dimmed for it
+uniform mat2 uGround;   // from the screen to the ground, in tiles
 out vec4 o;
 
 const float D = ${DETAIL.toFixed(1)};
@@ -299,12 +470,8 @@ vec3 daylight(vec2 cp, vec4 b, int kind, vec3 gang, float owned, float mine, flo
 
 vec3 shade(vec2 cp) {
   ivec2 size = textureSize(uBaked, 0);
-  ivec2 p = ivec2(floor(cp));
-  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return margin(cp);
-  vec4 b = texelFetch(uBaked, p, 0);
-  int kind = int(b.r * 255.0 + 0.5);
-  float k = floor(b.g * 255.0 + 0.5);
-  vec2 ground = cp + vec2(0.0, k);
+  float face = 1.0;
+${tilted ? SEEN_TILTED : SEEN}
   vec2 tile = ground / D;
   float lead;
   int id = ownerAt(tile, lead);
@@ -393,6 +560,7 @@ vec3 shade(vec2 cp) {
     col *= dim;
     col += (near.rgb * 0.035 + far.rgb * 0.03) * (1.0 - 0.6 * owned);
   }
+  col *= face;
 
   // Where the police went in: the blocks go dark, and patrol cars light the streets.
   ivec2 at = clamp(ivec2(tile), ivec2(0), textureSize(uOwner, 0) - 1);
@@ -404,10 +572,7 @@ vec3 shade(vec2 cp) {
     float lit = kind == ${WALL} ? 0.9 * exp(-up * 0.07)
               : kind == ${KIND.street} || kind == ${KIND.avenue} ? 1.0 : 0.6;
     vec3 beams = shut > 0.0 ? patrols(ground) * lit : vec3(0.0);
-    float grey = dot(col, vec3(0.30, 0.59, 0.11));
-    vec3 dark = mix(col, vec3(grey), 0.7) * (uDay ? vec3(0.30, 0.35, 0.48) : vec3(0.34, 0.39, 0.52));
-    // Paper is too pale for light to show, so by day the raid brings its own dusk.
-    vec3 there = uDay ? 1.0 - (1.0 - dark) * exp(-beams * 1.1) : dark + beams * (0.35 + 3.0 * grey);
+${tilted ? RAIDED_TILTED : RAIDED}
     col = mix(col, there, shut);
     // The cordon goes round the crumbs, not through them.
     float tape = 1.0 - smoothstep(1.0, 2.2, abs(hit - 0.19) * 5.0 * uScale);
@@ -416,7 +581,7 @@ vec3 shade(vec2 cp) {
 
   // Terrain view: the paler the ground, the faster it falls.
   if (uSurvey > 0.0 && kind != ${KIND.water}) {
-    int hard = int(texelFetch(uTerrain, max(at - ivec2(0, kind == ${WALL} ? 2 : 0), ivec2(0)), 0).r * 255.0 + 0.5);
+    int hard = int(texelFetch(uTerrain, max(at - ivec2(0, kind == ${WALL} ? ${tilted ? 0 : 2} : 0), ivec2(0)), 0).r * 255.0 + 0.5);
     float tone = hard <= 1 ? 0.60 : hard == 2 ? 0.15 : 0.022;
     if (uDay) tone = hard <= 1 ? 0.96 : hard == 2 ? 0.68 : 0.40;
     vec3 flat_ = mix(vec3(tone), gang * tone * 1.3, owned * 0.3);
@@ -449,14 +614,18 @@ vec3 shade(vec2 cp) {
 void main() {
   vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   float perPx = D / uScale;            // city pixels per device pixel
-  vec2 at = (uCam + (frag - uRes * 0.5) / uScale) * D;
-  vec2 j = vec2(max(perPx, 0.0)) * 0.5;
+  vec2 at = (uCam + uGround * (frag - uRes * 0.5) / uScale) * D;
+  mat2 j = uGround * perPx * 0.5;
   // The closer in, the fewer edges a pixel can hold, and the fewer looks it needs.
   vec3 c;
   if (perPx < 0.2) c = shade(at);
-  else if (perPx < 0.5) c = 0.5 * (shade(at - j * 0.5) + shade(at + j * 0.5));
+  // Tilted, a look costs a ray too: two have to do from any distance.
+  else if (${tilted || "perPx < 0.5"}) c = 0.5 * (shade(at - j * vec2(0.5)) + shade(at + j * vec2(0.5)));
   else c = 0.25 * (shade(at + j * vec2(-0.25, -0.75)) + shade(at + j * vec2(0.75, -0.25))
                  + shade(at + j * vec2(-0.75, 0.25)) + shade(at + j * vec2(0.25, 0.75)));
   if (!uDay) c = 1.0 - exp(-c * 2.1);  // soft shoulder, so lit streets never clip
   o = vec4(c, 1.0);
 }`;
+
+export const CITY = city(false);
+export const TILTED = city(true);
