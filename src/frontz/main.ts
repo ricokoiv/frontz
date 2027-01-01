@@ -135,7 +135,7 @@ const LEVELS: [Difficulty, string][] = [
 /** The house rules to pick from. */
 const MINUTES = [0, 10, 20, 30];
 const CASH = [0, 250_000, 1_000_000, 5_000_000];
-/** The slider's stops: the standard, and every 50 up to what OpenFront starts with. */
+/** The slider's stops: every 50 up to what OpenFront starts with, and a few. */
 const TRIBES = [0, 20, 50, 100, 150, 200, 250, 300, 350, 400];
 /** Buildings first, then the moves aimed at a rival. Keys 1 to 9 and 0, in order. */
 const TOOLS = [
@@ -224,10 +224,13 @@ function cityInHash() {
   return CITIES.find((c) => c.key === key);
 }
 const inUrlas = saved.urlas ?? saved.city === "skrunda";
+/** Fair: what the rivals are until someone picks, and after a reset. */
+const FAIR = 1;
 const pick = {
   name: gangName(saved.name ?? "", homeGang(inUrlas)),
   color: COLORS[saved.color ?? 0] === undefined ? 0 : (saved.color ?? 0),
-  level: LEVELS[saved.level ?? 1] === undefined ? 1 : (saved.level ?? 1),
+  level:
+    LEVELS[saved.level ?? FAIR] === undefined ? FAIR : (saved.level ?? FAIR),
   city: cityInHash() ?? CITIES.find((c) => c.key === saved.city) ?? CITIES[0],
   /** How to play with friends. The host's counts. */
   mode: saved.mode !== undefined && saved.mode in MODES ? saved.mode : "ffa",
@@ -844,8 +847,13 @@ async function begin(stage?: Stage, shared?: Shared, learning = false) {
         city: pick.city,
         gangName: myName(),
         difficulty: learning ? Difficulty.Easy : LEVELS[pick.level][0],
-        // A staged moment comes with its own, and the tutorial needs every move.
-        rules: stage === undefined && !learning ? pick.rules : undefined,
+        // A staged moment comes with its own. The tutorial needs every move, and
+        // open ground to spread over.
+        rules: learning
+          ? { ...STANDARD, tribes: 20 }
+          : stage === undefined
+            ? pick.rules
+            : undefined,
         shared,
         learning,
       },
@@ -2789,7 +2797,10 @@ const gangSheet = () =>
     <p>${translateText("frontz.tutor_does")}</p>
     ${
       lobby === null
-        ? html`<h3>${translateText("frontz.rules")}</h3>
+        ? html`<div class="head">
+              <h3>${translateText("frontz.rules")}</h3>
+              ${resetButton()}
+            </div>
             ${rulesFields()}`
         : nothing
     }
@@ -2951,6 +2962,26 @@ const setRules = (change: Partial<Rules>) => {
   paint();
 };
 
+/** Puts all that stands under "House rules" back, the rivals too. */
+const resetButton = () =>
+  html`<button
+    type="button"
+    class="reset"
+    aria-label=${translateText("frontz.rules_reset_does")}
+    ?disabled=${
+      pick.level === FAIR &&
+      rulesText(pick.rules) === translateText("frontz.rules_standard")
+    }
+    @click=${() => {
+      pick.level = FAIR;
+      setRules(STANDARD);
+      // A button says nothing of a change.
+      remindMe();
+    }}
+  >
+    ${translateText("frontz.rules_reset")}
+  </button>`;
+
 const doneButton = (sheet: string) =>
   html`<button
     type="button"
@@ -2961,7 +2992,7 @@ const doneButton = (sheet: string) =>
     ${translateText("frontz.menu_done")}
   </button>`;
 
-/** It moves by stop, as the standard isn't one of the fifties. */
+/** It moves by stop, as 20 isn't one of the fifties. */
 const tribesSlider = () => {
   const { tribes } = pick.rules;
   const last = TRIBES.length - 1;
@@ -3042,7 +3073,10 @@ const rulesFields = () => html`
 /** The host's, from the lobby. Alone they are among the settings. */
 const rulesSheet = () =>
   html`<section class="sheet" id="rules" popover aria-labelledby="rules-title">
-    <h2 id="rules-title">${translateText("frontz.rules")}</h2>
+    <div class="head">
+      <h2 id="rules-title">${translateText("frontz.rules")}</h2>
+      ${resetButton()}
+    </div>
     ${rulesFields()} ${doneButton("rules")}
   </section>`;
 

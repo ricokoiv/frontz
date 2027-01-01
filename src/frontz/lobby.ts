@@ -41,14 +41,14 @@ const RulesSchema = z.object({
   cash: z.number().int().min(0).max(10_000_000),
   banned: z.enum(MOVES).array().max(MOVES.length),
   /** The small grey gangs. Rules saved before there was a choice have none. */
-  tribes: z.number().int().min(0).max(400).default(20),
+  tribes: z.number().int().min(0).max(400).default(200),
 });
 export type Rules = z.infer<typeof RulesSchema>;
 export const STANDARD: Rules = {
   minutes: 0,
   cash: 0,
   banned: [],
-  tribes: 20,
+  tribes: 200,
 };
 /** Rules saved by an earlier visit, or the standard ones if they make no sense. */
 export const savedRules = (saved: unknown): Rules =>

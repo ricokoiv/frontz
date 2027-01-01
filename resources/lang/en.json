@@ -256,6 +256,8 @@
     "rules_moves": "Allowed moves",
     "rules_moves_does": "They count for the big gangs too. Without raids and sweeps there are no inside men or lawyers either.",
     "rules_no_limit": "No limit",
+    "rules_reset": "Reset",
+    "rules_reset_does": "Reset house rules",
     "rules_rivals": "{level} rivals",
     "rules_standard": "Standard",
     "rules_tribes": "Small gangs",

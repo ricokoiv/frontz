@@ -1096,6 +1096,33 @@ flap-board .lower {
   font-weight: 800;
   line-height: 1;
 }
+.sheet .head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sheet .head:has(h3) {
+  margin: 10px 0 -12px;
+}
+.sheet .head h3 {
+  margin: 0;
+}
+/* Room for a finger, without making the heading's line higher. */
+.sheet .reset {
+  height: 44px;
+  padding: 0 12px;
+  margin: -12px -12px -12px 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.sheet .reset:disabled {
+  color: var(--faint);
+}
+@media (hover: hover) {
+  .sheet .reset:enabled:hover {
+    text-decoration: underline;
+  }
+}
 /* In reach, however far there is to scroll. */
 .sheet .primary {
   position: sticky;
