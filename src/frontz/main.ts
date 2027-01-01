@@ -2015,10 +2015,15 @@ function reaches(m: Match): Reach[] {
       type === UnitType.DefensePost
         ? cfg.defensePostRange()
         : cfg.samRange(u.level());
-    // One that isn't ready stops nothing yet: only its outline shows.
-    const barred =
-      against.has(u) && !u.isUnderConstruction() && !u.isInCooldown();
-    out.push({ x: v.x(u.tile()), y: v.y(u.tile()), r, color, barred });
+    // One that isn't ready stops nothing yet: only its outline shows, in gray.
+    const ready = !u.isUnderConstruction() && !u.isInCooldown();
+    out.push({
+      x: v.x(u.tile()),
+      y: v.y(u.tile()),
+      r,
+      color: against.has(u) && !ready ? [140, 140, 140] : color,
+      barred: against.has(u) && ready,
+    });
   }
   for (const w of m.visits)
     if (w.stage === "coming")
