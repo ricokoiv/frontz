@@ -619,7 +619,9 @@ export class Labels {
         : sought !== null && view.units(sought).length > 0;
     const rest = some ? 0.2 : 1;
     c.globalAlpha = rest;
-    for (const [id, path] of this.routes)
+    // Until a match's first tick these are still the last one's.
+    const routes = this.linesOf?.view === view ? this.routes : [];
+    for (const [id, path] of routes)
       if (only === 0 || only === id)
         this.drawRoute(path, colors.get(id) ?? [200, 200, 200], false, true);
     if (ghost !== null && ghost.routes.length > 0) {
