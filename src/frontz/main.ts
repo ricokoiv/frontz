@@ -4092,6 +4092,11 @@ const attacks = (m: Match, me: PlayerView) =>
 // Keyed, so a button stays with its row: a press that outlasts one must not
 // land on the next.
 function fights(m: Match, me: PlayerView) {
+  // More crew for a fight is a new attack to the engine, last in its list, that
+  // takes in the old one. A row per gang, always in the same order, just counts on.
+  const mine = [...me.outgoingAttacks()].sort(
+    (a, b) => a.targetID - b.targetID,
+  );
   return html`<div class="fights">
     ${repeat(
       m.offers.keys(),
@@ -4177,8 +4182,10 @@ function fights(m: Match, me: PlayerView) {
         </div>`,
     )}
     ${repeat(
-      me.outgoingAttacks(),
-      (a) => a.id,
+      mine,
+      // One that landed by boat can go on beside another on the same gang.
+      (a, i) =>
+        `${a.targetID} ${i - mine.findIndex((o) => o.targetID === a.targetID)}`,
       (a) => {
         const n = sideOf(m, a.targetID);
         return html`<div style="--c:${n.c}">
