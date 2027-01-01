@@ -27,13 +27,13 @@ export const ICONS: Partial<Record<string, string>> = {
   // Inside man: a badge.
   [UnitType.MissileSilo]:
     "M12 3.500l7 2.500v5.500c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6zM9 11.800l2.200 2.200 4-4.200",
-  // Lawyer: a briefcase.
+  // Lawyer: the scales.
   [UnitType.SAMLauncher]:
-    "M3.500 8.500h17V19h-17zM9 8.500V5.500h6v3M3.500 13h17",
-  raid: "M6 18.500v-5.500a6 6 0 0 1 12 0v5.500M4 18.500h16M12 3.500V2M4.800 6.500l-1.100-1M19.200 6.500l1.100-1",
-  // The raid's siren, with a shield around it.
+    "M12 4v15.500M8 19.500h8M5.500 6.500h13M6.500 6.500l-3 7a3 3 0 0 0 6 0zM17.500 6.500l-3 7a3 3 0 0 0 6 0z",
+  // Handcuffs for a raid, a helicopter for a sweep.
+  raid: "M3.5 16.2a4.3 4.3 0 1 0 8.6 0 4.3 4.3 0 1 0-8.6 0M11.9 7.8a4.3 4.3 0 1 0 8.6 0 4.3 4.3 0 1 0-8.6 0M5.300 11.900h5M11.900 5.300v5M7.800 11.900V9.800a2 2 0 0 1 2-2h2.100",
   sweep:
-    "M12 2.500l8.500 3v6c0 5-3.500 8.500-8.500 10.500-5-2-8.500-5.500-8.500-10.500v-6zM8.500 15.500v-3a3.500 3.500 0 0 1 7 0v3M7 15.500h10M12 7V6",
+    "M7 5h13.500M13.800 5v4M3.500 9h13l4 6v3.500h-8a4 4 0 0 1-3.600-2.200L5.500 9M3.500 6v6",
   // Two eyes looking out of a manhole, with the cover on their head.
   sleepers:
     "M4.500 6a7.500 2.800 0 1 0 15 0a7.500 2.800 0 1 0-15 0M7.500 8.500v7M16.500 8.500v7M10.500 11.800v1.400M13.500 11.800v1.400M7.500 14.300c-3 .500-5 1.600-5 3 0 2.200 4.200 3.700 9.500 3.700s9.500-1.500 9.500-3.700c0-1.400-2-2.500-5-3",
