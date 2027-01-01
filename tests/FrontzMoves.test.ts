@@ -219,7 +219,9 @@ test("the further a visit goes, the longer it takes", async () => {
     .map((t) => ({ t, d: away(t) }))
     .sort((a, b) => a.d - b.d)
     .map(({ t }) => t);
-  const times = [tiles[0], tiles[tiles.length - 1]].map((tile) => {
+  const range = cfg.visitRange();
+  const near = tiles.filter((t) => away(t) <= range);
+  const times = [near[0], near[near.length - 1]].map((tile) => {
     const left = cfg.visitTicks(away(tile));
     play("sleepers", tile);
     const n = told
@@ -232,7 +234,22 @@ test("the further a visit goes, the longer it takes", async () => {
   });
   expect(times[0]).toBeGreaterThanOrEqual(50);
   expect(times[1]).toBeGreaterThan(times[0]);
-  expect(cfg.visitTicks(10_000)).toBe(300);
+  expect(cfg.visitTicks(range)).toBe(300);
+
+  // One step further and it's refused, for free.
+  const way = sewer(
+    game,
+    tiles[tiles.length - 1],
+    (n) => game.owner(n) === me,
+  )!;
+  expect(way.length - 1).toBeGreaterThan(range);
+  const at = way[way.length - 1];
+  const home = (n: number) => game.owner(n) === me;
+  expect(sewer(game, at, home, way.length - 1)).toEqual(way);
+  expect(sewer(game, at, home, way.length - 2)).toBeNull();
+  const used = [...me.streetMovesUsed()];
+  expect(play("sleepers", at)).toBeLessThanOrEqual(0);
+  expect(me.streetMovesUsed()).toEqual(used);
 });
 
 test("the sewers go around water, and end where it's all around", async () => {

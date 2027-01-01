@@ -186,9 +186,14 @@ export class Config {
     return Math.min(28, Math.floor(Math.sqrt((targetTiles * 0.03) / 3.15)));
   }
 
+  /** The longest way a surprise visit goes, in tiles: 30 seconds by visitTicks. */
+  visitRange(): number {
+    return 250;
+  }
+
   /** How long the crew is in the sewers: 5 to 30 seconds, by the length of the way. */
   visitTicks(distance: number): Tick {
-    return Math.min(300, 50 + distance);
+    return 50 + distance;
   }
 
   /** Radius of the area the rival is warned about. The crew comes up inside it. */

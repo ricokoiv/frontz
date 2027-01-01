@@ -6,7 +6,7 @@ import {
 } from "@openfront/engine-api/game/GameTypes";
 import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
 import { Game, Player } from "../../game/Game";
-import { StreetMoveExecution } from "../StreetMoveExecution";
+import { inReach, StreetMoveExecution } from "../StreetMoveExecution";
 import type { NationAttackBehavior } from "./NationAttackBehavior";
 import type { NationNukeBehavior } from "./NationNukeBehavior";
 
@@ -64,6 +64,7 @@ export function maybeStreetMove(
     .units(Structures.types)
     .filter(
       (u) =>
+        inReach(mg, player, u.tile()) &&
         !mg.hasUnitNearby(
           u.tile(),
           mg.config().defensePostRange(),

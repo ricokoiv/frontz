@@ -106,6 +106,8 @@ function addRoute(path: Path2D, view: GameView, tiles: number[]) {
 }
 
 export interface Ghost {
+  /** More than 30 seconds away, for a surprise visit. */
+  far?: boolean;
   icon: string;
   x: number;
   y: number;

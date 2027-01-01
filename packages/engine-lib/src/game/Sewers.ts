@@ -2,14 +2,15 @@ import type { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
 
 /**
  * The shortest way under land to a tile from the closest `home`, tile by tile
- * with both ends, or null when there is water all the way around. Bridges are
- * land. The server and every client must agree on it, so ties go by the order
- * of the neighbours.
+ * with both ends, or null when there is water all the way around or it takes
+ * more than `range` steps. Bridges are land. The server and every client must
+ * agree on it, so ties go by the order of the neighbours.
  */
 export function sewer(
   map: Pick<GameMap, "width" | "height" | "isLand">,
   to: TileRef,
   home: (tile: TileRef) => boolean,
+  range = Infinity,
 ): TileRef[] | null {
   if (!map.isLand(to)) return null;
   const w = map.width();
@@ -24,7 +25,14 @@ export function sewer(
     queue[end++] = t;
   };
   look(to, to);
+  // Where the tiles that are `steps` away end in the queue.
+  let ring = end;
+  let steps = 0;
   for (let i = 0; i < end; i++) {
+    if (i === ring) {
+      if (++steps > range) return null;
+      ring = end;
+    }
     const t = queue[i];
     if (home(t)) {
       const way = [t];

@@ -1621,8 +1621,10 @@ async function act(sx: number, sy: number) {
     if (tool.key === "sleepers") {
       const o = v.owner(tile);
       if (!o.isPlayer() || o.isMe() || me.isFriendly(o)) return;
-      if (sewer(v, tile, (t) => v.ownerID(t) === me.smallID()) === null) {
-        match.note("sleepers", say("visit_wet"), "bad", "click");
+      const way = sewer(v, tile, (t) => v.ownerID(t) === me.smallID());
+      if (way === null || tooFar(v, way)) {
+        const why = say(way === null ? "visit_wet" : "visit_far");
+        match.note("sleepers", why, "bad", "click");
         paint();
         return;
       }
@@ -1813,11 +1815,13 @@ async function hover(sx: number, sy: number) {
     let way: Ghost["flight"];
     let time: number | undefined;
     let dig: Ghost["dig"];
+    let far = false;
     const me = match.me;
     if (tool.key === "sleepers" && ok && me !== null) {
       const way = sewer(v, tile, (t) => v.ownerID(t) === me.smallID());
-      ok = way !== null;
-      if (way !== null) {
+      ok = way !== null && !tooFar(v, way);
+      far = way !== null && !ok;
+      if (way !== null && ok) {
         dig = digOf(v, way);
         time = v.config().visitTicks(way.length - 1);
       }
@@ -1875,6 +1879,7 @@ async function hover(sx: number, sy: number) {
       flight: way,
       dig,
       time,
+      far,
     };
     tip = null;
     // The words at the top say when a lawyer is in the way.
@@ -1959,6 +1964,10 @@ const rivalLawyers = (m: Match) =>
   m.view
     .units(UnitType.SAMLauncher)
     .filter((u) => !u.owner().isMe() && m.me?.isFriendly(u.owner()) !== true);
+
+/** Whether a way through the sewers is longer than a surprise visit goes. */
+const tooFar = (v: Match["view"], way: number[]) =>
+  way.length - 1 > v.config().visitRange();
 
 /** The ground a surprise visit to a tile would take, where no lookout stands. */
 function visited(v: Match["view"], tile: number): Reach {
@@ -4517,9 +4526,11 @@ function hint(m: Match) {
         ${
           (ghost?.flight?.stop ?? -1) !== -1
             ? say("hint_barred")
-            : translateText(`frontz.hint_${whereTo(building)}`, {
-                does: doesOf(building),
-              })
+            : ghost?.far === true
+              ? say("visit_far")
+              : translateText(`frontz.hint_${whereTo(building)}`, {
+                  does: doesOf(building),
+                })
         }
       </p>
     </section>`;

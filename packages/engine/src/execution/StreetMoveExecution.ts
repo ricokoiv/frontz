@@ -30,6 +30,15 @@ import { AttackExecution } from "./AttackExecution";
 
 /** Which land hangs together, for each map. Only a cache: it follows from the map. */
 const lands = new WeakMap<GameMap, RailComponents>();
+
+/** Whether a visit could get to a tile if nothing were in its way. */
+export function inReach(mg: Game, player: Player, tile: TileRef): boolean {
+  const range = mg.config().visitRange();
+  for (const t of player.borderTiles())
+    if (mg.manhattanDist(t, tile) <= range) return true;
+  return false;
+}
+
 /** How far, per axis, the middle of the rival's warning is from the spot. */
 const WARNING_OFF = 28;
 
@@ -38,7 +47,8 @@ const WARNING_OFF = 28;
  * The player's crew goes from their nearest block through the sewers, which
  * run under land and bridges but not under water, and comes up at a spot in a
  * rival's turf. It costs gold, more with every use, and takes
- * longer the further it is. Meanwhile the rival knows roughly where.
+ * longer the further it is, up to Config.visitRange. Meanwhile the rival knows
+ * roughly where.
  * The crew takes the blocks and buildings around the spot at once, except near
  * a lookout (DefensePost): there it starts from a single tile. The pocket
  * stands surrounded until a rival takes its middle (Player.sleeperCells).
@@ -76,7 +86,13 @@ export class StreetMoveExecution implements Execution {
     if (!lands.has(map)) lands.set(map, new RailComponents(map));
     if (!lands.get(map)!.mayConnect([...this.player.borderTiles()], this.tile))
       return;
-    const way = sewer(mg, this.tile, (t) => mg.owner(t) === this.player);
+    if (!inReach(mg, this.player, this.tile)) return;
+    const way = sewer(
+      mg,
+      this.tile,
+      (t) => mg.owner(t) === this.player,
+      mg.config().visitRange(),
+    );
     if (way === null) return;
     this.troops = this.player.removeTroops(
       Math.min(this.troops, this.player.troops()),
