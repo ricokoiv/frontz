@@ -396,63 +396,74 @@ test.each([
   20_000,
 );
 
-test("aiming a raid tells whether a lawyer gets it called off", async () => {
-  const { game, me, foe, turn } = await open(false);
-  const type = UnitType.AtomBomb;
-  const cfg = game.config();
-  const said: boolean[] = [];
-  // Around a lawyer, from right on top to well out of reach.
-  const center = foe.units(UnitType.SAMLauncher)[0].tile();
-  for (const [dx, dy] of [
-    [0, 0],
-    [60, 0],
-    [0, 80],
-    [-90, 0],
-    [0, -100],
-    [130, 40],
-    [-160, 60],
-    [-200, 0],
-  ]) {
-    const [x, y] = [game.x(center) + dx, game.y(center) + dy];
-    if (!game.isValidCoord(x, y)) continue;
-    const tile = game.ref(x, y);
-    const from = me.canBuild(type, tile);
-    if (from === false || game.hasFallout(tile) || !game.isLand(tile)) continue;
-    const silo = me.units(UnitType.MissileSilo).find((u) => u.tile() === from)!;
-    const lawyers = game
-      .units(UnitType.SAMLauncher)
-      .filter((u) => u.owner() !== me && !me.isFriendly(u.owner() as Player));
-    const { way, stop } = flight(
-      game,
-      cfg,
-      lawyers,
-      { tile: from, lastDeparture: silo.lastDeparture() },
-      tile,
-      type,
-      game.ticks(),
-    );
-    turn({ type: "build_unit", unit: type, tile, clientID: ME });
-    for (let i = 0; i < 5 && me.units(type).length === 0; i++) turn();
-    // It flies the way that was drawn, and that way is straight.
-    expect(me.units(type)[0].trajectory()).toEqual(way);
-    const [fx, fy] = [game.x(from), game.y(from)];
-    const [lx, ly] = [x - fx, y - fy];
-    for (const t of way)
-      expect(
-        Math.abs((game.x(t) - fx) * ly - (game.y(t) - fy) * lx) /
-          Math.hypot(lx, ly),
-      ).toBeLessThan(1.5);
-    let lands = false;
-    for (let i = 0; i < 120; i++) {
-      turn();
-      lands ||= game.hasFallout(tile);
+test.each([UnitType.AtomBomb, UnitType.HydrogenBomb] as const)(
+  "aiming a %s tells whether and where a lawyer gets it called off",
+  async (type) => {
+    const { game, me, foe, turn } = await open(false);
+    const cfg = game.config();
+    const said: boolean[] = [];
+    // Around a lawyer, from right on top to well out of reach.
+    const center = foe.units(UnitType.SAMLauncher)[0].tile();
+    for (const [dx, dy] of [
+      [0, 0],
+      [60, 0],
+      [0, 80],
+      [-90, 0],
+      [0, -100],
+      [130, 40],
+      [-160, 60],
+      [-200, 0],
+    ]) {
+      const [x, y] = [game.x(center) + dx, game.y(center) + dy];
+      if (!game.isValidCoord(x, y)) continue;
+      const tile = game.ref(x, y);
+      const from = me.canBuild(type, tile);
+      if (from === false || game.hasFallout(tile) || !game.isLand(tile))
+        continue;
+      const silo = me
+        .units(UnitType.MissileSilo)
+        .find((u) => u.tile() === from)!;
+      const lawyers = game
+        .units(UnitType.SAMLauncher)
+        .filter((u) => u.owner() !== me && !me.isFriendly(u.owner() as Player));
+      const { way, stop } = flight(
+        game,
+        cfg,
+        lawyers,
+        { tile: from, lastDeparture: silo.lastDeparture() },
+        tile,
+        type,
+        game.ticks(),
+      );
+      turn({ type: "build_unit", unit: type, tile, clientID: ME });
+      for (let i = 0; i < 5 && me.units(type).length === 0; i++) turn();
+      // It flies the way that was drawn, and that way is straight.
+      const unit = me.units(type)[0];
+      expect(unit.trajectory()).toEqual(way);
+      const [fx, fy] = [game.x(from), game.y(from)];
+      const [lx, ly] = [x - fx, y - fy];
+      for (const t of way)
+        expect(
+          Math.abs((game.x(t) - fx) * ly - (game.y(t) - fy) * lx) /
+            Math.hypot(lx, ly),
+        ).toBeLessThan(1.5);
+      let lands = false;
+      for (let i = 0; i < 120; i++) {
+        turn();
+        lands ||= game.hasFallout(tile);
+      }
+      said.push(stop === -1);
+      expect({ dx, dy, lands }).toEqual({ dx, dy, lands: stop === -1 });
+      // The cross is where it really ends, not a step (10 tiles) further on.
+      if (stop !== -1)
+        expect(
+          Math.sqrt(game.euclideanDistSquared(unit.tile(), way[stop])),
+        ).toBeLessThan(3);
     }
-    said.push(stop === -1);
-    expect({ dx, dy, lands }).toEqual({ dx, dy, lands: stop === -1 });
-  }
-  // Both answers came up.
-  expect(new Set(said).size).toBe(2);
-});
+    // Both answers came up.
+    expect(new Set(said).size).toBe(2);
+  },
+);
 
 /** You at the harbour, with a speedboat right beside your docks. */
 async function afloat() {

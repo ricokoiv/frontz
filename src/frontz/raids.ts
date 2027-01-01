@@ -15,8 +15,9 @@ export interface Lawyer {
 /**
  * The way a raid flies from an inside man to a tile, and the step at which one
  * of the lawyers gets it called off, or -1 when it lands.
- * ponytail: takes lawyers as they are now, so one that opens or levels up while
- * the raid is in the air is missed.
+ * That's a step short of where the lawyer aims, as its answer gets there early.
+ * ponytail: now and then that's a step out. It also takes lawyers as they are
+ * now, so one that opens or levels up while the raid is in the air is missed.
  */
 export function flight(
   map: GameMap,
@@ -58,5 +59,5 @@ export function flight(
       if ((over || lands) && inTime(i)) stop = i;
     }
   }
-  return { way, stop };
+  return { way, stop: stop > 0 ? stop - 1 : stop };
 }
