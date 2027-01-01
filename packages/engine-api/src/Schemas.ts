@@ -463,10 +463,14 @@ export const AllianceExtensionIntentSchema = z.object({
   recipient: MappedID,
 });
 
+// No more than a snapshot can hold (zFinite): a move made in the spawn phase
+// goes into one before the engine has cut it down to what the player has.
+const TroopsSchema = zb.float({ min: 0, max: Number.MAX_SAFE_INTEGER });
+
 export const AttackIntentSchema = z.object({
   type: z.literal("attack"),
   targetID: MappedID.nullable(),
-  troops: zb.float({ min: 0 }).nullable(),
+  troops: TroopsSchema.nullable(),
 });
 
 export const SpawnIntentSchema = z.object({
@@ -480,7 +484,7 @@ export const BoatAttackIntentSchema = z.object({
   type: z.literal("boat"),
   // Not an int: troops are fractional throughout the sim (attackRatio *
   // troops(), combat attrition), and the client sends the raw float.
-  troops: zb.float({ min: 0 }),
+  troops: TroopsSchema,
   dst: zb.uint(),
 });
 
@@ -532,7 +536,7 @@ export const DonateGoldIntentSchema = z.object({
 export const DonateTroopIntentSchema = z.object({
   type: z.literal("donate_troops"),
   recipient: MappedID,
-  troops: zb.float({ min: 0 }).nullable(),
+  troops: TroopsSchema.nullable(),
 });
 
 export const BuildUnitIntentSchema = z.object({
@@ -767,7 +771,7 @@ export const StreetMoveIntentSchema = z.object({
   // Any tile of the rival it is aimed at.
   tile: zb.uint(),
   // Sent through the sewers.
-  troops: zb.float({ min: 0 }),
+  troops: TroopsSchema,
 });
 
 export const IntentSchema = z.compile(

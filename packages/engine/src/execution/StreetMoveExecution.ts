@@ -16,7 +16,6 @@ import {
   zInt,
   zNum,
   zPlayerRef,
-  zTile,
 } from "@openfront/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
@@ -220,7 +219,8 @@ export class StreetMoveExecution implements Execution {
 const StreetMoveStateSchema = z.object({
   player: zPlayerRef(),
   move: z.enum(StreetMoves),
-  tile: zTile(),
+  // Unvalidated until init() checks it.
+  tile: zInt(),
   troops: zNum(),
   arrives: zInt().nullable(),
 });

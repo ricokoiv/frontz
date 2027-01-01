@@ -70,6 +70,8 @@ const NEWCOMER_MS = 5_000;
 const KEEP_TURNS = 600;
 /** Moves one guest can have waiting for the next turn. */
 const MAX_WAITING = 20;
+/** Characters in one guest's move. A turn too big to receive stops the match. */
+const MAX_MOVE = 4096;
 /** All a guest may send. The rest of the engine's intents are the host's. */
 const GUEST_MOVES = new Set<Intent["type"]>([
   "spawn",
@@ -980,6 +982,7 @@ export class Lobby {
     } else {
       const clientID = this.inGame.get(from);
       if (clientID === undefined || !GUEST_MOVES.has(m.intent.type)) return;
+      if (JSON.stringify(m.intent).length > MAX_MOVE) return;
       const queued = this.waiting.filter((i) => i.clientID === clientID);
       if (queued.length < MAX_WAITING)
         this.waiting.push({ ...m.intent, clientID });

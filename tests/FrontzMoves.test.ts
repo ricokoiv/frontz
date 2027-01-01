@@ -2,6 +2,7 @@ import {
   Difficulty,
   GameMapSize,
   GameMapType,
+  GameType,
   UnitType,
 } from "@openfront/engine-api/game/GameTypes";
 import {
@@ -11,6 +12,7 @@ import {
   type GameUpdateViewData,
 } from "@openfront/engine-api/game/GameUpdates";
 import {
+  IntentSchema,
   type StampedIntent,
   STREET_MOVE_MESSAGE,
   type StreetMove,
@@ -547,4 +549,41 @@ test("trade with a rival stops and starts again on your word", async () => {
   expect(foe.canTrade(me)).toBe(false);
   say("stop");
   expect(me.canTrade(foe)).toBe(true);
+});
+
+test("a player can come back whatever was sent in the spawn phase", async () => {
+  const start = {
+    ...scriptedGameStart({
+      gameMap: TARTU,
+      gameMapSize: GameMapSize.Normal,
+      gameType: GameType.Private,
+      streetMoves: true,
+    }),
+    players: [{ clientID: ME, username: ME, clanTag: null }],
+  };
+  const most = Number.MAX_SAFE_INTEGER;
+  const moves = (troops: number) => [
+    { type: "attack", targetID: null, troops },
+    { type: "boat", dst: most, troops },
+    { type: "donate_troops", recipient: ME, troops },
+    { type: "street_move", move: "sleepers", tile: most, troops },
+  ];
+  for (const m of moves(1e300))
+    expect(IntentSchema.safeParse(m).success).toBe(false);
+  const gr = await createGameRunner(start, ME, files(), () => {});
+  const intents = moves(most).map((m) => ({
+    ...IntentSchema.parse(m),
+    clientID: ME,
+  }));
+  gr.addTurn({ turnNumber: 0, intents });
+  gr.executeNextTick();
+  expect(gr.game.inSpawnPhase()).toBe(true);
+  const again = await createGameRunnerFromSnapshot(
+    start,
+    gr.snapshot(),
+    ME,
+    files(),
+    () => {},
+  );
+  expect(again.game.ticks()).toBe(gr.game.ticks());
 });

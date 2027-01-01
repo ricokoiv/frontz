@@ -900,3 +900,21 @@ test("the host learns whether friends would get the same version", async () => {
   expect(await upToDate(5)).toBeUndefined();
   vi.unstubAllGlobals();
 });
+
+test("a guest's move can't be too big for the others to receive", () => {
+  const t = table();
+  const host = t.sit("host", "Host");
+  const a = t.sit("a", "Alpha", 1);
+  const game = launch(host.lobby);
+  const guest = started(a.on);
+  guest.move({ type: "cancel_attack", attackID: "x".repeat(5000) });
+  guest.move({
+    type: "move_warship",
+    unitIds: Array<number>(5000).fill(1) as [number, ...number[]],
+    tile: 1,
+  });
+  guest.move({ type: "cancel_attack", attackID: "fine" });
+  expect(game.moves()).toMatchObject([{ attackID: "fine" }]);
+  a.lobby.close();
+  host.lobby.close();
+});
