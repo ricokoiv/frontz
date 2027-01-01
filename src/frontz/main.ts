@@ -1894,13 +1894,17 @@ async function hover(sx: number, sy: number) {
   }
   const o = v.owner(tile);
   if (o.isPlayer() && !o.isMe()) eyed = o.smallID();
-  // All of its icon, which covers more ground the further out you are.
-  let near = Math.max(5, (labels.plateSize() * 0.7) / renderer.cam.scale);
+  // Measured on the screen, where icons stop growing as you zoom in.
+  let near = Infinity;
   hovered = -1;
   for (const u of v.units()) {
     if (!isOwned(u)) continue;
-    const d = Math.hypot(v.x(u.tile()) - at[0], v.y(u.tile()) - at[1]);
-    if (d >= near) continue;
+    const [x, y] = renderer.toScreen(v.x(u.tile()) + 0.5, v.y(u.tile()) + 0.5);
+    const d = Math.max(Math.abs(x - sx), Math.abs(y - sy));
+    // The icon and its border, or about all of a speedboat.
+    const reach =
+      u.type() === UnitType.Warship ? 16 : labels.plateSize() / 2 + 3;
+    if (d > reach || d >= near) continue;
     near = d;
     hovered = u.id();
     const tool = TOOLS.find((t) => unitOf(t) === u.type())!;
