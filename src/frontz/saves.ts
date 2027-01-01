@@ -8,6 +8,7 @@ import {
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { z } from "zod";
 import { CITIES } from "./cities";
+import { HistorySchema, type Kept } from "./history";
 import type { Staged } from "./match";
 import type { Tutor } from "./tutor";
 
@@ -19,6 +20,8 @@ export type Save = {
   mistakes?: Tutor["totals"];
   /** How often the player clicked so far. */
   clicks?: number;
+  /** How it went so far. */
+  history?: Kept;
 } & Pick<Staged, "info" | "foe" | "snapshot">;
 
 /**
@@ -40,6 +43,7 @@ const META = snapshotType({
       .optional(),
     mistakes: z.record(z.string(), z.number()).optional(),
     clicks: z.number().optional(),
+    history: HistorySchema.optional(),
   }),
 });
 

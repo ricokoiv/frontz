@@ -31,6 +31,7 @@ import { inLight, isDay, tintBar, toggleDay } from "./day";
 import "./flaps";
 import "./tooltip";
 import { guide, openGuide, PRICES } from "./guide";
+import { History, ticks } from "./history";
 import { type Glyph, glyph } from "./icons";
 import {
   crew,
@@ -849,7 +850,7 @@ async function begin(stage?: Stage, shared?: Shared, learning = false) {
     colors = new Map();
     costs = new Map();
     hasSpawned = staging = stage !== undefined;
-    endSeen = null;
+    endSeen = probe = null;
     Object.assign(seen, {
       note: -1,
       attacks: new Set(),
@@ -1011,8 +1012,17 @@ async function keep() {
     keeping = m;
     const city = pick.city.key;
     const mistakes = { ...tutor.totals };
+    const history = structuredClone(m.history.kept);
     return await store(
-      () => save("match", { city, info: m.info, snapshot, mistakes, clicks }),
+      () =>
+        save("match", {
+          city,
+          info: m.info,
+          snapshot,
+          mistakes,
+          clicks,
+          history,
+        }),
       city,
     );
   } catch (e) {
@@ -1065,6 +1075,7 @@ async function resume() {
   if (match !== null) {
     tutor = new Tutor(found.mistakes);
     clicks += found.clicks ?? 0;
+    match.history = new History(found.history);
   }
   // Anything else, like no connection, can work the next time.
   if (failure instanceof EngineInitError) await unreadable();
@@ -1138,6 +1149,9 @@ const BOAT_ICONS = {
   speedboat_sunk: "speedboat",
 } as const;
 
+/** An attack on you with this share of your crew or more goes on the graph at the end. */
+const BIG_ATTACK = 0.25;
+
 /** Turns what this tick changed into sound and motion. */
 function react(m: Match, changed: number[]) {
   const v = m.view;
@@ -1157,6 +1171,22 @@ function react(m: Match, changed: number[]) {
 
   const attacks = me.incomingAttacks().filter((a) => !a.retreating);
   const fresh = attacks.find((a) => !seen.attacks.has(a.id));
+  const now = v.elapsedGameSeconds();
+  for (const a of attacks) {
+    const from = v.playerBySmallID(a.attackerID);
+    if (
+      !seen.attacks.has(a.id) &&
+      from.isPlayer() &&
+      from.type() !== PlayerType.Bot &&
+      a.troops >= (me.troops() + crewOut(me)) * BIG_ATTACK
+    )
+      m.history.add({
+        at: now,
+        what: "attack",
+        name: from.displayName(),
+        crew: a.troops,
+      });
+  }
   seen.attacks = new Set(attacks.map((a) => a.id));
   if (fresh !== undefined) {
     const from = v.playerBySmallID(fresh.attackerID);
@@ -1257,6 +1287,12 @@ function react(m: Match, changed: number[]) {
     if (v.hasFallout(raid.tile)) {
       sound.play("raid", panOf(x));
       ring(x, v.y(raid.tile), [255, 255, 255], raid.sweep ? 400 : 150);
+      if (raid.atMe)
+        m.history.add({
+          at: now,
+          what: raid.sweep ? "sweep" : "raid",
+          name: raid.name,
+        });
     } else if (raid.atMe)
       m.note(
         UnitType.SAMLauncher,
@@ -1330,14 +1366,17 @@ function sendOff(me: PlayerView, x: number, y: number) {
 }
 
 /** Crew away from home: fighting, on their way back, on a boat or in the sewers. */
-const crewOut = (me: PlayerView) =>
+const crewOut = (p: PlayerView) =>
   [
-    ...me.outgoingAttacks().map((a) => a.troops),
-    ...me
+    ...p.outgoingAttacks().map((a) => a.troops),
+    ...p
       .units(UnitType.TransportShip)
       .filter((u) => u.isActive())
       .map((u) => u.troops()),
-    ...(match?.visits ?? []).map((o) => (o.stage === "left" ? o.troops : 0)),
+    // Of the others' visits nobody knows.
+    ...(p.isMe() ? (match?.visits ?? []) : []).map((o) =>
+      o.stage === "left" ? o.troops : 0,
+    ),
   ].reduce((sum, n) => sum + n, 0);
 
 let askingFronts = false;
@@ -1441,18 +1480,212 @@ function review() {
     <h3 id="review">${advice("review")}</h3>
     <ol>
       ${worst.map(
-        ({ what, amount }) =>
+        // The worst one is open, the others a click away.
+        ({ what, amount }, i) =>
           html`<li>
-            <b>${advice(`${what}_title`)}</b>
-            <span class="num"
-              >${timed(what) ? clock(amount) : `${amount}×`}</span
-            >
-            <p>${advice(what)}</p>
+            <details name="review" ?open=${i === 0}>
+              <summary>
+                <b>${advice(`${what}_title`)}</b>
+                <span class="num"
+                  >${timed(what) ? clock(amount) : `${amount}×`}</span
+                >
+              </summary>
+              <p>${advice(what)}</p>
+            </details>
           </li>`,
       )}
     </ol>
   </section>`;
 }
+
+// ── How it went ──────────────────────────────────────────────────────────
+
+/** Every second, and as it ends: the crew of every big gang. */
+function record(m: Match, me: PlayerView) {
+  const v = m.view;
+  const over = m.result !== null;
+  if (v.inSpawnPhase() || (!over && v.ticks() % 10 !== 0)) return;
+  m.history.look(
+    Math.floor(v.elapsedGameSeconds()),
+    new Map(
+      v
+        .playerViews()
+        .filter((p) => p.type() !== PlayerType.Bot)
+        .map((p) => [p.smallID(), p.isAlive() ? p.troops() + crewOut(p) : 0]),
+    ),
+    m.share(me),
+    over,
+  );
+}
+
+/** The second of the match under the pointer on the graph. */
+let probe: number | null = null;
+
+/** At the end: your crew through the match beside your main rival's, and what happened. */
+function graph(m: Match, r: NonNullable<Match["result"]>) {
+  const { me, history } = m;
+  const { times, crews } = history.kept;
+  if (me === null || times.length < 2) return nothing;
+  const mine = crews[me.smallID()];
+  if (mine === undefined) return nothing;
+  const most = (p: PlayerView) => Math.max(...(crews[p.smallID()] ?? [0]));
+  const rivals = m.view
+    .playerViews()
+    .filter(
+      (p) =>
+        crews[p.smallID()] !== undefined &&
+        !p.isMe() &&
+        !(m.teams && p.team() === me.team()),
+    )
+    .sort((a, b) => most(b) - most(a));
+  // Who took the city from you, or else who had the most crew.
+  const rival = rivals.find((p) => p.displayName() === r.winner) ?? rivals[0];
+  const lines = [me, ...(rival === undefined ? [] : [rival])].map((p) => ({
+    name: p.displayName(),
+    color: css(colorFor(p)),
+    crews: crews[p.smallID()],
+  }));
+
+  const [from, to] = [times[0], times[times.length - 1]];
+  const top = Math.max(1, ...lines.flatMap((l) => l.crews)) * 1.08;
+  const x = (t: number) => ((t - from) / (to - from)) * 100;
+  const y = (c: number) => 100 - (c / top) * 100;
+  /** The look closest to a second. */
+  const near = (t: number) =>
+    times.reduce(
+      (best, at, i) =>
+        Math.abs(at - t) < Math.abs(times[best] - t) ? i : best,
+      0,
+    );
+  const path = (line: number[]) =>
+    `M${line.map((c, i) => `${x(times[i]).toFixed(2)} ${y(c).toFixed(2)}`).join("L")}`;
+  const marks = history.highlights();
+  const at = probe === null ? null : near(probe);
+  /** The moment being looked at, on the graph or in the list. */
+  const lit = at === null ? -1 : marks.findIndex((k) => near(k.at) === at);
+  const point = (t: number | null) => {
+    probe = t;
+    paint();
+  };
+  const read = (i: number) =>
+    `${clock(times[i])}, ${lines.map((l) => `${l.name}: ${crew(l.crews[i])}`).join(", ")}`;
+
+  return html`<section class="history" aria-labelledby="history">
+    <h3 id="history">${translateText("frontz.history_graph")}</h3>
+    <div class="legend">
+      ${lines.map(
+        (l) =>
+          html`<span class="line" style="--c:${l.color}"
+            >${l.name}
+            ${at === null ? nothing : html`<b class="num">${crew(l.crews[at])}</b>`}</span
+          >`,
+      )}
+      ${at === null ? nothing : html`<time class="num">${clock(times[at])}</time>`}
+    </div>
+    <div
+      class="plot"
+      @pointermove=${(e: PointerEvent) => {
+        const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        const part = Math.min(1, Math.max(0, (e.clientX - box.x) / box.width));
+        probe = from + part * (to - from);
+        paint();
+      }}
+      @pointerleave=${() => {
+        probe = null;
+        paint();
+      }}
+    >
+      ${ticks(top, 3, CREW_STEPS).map(
+        (c) =>
+          html`<i class="level num" style="top:${y(c)}%"
+            ><span>${crew(c)}</span></i
+          >`,
+      )}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        ${svg`<path class="wash" d="${path(mine)}L100 100L0 100Z" style="--c:${lines[0].color}" />`}
+        ${[...lines]
+          .reverse()
+          .map((l) => svg`<path d=${path(l.crews)} style="--c:${l.color}" />`)}
+      </svg>
+      ${at === null ? nothing : html`<i class="probe" style="left:${x(times[at])}%"></i>`}
+      ${marks.map(
+        (k, i) =>
+          html`<b
+            class="mark ${i === lit ? "now" : ""}"
+            aria-hidden="true"
+            style="left:${x(times[near(k.at)])}%;top:${y(mine[near(k.at)])}%"
+            >${i + 1}</b
+          >`,
+      )}
+      <input
+        type="range"
+        min=${from}
+        max=${to}
+        step=${history.kept.every}
+        aria-label=${translateText("frontz.history_graph")}
+        aria-valuetext=${read(at ?? times.length - 1)}
+        .value=${String(probe ?? to)}
+        @input=${(e: Event) => {
+          probe = Number((e.target as HTMLInputElement).value);
+          paint();
+        }}
+        @blur=${() => {
+          probe = null;
+          paint();
+        }}
+      />
+    </div>
+    <div class="hours num" aria-hidden="true">
+      <span style="left:0">${clock(from)}</span>
+      ${ticks(to, 5, TIME_STEPS)
+        // Clear of the two at the ends.
+        .filter((t) => x(t) > 10 && x(t) < 88)
+        .map((t) => html`<span style="left:${x(t)}%">${clock(t)}</span>`)}
+      <span style="left:100%">${clock(to)}</span>
+    </div>
+    <ol>
+      ${marks.map(
+        (k, i) =>
+          html`<li
+            class=${i === lit ? "now" : ""}
+            @pointerenter=${() => point(k.at)}
+            @pointerleave=${() => point(null)}
+          >
+            <time class="num">${clock(Math.floor(k.at))}</time>
+            <span
+              >${translateText(`frontz.history_${k.what}`, {
+                name: k.name,
+                crew: crew(k.crew ?? 0),
+              })}</span
+            >
+          </li>`,
+      )}
+    </ol>
+  </section>`;
+}
+
+/** The match in a few numbers. A win says how long it took, and always has most of the city. */
+function tally(m: Match, r: NonNullable<Match["result"]>) {
+  const { times, crews, land, taken } = m.history.kept;
+  const mine = crews[m.me?.smallID() ?? -1];
+  if (mine === undefined || times.length < 2) return nothing;
+  const stat = (key: string, value: string) =>
+    html`<div>
+      <dt>${translateText(`frontz.history_${key}`)}</dt>
+      <dd class="num">${value}</dd>
+    </div>`;
+  return html`<dl class="tally">
+    ${r.won ? nothing : stat("time", clock(times[times.length - 1]))}
+    ${stat("crew", crew(Math.max(...mine)))}
+    ${r.won ? nothing : stat("land", percent(land))}
+    ${stat("taken", String(taken))}
+  </dl>`;
+}
+/** In the engine's troops: a hundred are one of the crew. */
+const CREW_STEPS = [1, 2, 3, 4, 5, 6, 7].flatMap((e) =>
+  [1, 2, 5].map((n) => n * 10 ** (e + 1)),
+);
+const TIME_STEPS = [10, 30, 60, 120, 300, 600, 1200, 1800, 3600];
 
 // ── Tutorial ─────────────────────────────────────────────────────────────
 
@@ -1579,6 +1812,7 @@ function onTick(changed: number[]) {
     for (const u of v.units()) seen.units.add(u.id());
   } else react(match, changed);
   if (me !== null && v.ticks() % 10 === 0) watch(match, me);
+  if (me !== null) record(match, me);
   if (match.result !== null) forget();
   else if (performance.now() - savedAt >= SAVE_MS) void keep();
   // Under a still mouse the turf and its numbers change too. Not while it drags
@@ -4892,21 +5126,24 @@ function endScreen(m: Match) {
         : nothing
     }
     <div class="words">
-      <h2 id="end" tabindex="-1" autofocus>
-        ${r.won ? `${pick.city.name} is yours` : out ? translateText("frontz.out") : `You lost ${pick.city.name}`}
-      </h2>
-      <p>
-        ${r.won ? `${m.teams ? r.winner : (m.me?.displayName() ?? myName())} took it in ${clock(r.seconds)}.` : `${r.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
-        ${pick.urlas ? say(r.won ? "won" : "lost") : nothing}
-        ${out ? translateText("frontz.side_fights_on") : nothing}
-        ${needed ? translateText("frontz.leave_friends") : nothing}
-        ${
-          friends && !lobby!.host && host !== undefined && m.view.gameOver()
-            ? translateText("frontz.lobby_rematch_wait", { host })
-            : nothing
-        }
-      </p>
-      ${friends ? score() : nothing} ${review()}
+      <header>
+        <h2 id="end" tabindex="-1" autofocus>
+          ${r.won ? `${pick.city.name} is yours` : out ? translateText("frontz.out") : `You lost ${pick.city.name}`}
+        </h2>
+        <p>
+          ${r.won ? `${m.teams ? r.winner : (m.me?.displayName() ?? myName())} took it in ${clock(r.seconds)}.` : `${r.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
+          ${pick.urlas ? say(r.won ? "won" : "lost") : nothing}
+          ${out ? translateText("frontz.side_fights_on") : nothing}
+          ${needed ? translateText("frontz.leave_friends") : nothing}
+          ${
+            friends && !lobby!.host && host !== undefined && m.view.gameOver()
+              ? translateText("frontz.lobby_rematch_wait", { host })
+              : nothing
+          }
+        </p>
+        ${tally(m, r)} ${friends ? score() : nothing}
+      </header>
+      <div class="account">${graph(m, r)} ${review()}</div>
       <div class="row">
         ${
           rematch && !needed

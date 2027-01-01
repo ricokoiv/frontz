@@ -35,6 +35,7 @@ import { translateText } from "../client/Translate";
 import { GameView, type PlayerView } from "../client/view";
 import { WorkerClient } from "../client/WorkerClient";
 import type { CityDef } from "./cities";
+import { History } from "./history";
 import type { Trip } from "./labels";
 import { LESSON_CASH } from "./lessons";
 import {
@@ -259,6 +260,8 @@ export class Match {
   /** Who asked to renew each of the player's truces, by the truce's id. */
   renewals = new Map<number, number>();
   result: { won: boolean; winner: string; seconds: number } | null = null;
+  /** How it went, for the end. */
+  history = new History();
   speed = 1;
   private intents: Intent[] = [];
   private turn = 0;
@@ -565,6 +568,7 @@ export class Match {
       return p.isPlayer() ? p.displayName() : "Someone";
     };
     const u = gu.updates;
+    const at = this.view.elapsedGameSeconds();
     if (this.shared !== undefined) {
       for (const { tick, hash } of u[GameUpdateType.Hash])
         if (this.shared.host) this.check = [tick, hash];
@@ -580,7 +584,10 @@ export class Match {
     for (const c of u[GameUpdateType.ConquestEvent]) {
       const winner = this.view.player(c.conquerorId);
       const loser = this.view.player(c.conqueredId);
-      if (winner.smallID() === mine)
+      if (winner.smallID() === mine) {
+        this.history.kept.taken++;
+        if (loser.type() !== PlayerType.Bot)
+          this.history.add({ at, what: "took", name: loser.displayName() });
         this.note(
           "win",
           `You ran ${loser.displayName()} out of town`,
@@ -588,7 +595,7 @@ export class Match {
           "takeover",
           loser.nameLocation(),
         );
-      else if (loser.type() !== PlayerType.Bot)
+      } else if (loser.type() !== PlayerType.Bot)
         this.note(
           "win",
           `${winner.displayName()} finished off ${loser.displayName()}`,
@@ -633,9 +640,10 @@ export class Match {
             ? requestorID
             : null;
       if (other === null) continue;
-      if (r.accepted)
+      if (r.accepted) {
+        this.history.add({ at, what: "truce", name: name(other) });
         this.note("truce", `Truce with ${name(other)}`, "good", "truce");
-      else if (requestorID === mine)
+      } else if (requestorID === mine)
         this.note(
           "betray",
           `${name(other)} turned down your truce`,
@@ -644,6 +652,10 @@ export class Match {
         );
     }
     for (const b of u[GameUpdateType.BrokeAlliance]) {
+      if (b.betrayedID === mine)
+        this.history.add({ at, what: "betrayed", name: name(b.traitorID) });
+      else if (b.traitorID === mine)
+        this.history.add({ at, what: "broke", name: name(b.betrayedID) });
       if (b.betrayedID === mine)
         this.note(
           "betray",
