@@ -481,6 +481,10 @@ const CUES = {
   click() {
     hiss(3800, 0.03, 0.16, { wet: 0.05 });
   },
+  /** The mouse comes onto a button: a click's little sister. */
+  hover() {
+    hiss(5200, 0.02, 0.07, { attack: 0.002, wet: 0.05 });
+  },
   /** The departure board's tiles turning over, never quite together. */
   flip() {
     for (let i = 0; i < 3; i++)

@@ -2608,6 +2608,15 @@ ui.addEventListener("click", (e) => {
     e.target.close();
 });
 
+// Every control ticks softly as the mouse comes onto it, but not mid-drag.
+ui.addEventListener("pointerover", (e) => {
+  if (e.pointerType === "touch" || e.buttons !== 0) return;
+  const at = (e.target as Element).closest("button, a, input, select");
+  // From one part of a button to another is no news.
+  if (at === null || at.matches(":disabled")) return;
+  if (!at.contains(e.relatedTarget as Node | null)) sound.play("hover");
+});
+
 // Every control in the interface answers with the same small click.
 ui.addEventListener("click", (e) => {
   if ((e.target as Element).closest("button, input") !== null)
