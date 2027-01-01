@@ -4645,6 +4645,7 @@ function endScreen(m: Match) {
         ${r.won ? `${m.teams ? r.winner : (m.me?.displayName() ?? myName())} took it in ${clock(r.seconds)}.` : `${r.winner} ${m.view.gameOver() ? "took it" : "leads"}.`}
         ${pick.urlas ? say(r.won ? "won" : "lost") : nothing}
         ${out ? translateText("frontz.side_fights_on") : nothing}
+        ${needed ? translateText("frontz.leave_friends") : nothing}
         ${
           friends && !lobby!.host && host !== undefined && m.view.gameOver()
             ? translateText("frontz.lobby_rematch_wait", { host })
