@@ -284,7 +284,7 @@
     "sound_game": "Game sounds",
     "sound_mute": "Mute",
     "sound_owls": "Owls",
-    "sound_radio": "Local radio (beta)",
+    "sound_radio": "Local radio",
     "sound_radio_loading": "Tuning in to {name}…",
     "sound_radio_off_air": "{name} is off the air",
     "sound_traffic": "Traffic",
