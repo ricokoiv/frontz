@@ -856,6 +856,8 @@ async function begin(stage?: Stage, shared?: Shared, learning = false) {
       attacks: new Set(),
       units: new Set(),
       raids: new Map(),
+      percent: -1,
+      groundAt: -Infinity,
       ended: false,
     });
     match = await Match.start(
@@ -1123,6 +1125,9 @@ const seen = {
       name: string;
     }
   >(),
+  /** The most of the city you've had, in whole percents, and when you last heard so. */
+  percent: -1,
+  groundAt: -Infinity,
   ended: false,
 };
 
@@ -1151,6 +1156,9 @@ const BOAT_ICONS = {
 
 /** An attack on you with this share of your crew or more goes on the graph at the end. */
 const BIG_ATTACK = 0.25;
+
+/** Milliseconds between two notes for new ground, however fast it comes. */
+const GROUND_GAP = 2500;
 
 /** Turns what this tick changed into sound and motion. */
 function react(m: Match, changed: number[]) {
@@ -1310,6 +1318,15 @@ function react(m: Match, changed: number[]) {
   let taken = 0;
   for (const t of changed) if ((state[t] & 0xfff) === id) taken++;
   sound.taking(taken);
+  // Only ground you never had before, and not what a saved match begins with.
+  const held = Math.floor(m.share(me) * 100);
+  const time = performance.now();
+  if (seen.percent === -1) seen.percent = held;
+  else if (held > seen.percent && time - seen.groundAt > GROUND_GAP) {
+    seen.percent = held;
+    seen.groundAt = time;
+    sound.ground(held);
+  }
   sound.setZoom(renderer.cam.scale);
 }
 

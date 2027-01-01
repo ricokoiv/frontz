@@ -8,6 +8,7 @@ let room: ConvolverNode;
 let air: GainNode;
 /** Turns the traffic down by day. */
 let hush: GainNode;
+/** The rush of taking ground. */
 let front: GainNode;
 /** The match's own sounds, before the mixer and before the echo. */
 let game: { dry: GainNode; wet: GainNode };
@@ -187,8 +188,8 @@ function open() {
     lfo.start();
     l.g.connect(air);
   }
-  // Low and without echo: it can go on for minutes, and higher up it is static.
-  front = loop(c, "bandpass", 500).g;
+  // Deep, wide and without echo: it can go on for minutes, and higher up it is static.
+  front = loop(c, "bandpass", 300, 0.5).g;
   front.connect(game.dry);
   setTimeout(passing, 4000);
   setTimeout(birds, 1000);
@@ -517,14 +518,46 @@ export function play(cue: Cue, pan = 0) {
   cueing = false;
 }
 
-/** The rush of taking ground: as loud as the blocks taken this tick. */
+/** When the crew started on the ground it's taking now, and when it last got some. */
+let rushing = { since: -Infinity, last: -Infinity };
+
+/**
+ * The rush of taking ground, felt more than heard: a little louder the more
+ * blocks are taken this tick. It swells and fades slowly, and the longer it
+ * goes on the further back it sinks, to half.
+ */
 export function taking(tiles: number) {
   if (ctx === undefined || tiles === 0) return;
   const t = ctx.currentTime;
+  if (t - rushing.last > 3) rushing.since = t;
+  rushing.last = t;
+  const settled = 0.5 + 0.5 * Math.exp((rushing.since - t) / 6);
   const g = front.gain;
   g.cancelScheduledValues(t);
-  g.setTargetAtTime(Math.min(0.18, 0.03 + Math.sqrt(tiles) * 0.011), t, 0.15);
-  g.setTargetAtTime(0, t + 0.22, 0.45);
+  g.setTargetAtTime(
+    Math.min(0.05, 0.009 + Math.sqrt(tiles) * 0.0031) * settled,
+    t,
+    0.6,
+  );
+  g.setTargetAtTime(0, t + 0.3, 0.9);
+}
+
+/** Five notes that sound right in any order, going up. */
+const LADDER = [196, 220, 247, 294, 330];
+
+/**
+ * Another percent of the city is yours: one soft note, each a step above the
+ * last, and every fifth rings out.
+ */
+export function ground(percent: number) {
+  if (ctx?.state !== "running" || muted || heard("game") === 0) return;
+  const rung = (percent - 1) % LADDER.length;
+  const hz = LADDER[rung];
+  cueing = true;
+  tone(hz, 0.7, 0.07, { attack: 0.015, wet: 0.5 });
+  if (rung === LADDER.length - 1)
+    tone(hz * 1.5, 1.2, 0.05, { at: 0.09, attack: 0.015, wet: 0.6 });
+  cueing = false;
 }
 
 export function setCity(key: string) {
