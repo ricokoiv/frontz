@@ -1517,8 +1517,13 @@ function onTick(changed: number[]) {
   if (match.result !== null) forget();
   else if (performance.now() - savedAt >= SAVE_MS) void keep();
   // Under a still mouse the turf and its numbers change too. Not while it drags
-  // the map, and a tool in hand would ask the worker every time.
-  if (mouse !== null && pointers.size === 0 && building === null)
+  // the map, and a tool in hand would ask the worker every time: only the
+  // police do, twice a second, as lawyers get ready or busy on their way.
+  if (
+    mouse !== null &&
+    pointers.size === 0 &&
+    (building === null || (isPolice(building) && v.ticks() % 5 === 0))
+  )
     void hover(mouse.x, mouse.y);
   paint();
 }
