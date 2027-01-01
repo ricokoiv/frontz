@@ -3801,10 +3801,11 @@ function hoverTip(m: Match) {
   // What a building does and what an upgrade gives can take five lines with its name, a long name and its crew two. Kept clear of the right edge and the dock.
   return html`<div
     class="tip"
-    style="left:min(${tip.x}px, 100vw - 230px);top:min(${tip.y}px, 100vh - var(--dock) - ${36 + rows * 18}px);--c:${tip.color}"
+    style="left:min(${tip.x}px, 100vw - 230px);top:min(${tip.y}px, 100vh - var(--dock) - ${48 + rows * 18}px);--c:${tip.color}"
   >
-    <span>${tip.name}</span
-    ><span class="num">${tip.crew}</span>${tip.upgrade ?? nothing}${list}
+    <h3>${tip.name}</h3>
+    <p class="num">${tip.crew}</p>
+    ${tip.upgrade ?? nothing}${list}
   </div>`;
 }
 

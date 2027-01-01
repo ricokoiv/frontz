@@ -2284,35 +2284,38 @@ button.icon span {
 }
 .tip {
   position: absolute;
-  display: flex;
-  gap: 8px;
+  max-width: 230px;
+  padding: 6px 10px 7px;
   font-size: 12px;
-  padding: 3px 8px;
+  line-height: 16px;
   background: var(--glass);
   border-left: 4px solid var(--c);
-  font-weight: 600;
-  white-space: nowrap;
 }
-.tip {
-  flex-wrap: wrap;
-  row-gap: 2px;
-  max-width: 230px;
+.tip h3 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.tip .truces {
+  margin-top: 4px;
 }
 .truces {
-  flex-basis: 100%;
   display: grid;
   font-size: 12px;
   line-height: 18px;
 }
+/* Its label is as quiet as the line above: what you get stands out. */
 .tip .upgrade {
-  flex-basis: 100%;
+  display: block;
+  margin-top: 4px;
+  font-weight: 450;
+  text-wrap: balance;
+}
+.tip .upgrade:not(:has(b)),
+.tip .upgrade b {
   color: var(--soft);
   font-weight: 450;
-  white-space: normal;
-}
-.tip .upgrade b {
-  color: var(--white);
-  font-weight: 600;
 }
 .truces > span {
   color: var(--soft);
@@ -2341,8 +2344,7 @@ button.icon span {
 .card .truces {
   padding: 0 12px 8px;
 }
-.tip .num {
-  white-space: normal;
+.tip > .num {
   color: var(--soft);
   font-weight: 450;
 }
