@@ -31,6 +31,12 @@ import { AttackExecution } from "./AttackExecution";
 /** Which land hangs together, for each map. Only a cache: it follows from the map. */
 const lands = new WeakMap<GameMap, RailComponents>();
 
+/**
+ * When each player last had a way looked for. Not in saves: it only matters
+ * within one tick, and a save is made between two.
+ */
+const looked = new WeakMap<Player, Tick>();
+
 /** Whether a visit could get to a tile if nothing were in its way. */
 export function inReach(mg: Game, player: Player, tile: TileRef): boolean {
   const range = mg.config().visitRange();
@@ -87,6 +93,9 @@ export class StreetMoveExecution implements Execution {
     if (!lands.get(map)!.mayConnect([...this.player.borderTiles()], this.tile))
       return;
     if (!inReach(mg, this.player, this.tile)) return;
+    // One that turns out too far is free as well, so only one a tick.
+    if (looked.get(this.player) === ticks) return;
+    looked.set(this.player, ticks);
     const way = sewer(
       mg,
       this.tile,

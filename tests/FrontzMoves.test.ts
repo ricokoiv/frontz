@@ -252,6 +252,23 @@ test("the further a visit goes, the longer it takes", async () => {
   expect(me.streetMovesUsed()).toEqual(used);
 });
 
+test("a player gets one look for a way each tick", async () => {
+  const { game, me, foe } = await open(false);
+  const visit = (ticks: number) =>
+    new StreetMoveExecution(
+      me,
+      "sleepers",
+      foe.units(UnitType.City)[0].tile(),
+      1000,
+    ).init(game, ticks);
+  const now = game.ticks();
+  visit(now);
+  visit(now);
+  expect(me.streetMovesUsed()).toEqual([1]);
+  visit(now + 1);
+  expect(me.streetMovesUsed()).toEqual([2]);
+});
+
 test("the sewers go around water, and end where it's all around", async () => {
   const map = ["a..~b", "~~.~.", "c....", "~~~~~", "d...."].join("");
   const grid = {
